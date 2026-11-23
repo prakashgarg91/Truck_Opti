@@ -133,6 +133,11 @@ export default function AdminContactPage() {
           </button>
         ))}
       </div>
+      {!loading && !loadError && hasMore && (
+        <p role="status" className="text-xs text-slate-500 dark:text-slate-400">
+          {'Search and export cover the rows loaded so far. Load more to include the rest.'}
+        </p>
+      )}
 
       {/* List */}
       {loading ? (

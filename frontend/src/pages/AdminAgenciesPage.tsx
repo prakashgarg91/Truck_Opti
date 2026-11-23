@@ -256,6 +256,11 @@ export default function AdminAgenciesPage() {
               className="flex-1 bg-transparent text-sm text-slate-700 dark:text-slate-200 placeholder-slate-400 outline-none"
             />
           </div>
+          {!loading && !loadError && hasMore && (
+            <p role="status" className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              {'Search and export cover the rows loaded so far. Load more to include the rest.'}
+            </p>
+          )}
         </div>
       </div>
 

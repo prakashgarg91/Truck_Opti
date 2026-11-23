@@ -593,3 +593,41 @@ describe('AdminAgenciesPage paging', () => {
         expect(loadMoreButton()).toBeUndefined()
     })
 })
+
+describe('AdminAgenciesPage search/export scope note', () => {
+    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        vi.setSystemTime(new Date('2026-11-07T10:00:00Z'))
+        h.currentUser = { ...CURRENT_ADMIN }
+    })
+
+    it('shows the scope note next to the search box while has_more is true', async () => {
+        h.getSnapshot.mockResolvedValue({ agencies: [KAVERI, GANGA], counts: COUNTS, hasMore: true })
+        await mountPage()
+        expect(q('[role="status"]')?.textContent).toBe(NOTE)
+        expect(buttons(/^Load more$/)).toHaveLength(1)
+    })
+
+    it('hides the scope note when has_more is false', async () => {
+        h.getSnapshot.mockResolvedValue({ agencies: [KAVERI, GANGA], counts: COUNTS, hasMore: false })
+        await mountPage()
+        expect(q('[role="status"]')).toBeNull()
+        expect(text()).not.toContain('Search and export cover')
+    })
+
+    it('hides the scope note while loading', async () => {
+        h.getSnapshot.mockReturnValue(new Promise(() => {}))
+        await mountPage()
+        expect(text()).not.toContain('Search and export cover')
+    })
+
+    it('hides the scope note in the error state', async () => {
+        h.getSnapshot.mockRejectedValue(new Error('network down'))
+        await mountPage()
+        expect(q('[data-testid="admin-load-error"]')).not.toBeNull()
+        expect(text()).not.toContain('Search and export cover')
+    })
+})

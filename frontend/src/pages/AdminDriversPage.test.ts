@@ -678,3 +678,42 @@ describe('AdminDriversPage Load more', () => {
         expect(loadMoreButton()).toBeUndefined()
     })
 })
+
+describe('AdminDriversPage search/export scope note', () => {
+    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
+
+    beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        vi.setSystemTime(PINNED_NOW)
+        vi.clearAllMocks()
+        h.getDriversPage.mockImplementation(servePage)
+    })
+
+    it('shows the scope note next to the search box and CSV export while has_more is true', async () => {
+        h.getDriversByStatus.mockResolvedValue(driverRows(450))
+        await mountPage()
+        expect(q('[role="status"]')?.textContent).toBe(NOTE)
+        expect(exact('CSV')).toHaveLength(1)
+        expect(loadMoreButton()?.textContent).toBe('Load more')
+    })
+
+    it('hides the scope note when has_more is false', async () => {
+        h.getDriversByStatus.mockResolvedValue(driverRows(199))
+        await mountPage()
+        expect(q('[role="status"]')).toBeNull()
+        expect(text()).not.toContain('Search and export cover')
+    })
+
+    it('hides the scope note while loading', async () => {
+        h.getDriversByStatus.mockReturnValue(new Promise(() => {}))
+        await mountPage()
+        expect(text()).not.toContain('Search and export cover')
+    })
+
+    it('hides the scope note in the error state', async () => {
+        h.getDriversByStatus.mockRejectedValue(new Error('network down'))
+        await mountPage()
+        expect(q('[data-testid="admin-load-error"]')).not.toBeNull()
+        expect(text()).not.toContain('Search and export cover')
+    })
+})

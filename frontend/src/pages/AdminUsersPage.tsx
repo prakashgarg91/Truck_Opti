@@ -263,6 +263,11 @@ export default function AdminUsersPage() {
           ))}
         </div>
       </div>
+      {!loading && !loadError && hasMore && (
+        <p role="status" className="mb-6 text-xs text-slate-500 dark:text-slate-400">
+          {'Search and export cover the rows loaded so far. Load more to include the rest.'}
+        </p>
+      )}
 
       {/* Users List */}
       {loading ? (

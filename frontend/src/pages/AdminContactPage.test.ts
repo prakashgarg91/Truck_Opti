@@ -321,3 +321,42 @@ describe('AdminContactPage Load more', () => {
         expect(loadMoreButton()).toBeTruthy()
     })
 })
+
+describe('AdminContactPage search/export scope note', () => {
+    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
+
+    beforeEach(() => {
+        vi.resetAllMocks()
+        h.getContactInquiriesPage.mockImplementation(servePage)
+        h.resolveContactInquiry.mockResolvedValue(undefined)
+    })
+
+    it('shows the scope note under the filter tabs while has_more is true', async () => {
+        h.getContactInquiries.mockResolvedValue(inquiryRows(450))
+        await mountPage()
+        expect(q('[role="status"]')?.textContent).toBe(NOTE)
+        expect(loadMoreButton()).toBeTruthy()
+    })
+
+    it('hides the scope note when has_more is false', async () => {
+        h.getContactInquiries.mockResolvedValue(inquiryRows(199))
+        await mountPage()
+        expect(q('[role="status"]')).toBeNull()
+        expect(text()).not.toContain('Search and export cover')
+    })
+
+    it('hides the scope note while loading', async () => {
+        h.getContactInquiries.mockReturnValue(new Promise(() => {}))
+        await mountPage()
+        // the loading region is the only status role; the scope note stays absent
+        expect(q('[role="status"]')?.getAttribute('aria-label')).toBe('Loading contact inquiries')
+        expect(text()).not.toContain('Search and export cover')
+    })
+
+    it('hides the scope note in the error state', async () => {
+        h.getContactInquiries.mockRejectedValue(new Error('network down'))
+        await mountPage()
+        expect(q('[data-testid="admin-load-error"]')).toBeTruthy()
+        expect(text()).not.toContain('Search and export cover')
+    })
+})
