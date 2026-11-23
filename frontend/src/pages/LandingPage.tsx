@@ -8,7 +8,7 @@ import {
 const FEATURES = [
   {
     icon: Package,
-    title: '3D Bin Packing',
+    title: 'Packing',
     desc: '3D bin packing with three optimisation methods'
   },
   {

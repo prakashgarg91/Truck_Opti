@@ -461,7 +461,7 @@ export default function Dashboard() {
         <div className="animate-slide-up" style={{ animationDelay: '275ms' }}>
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-              {'Recent Sale Orders'}
+              {'Recent sale orders'}
             </h3>
             <button
               onClick={() => navigate('/sale-orders')}

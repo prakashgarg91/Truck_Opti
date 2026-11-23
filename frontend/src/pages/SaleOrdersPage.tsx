@@ -79,7 +79,7 @@ export default function SaleOrdersPage() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Sale Orders - TruckOpti'
+    document.title = 'Sale orders - TruckOpti'
   }, [])
 
   const fetchOrders = async () => {

@@ -91,4 +91,12 @@ describe('LandingPage', () => {
         await mountPage()
         expect(text()).toContain('Create a login, then register your agency or driver profile.')
     })
+
+    it('names the packing feature card with the glossary term while keeping 3D capability prose', async () => {
+        await mountPage()
+        const headings = Array.from((container as HTMLElement).querySelectorAll('h3')).map((h) => (h.textContent || '').trim())
+        expect(headings).toContain('Packing')
+        expect(text()).not.toContain('3D Bin Packing')
+        expect(text()).toContain('3D bin packing with three optimisation methods')
+    })
 })

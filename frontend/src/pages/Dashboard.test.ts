@@ -211,6 +211,14 @@ describe('Dashboard empty first-run state', () => {
     expect(currentPath()).toBe('/sale-orders')
   })
 
+  it('labels the recent orders card with the glossary wording', async () => {
+    await mount()
+    await waitFor(() => text().includes('Recent sale orders'))
+
+    expect(text()).toContain('Recent sale orders')
+    expect(text()).not.toContain('Recent Sale Orders')
+  })
+
   it('falls back to the three built-in activity rows when there are no packing jobs', async () => {
     await mount()
     await waitFor(() => text().includes('System ready for packing'))
