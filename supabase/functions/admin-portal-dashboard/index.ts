@@ -80,21 +80,29 @@ serve(async (req) => {
     const { limit = 20 } = parseRequestBody(await readJsonBody(req))
 
     const [agencyJobsRes, agencyShipmentRefsRes, driverJobsRes, directBookingCandidatesRes, agenciesRes, driversRes, shipmentsRes, recentAgencyJobsRes, recentDriverJobsRes] = await Promise.all([
-      serviceClient
+      fetchAllPages((from, to) => serviceClient
         .from('agency_jobs')
         .select('id, agency_id, shipment_id, fare')
-        .eq('status', 'delivered'),
-      serviceClient
+        .eq('status', 'delivered')
+        .order('id')
+        .range(from, to)),
+      fetchAllPages((from, to) => serviceClient
         .from('agency_jobs')
-        .select('shipment_id'),
-      serviceClient
+        .select('id, shipment_id')
+        .order('id')
+        .range(from, to)),
+      fetchAllPages((from, to) => serviceClient
         .from('job_offers')
         .select('id, shipment_id, driver_id, shipments(origin, destination, shipment_id, estimated_cost)')
-        .eq('status', 'delivered'),
-      serviceClient
+        .eq('status', 'delivered')
+        .order('id')
+        .range(from, to)),
+      fetchAllPages((from, to) => serviceClient
         .from('shipments')
         .select('id, shipment_id, origin, destination, estimated_cost, status, created_at, updated_at, created_by')
-        .not('created_by', 'is', null),
+        .not('created_by', 'is', null)
+        .order('id')
+        .range(from, to)),
       serviceClient.from('transport_agencies').select('id', { count: 'exact', head: true }),
       serviceClient.from('drivers').select('id', { count: 'exact', head: true }),
       serviceClient.from('shipments').select('id', { count: 'exact', head: true }),

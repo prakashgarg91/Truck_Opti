@@ -14,19 +14,26 @@ const manyRecentJobs = (n) => Array.from({ length: n }, (_, i) => ({
   shipments: { origin: 'Pune', destination: 'Goa', shipment_id: `S-${i}` },
 }))
 
-function setup({ role = 'admin', recentRows = manyRecentJobs(250), failTable = null } = {}) {
+/** Serve rows[from..to] for a .range(from, to) call, like PostgREST does. */
+const pageOf = (rows, rec) => {
+  const r = rec.ops.find(([op]) => op === 'range')
+  return { data: r ? rows.slice(r[1], r[2] + 1) : rows, error: null }
+}
+
+function setup({ role = 'admin', recentRows = manyRecentJobs(250), failTable = null, bigJobs = null } = {}) {
   h.reset({ env: ENV })
   h.fake
     .onGetUser(() => ({ data: { user: { id: ADMIN } }, error: null }))
     .onFrom('users', () => ({ data: { id: ADMIN, role }, error: null }))
     .onFrom('agency_jobs', (rec) => {
       if (failTable === 'agency_jobs') return { data: null, error: { message: 'relation "agency_jobs" secret detail' } }
-      if (rec.ops.some(([op]) => op === 'order')) return { data: recentRows, error: null }
-      if (rec.ops.some(([op, cols]) => op === 'select' && cols === 'shipment_id')) return { data: [{ shipment_id: 's1' }], error: null }
+      if (rec.ops.some(([op]) => op === 'limit')) return { data: recentRows, error: null }
+      if (rec.ops.some(([op, cols]) => op === 'select' && cols === 'id, shipment_id')) return { data: [{ id: 'job-s', shipment_id: 's1' }], error: null }
+      if (bigJobs) return pageOf(bigJobs, rec)
       return { data: [{ id: 'job-a', agency_id: 'a1', shipment_id: 's1', fare: 100 }], error: null }
     })
     .onFrom('job_offers', (rec) => {
-      if (rec.ops.some(([op]) => op === 'order')) return { data: [], error: null }
+      if (rec.ops.some(([op]) => op === 'limit')) return { data: [], error: null }
       return { data: [{ id: 'offer-1', shipment_id: 's2', driver_id: 'd1', shipments: { estimated_cost: 50 } }], error: null }
     })
     .onFrom('shipments', (rec) => {
@@ -44,7 +51,7 @@ function setup({ role = 'admin', recentRows = manyRecentJobs(250), failTable = n
 }
 
 const post = (body, raw) => h.call(URL_, { method: 'POST', body: raw ?? JSON.stringify(body), headers: { authorization: 'Bearer token', 'content-type': 'application/json' } })
-const limitOf = (table, index = 0) => h.fake.fromCalls(table).filter((c) => c.ops.some(([op]) => op === 'order'))[index]?.ops.find(([op]) => op === 'limit')?.[1]
+const limitOf = (table, index = 0) => h.fake.fromCalls(table).filter((c) => c.ops.some(([op]) => op === 'limit'))[index]?.ops.find(([op]) => op === 'limit')?.[1]
 
 beforeEach(() => setup())
 
@@ -112,4 +119,22 @@ test('a database error returns the calm message with no raw database text', asyn
   const text = await res.text()
   assert.ok(!text.includes('secret'), 'raw DB message must not reach the client')
   assert.equal(JSON.parse(text).error, 'Unable to complete the request.')
+})
+
+test('whole-table totals are summed over every page, not just the first 1000 rows', async () => {
+  const big = Array.from({ length: 2500 }, (_, i) => ({ id: `j${String(i).padStart(5, '0')}`, agency_id: 'a1', shipment_id: `s${i}`, fare: 2 }))
+  setup({ bigJobs: big })
+  const res = await post({ action: 'snapshot' })
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.ok(JSON.stringify(body).includes('5000'), 'expected the agency revenue total 5000 (2500 jobs x 2) somewhere in the snapshot: ' + JSON.stringify(body).slice(0, 400))
+  const ranges = h.fake.fromCalls('agency_jobs').flatMap((c) => c.ops.filter(([op]) => op === 'range').map(([, a, b]) => `${a}-${b}`))
+  assert.ok(ranges.includes('0-999') && ranges.includes('1000-1999') && ranges.includes('2000-2999'), 'pages requested: ' + ranges.join(','))
+})
+
+test('a small dataset is read in a single page', async () => {
+  const res = await post({ action: 'snapshot' })
+  assert.equal(res.status, 200)
+  const ranges = h.fake.fromCalls('agency_jobs').flatMap((c) => c.ops.filter(([op]) => op === 'range'))
+  assert.equal(ranges.length, 2, 'one page for each of the two whole-table agency_jobs reads')
 })
