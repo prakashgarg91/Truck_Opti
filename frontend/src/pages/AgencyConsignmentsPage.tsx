@@ -201,7 +201,7 @@ export default function AgencyConsignmentsPage() {
     try {
       const result = await agencyConsignmentsApi.createConsignment(order.id, keyFor(intent))
       keys.current.delete(intent)
-      if (result.ok) toast.success(result.replay ? `GR ${result.grNumber} was already created` : `GR ${result.grNumber} created`)
+      if (result.ok) toast.success(result.replay ? `Consignment note ${result.grNumber} was already created` : `Consignment note ${result.grNumber} created`)
       else {
         setFormMessage({ id: order.id, text: result.message })
         toast.error(result.message)

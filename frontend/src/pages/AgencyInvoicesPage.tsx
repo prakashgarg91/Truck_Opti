@@ -282,27 +282,27 @@ export default function AgencyInvoicesPage() {
 
   /**
    * Shortcut from a delivered or receipt-confirmed GR: opens the form with its client and
-   * one "Freight for GR" line. The amount stays empty for the user. Typed lines for another
+   * one "Freight for Consignment note" line. The amount stays empty for the user. Typed lines for another
    * client are never overwritten; the shortcut refuses and says why.
    */
   const prefillFromGr = (gr: InvoiceableGr) => {
     const billedBy = invoiceByGr.get(gr.consignmentId)
     if (billedBy) {
-      setGrNote(`GR ${gr.grNumber} already has invoice ${billedBy.invoice_number}. Open that invoice instead of issuing another.`)
+      setGrNote(`Consignment note ${gr.grNumber} already has invoice ${billedBy.invoice_number}. Open that invoice instead of issuing another.`)
       return
     }
-    const description = `Freight for GR ${gr.grNumber}`
+    const description = `Freight for Consignment note ${gr.grNumber}`
     const typed = lines.some((l) => l.description.trim() !== '' || l.rate.trim() !== '')
     if (typed && clientId !== '' && clientId !== gr.clientId) {
-      setGrNote(`The invoice in progress is for another client. Issue it or clear its lines first, then choose GR ${gr.grNumber} again.`)
+      setGrNote(`The invoice in progress is for another client. Issue it or clear its lines first, then choose Consignment note ${gr.grNumber} again.`)
       return
     }
     if (!clients.some((c) => c.id === gr.clientId)) {
-      setGrNote(`GR ${gr.grNumber} belongs to a client with no agreement on the Clients page.`)
+      setGrNote(`Consignment note ${gr.grNumber} belongs to a client with no agreement on the Clients page.`)
       return
     }
     if (consignmentId && consignmentId !== gr.consignmentId) {
-      setGrNote(`One invoice bills one GR. Issue the invoice in progress or clear its lines first, then choose GR ${gr.grNumber} again.`)
+      setGrNote(`One invoice bills one consignment. Issue the invoice in progress or clear its lines first, then choose Consignment note ${gr.grNumber} again.`)
       return
     }
     setGrNote(null)

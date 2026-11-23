@@ -361,7 +361,7 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
         await click(button(/Create invoice from consignment AGY\/2026-27\/000001/)!)
         expect(q('[data-testid="invoice-form"]')).not.toBeNull()
         expect((q('#inv-client') as HTMLSelectElement).value).toBe('c-1')
-        expect(lineInputs()[0].value).toBe('Freight for GR AGY/2026-27/000001')
+        expect(lineInputs()[0].value).toBe('Freight for Consignment note AGY/2026-27/000001')
         expect(lineInputs()[1].value).toBe('1')
         expect(lineInputs()[2].value).toBe('')
     })
@@ -510,7 +510,7 @@ describe('AgencyInvoicesPage consignment link', () => {
         await mountPage()
         await click(button(/Create invoice from consignment AGY\/2026-27\/000001/)!)
         await click(button(/Create invoice from consignment AGY\/2026-27\/000003/)!)
-        expect(q('[data-testid="invoice-from-gr-note"]')?.textContent).toContain('One invoice bills one GR')
+        expect(q('[data-testid="invoice-from-gr-note"]')?.textContent).toContain('One invoice bills one consignment')
     })
 
     it('the link is dropped when the client is changed away from the GR client', async () => {

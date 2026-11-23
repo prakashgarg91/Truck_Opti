@@ -157,7 +157,7 @@ describe('AgencyConsignmentsPage', () => {
         await click(button(/Create consignment note for SO-1/)!)
         expect(h.createConsignment.mock.calls[1][1]).toBe(h.createConsignment.mock.calls[0][1])
         expect(h.createConsignment.mock.calls[0][0]).toBe('o-1')
-        expect(h.toastSuccess).toHaveBeenCalledWith('GR AGY/2026-27/000001 created')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Consignment note AGY/2026-27/000001 created')
         expect(h.listOrders).toHaveBeenCalledTimes(2)
         expect(h.listConsignments).toHaveBeenCalledTimes(2)
     })
