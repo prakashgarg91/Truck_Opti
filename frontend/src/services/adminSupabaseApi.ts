@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { UserFacingError, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
+import { getDriverKycState, type KycApiSubmissionState } from './driverKycApi'
+import { KYC_DOC_KINDS, KYC_DOC_META, type KycDocKind, type KycDocStatus } from './driverKycDocuments'
 
 // ============= TYPES =============
 export interface Agency {
@@ -179,6 +181,91 @@ export interface AdminDriverProfile {
     is_online: boolean
     created_at: string
     updated_at: string
+}
+
+// ============= ADMIN DRIVER KYC DOCUMENTS =============
+// Drivers who sign up now upload documents through the driver-kyc function:
+// their drivers row has dl_url/rc_url = null and the real documents live in
+// driver_kyc_documents (read through the admin-checked driver-kyc 'state'
+// path in driverKycApi.getDriverKycState). Only drivers registered before
+// that flow can still carry the legacy dl_url/rc_url columns, so those
+// columns are shown presence-only as a fallback — the stored values are
+// never surfaced as links.
+
+/** Where one document row on the admin driver detail comes from. */
+export type AdminDriverDocumentSource = 'kyc' | 'legacy' | 'missing'
+
+export interface AdminDriverDocumentSummary {
+    kind: KycDocKind
+    title: string
+    source: AdminDriverDocumentSource
+    /** Server-authoritative status for KYC rows; 'legacy' for pre-KYC copies; 'pending' when nothing is on file. */
+    status: KycDocStatus | 'legacy'
+    version: number
+    fileName: string | null
+    uploadedAt: string | null
+    reviewedAt: string | null
+    rejectionReason: string | null
+}
+
+/** kinds that existed as drivers-row url columns before the KYC upload flow */
+const LEGACY_DOCUMENT_COLUMNS: Partial<Record<KycDocKind, 'dl_url' | 'rc_url'>> = {
+    driving_license: 'dl_url',
+    rc_book: 'rc_url',
+}
+
+/**
+ * One summary per KYC document kind, in the canonical KYC_DOC_KINDS order.
+ * A KYC row always wins; the legacy url column is used only when the kind
+ * has no KYC row at all.
+ */
+export function buildDriverDocumentSummaries(
+    driver: AdminDriverProfile,
+    kyc: KycApiSubmissionState,
+): AdminDriverDocumentSummary[] {
+    return KYC_DOC_KINDS.map((kind) => {
+        const doc = kyc.docs[kind]
+        const version = kyc.versions[kind] ?? 0
+        const base = {
+            kind,
+            title: KYC_DOC_META[kind].title,
+            version,
+            fileName: null as string | null,
+            reviewedAt: null as string | null,
+            rejectionReason: null as string | null,
+        }
+
+        if (version > 0 && doc) {
+            return {
+                ...base,
+                source: 'kyc' as const,
+                status: doc.status,
+                fileName: doc.fileName,
+                uploadedAt: doc.updatedAt,
+                reviewedAt: doc.reviewedAt ?? null,
+                rejectionReason: doc.rejectionReason,
+            }
+        }
+
+        const legacyColumn = LEGACY_DOCUMENT_COLUMNS[kind]
+        if (legacyColumn && driver[legacyColumn]) {
+            return {
+                ...base,
+                version: 0,
+                source: 'legacy' as const,
+                status: 'legacy' as const,
+                uploadedAt: null,
+            }
+        }
+
+        return {
+            ...base,
+            version: 0,
+            source: 'missing' as const,
+            status: 'pending' as const,
+            uploadedAt: null,
+        }
+    })
 }
 
 // TO-131: user-facing messages are resolved only from approved typed status
@@ -658,6 +745,21 @@ export const adminSupabaseApi = {
     async getDriverById(driverId: string): Promise<AdminDriverProfile | null> {
         const data = await invokeAdminFunction<{ driver: AdminDriverProfile | null }>('admin-portal-drivers', { action: 'get', driverId }, 'Unable to load driver details right now. Please try again.')
         return data?.driver ?? null
+    },
+
+    /**
+     * Driver profile plus the merged per-kind document view: KYC rows from
+     * driver_kyc_documents are the source of truth; the legacy dl_url/rc_url
+     * columns appear only for kinds with no KYC row. A failed read throws
+     * (UserFacingError) so the page shows an error instead of an empty list.
+     */
+    async getDriverKycDocuments(driverId: string): Promise<{ driver: AdminDriverProfile; documents: AdminDriverDocumentSummary[] }> {
+        const driver = await adminSupabaseApi.getDriverById(driverId)
+        if (!driver) {
+            throw new UserFacingError('Driver not found.')
+        }
+        const kyc = await getDriverKycState(driverId)
+        return { driver, documents: buildDriverDocumentSummaries(driver, kyc) }
     },
 
     async approveDriver(driverId: string): Promise<AdminDriverProfile> {
