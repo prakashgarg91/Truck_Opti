@@ -75,7 +75,9 @@ serve(async (req) => {
       const thisMonth = sum(monthRes.data)
       const pending = sum(pendingRes.data)
       const totalPaid = sum(paidRes.data)
-      const gstDue = Math.round(thisMonth * 0.05)
+      // The platform seller is not GST-registered and freight GST is the agency's own business,
+      // so TruckOpti never invents a figure here. gstDue stays 0; the key is kept for the frontend.
+      const gstDue = 0
 
       const jobs = (deliveredRes.data ?? []).map((j: Record<string, unknown>) => {
         const s = (Array.isArray(j.shipments) ? j.shipments[0] : j.shipments) as Record<string, unknown> | null
