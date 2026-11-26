@@ -4,8 +4,20 @@
     {
       "name": "truckopti-local-first",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd /d D:\\Github\\Truck_Opti\\frontend&&set VITE_SUPABASE_URL=&&set VITE_SUPABASE_ANON_KEY=&&npx vite --port 5199 --strictPort"],
+      "runtimeArgs": [
+        "/c",
+        "cd /d D:\\Github\\Truck_Opti\\frontend&&set VITE_SUPABASE_URL=&&set VITE_SUPABASE_ANON_KEY=&&npx vite --port 5199 --strictPort"
+      ],
       "port": 5199
+    },
+    {
+      "name": "truckopti-staging",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d D:\\Github\\Truck_Opti\\frontend&&set VITE_SUPABASE_URL=https://ydkhgclfjdksicpwqzmw.supabase.co&&set VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlka2hnY2xmamRrc2ljcHdxem13Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMDk1NjUsImV4cCI6MjExMDU4NTU2NX0.HBxBds5GXELBAFnPJbNgqLAxti0-PChUtK1YgCHDdyE&&set VITE_AUTH_PASSWORD_ENABLED=true&&set VITE_RAZORPAY_KEY_ID=rzp_test_U1Ha1yht9jFw9C&&npx vite --port 5198 --strictPort"
+      ],
+      "port": 5198
     }
   ]
 }
