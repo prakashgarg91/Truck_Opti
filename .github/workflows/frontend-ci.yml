@@ -42,7 +42,7 @@ env:
 
 jobs:
   frontend-build-and-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     steps:
@@ -133,7 +133,7 @@ jobs:
           if-no-files-found: warn
 
   apps-web-auth-unit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
