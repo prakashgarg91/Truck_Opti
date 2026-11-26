@@ -111,3 +111,23 @@ Full battery `npm run release:gates` (FABLE gates 1-6) re-run on the final tree,
   (fresh vs repair; preflight queries), Razorpay KYC/live keys + webhook registration, GST/legal/policy wording,
   support mailbox, frontend hosting, Sentry DSN, live-money test, housekeeping approvals (branches/stashes/legacy
   apps), enforcement-switch turn-on per agency.
+
+## 7. Addendum — CI on main was red; dependency advisories cleared
+
+Watching the push surfaced a fact the local battery could not show: **CI had been failing on main since the
+2026-11-20 push** (`39d617a4`, `d8c290cf` — the waves were landed without watching CI to completion). Both failures
+were dependency-audit gates, not code:
+
+- `frontend-build-and-smoke`: `npm audit --omit=dev --audit-level=high` — root `qs` (GHSA-6pq8-jhm2-2vcw),
+  frontend `dompurify <=3.4.16`, `follow-redirects 1.16.0-1.16.1`, `zod <4.6.6`.
+- `apps-web-auth-unit`: `pip-audit` — `joserfc` (CVE-2026-119283/4), `black`, `pylint`, `brotli` (PYSEC-2026-4322).
+
+Fixed in `cc8784fc` by semver-compatible `npm audit fix` (lockfiles only) + four pins in
+`apps/web/requirements.txt`. Re-verified after: both CI audit commands exit 0, tsc/lint clean, vitest **3061/3061**,
+frontend build exit 0, server-routing exit 0, apps/web auth pytest **6/6**. Honest remainder: 7 dev-only npm
+findings (5 moderate, 2 critical) remain — they do not ship to production (`--omit=dev`) and need a breaking-change
+window (`npm audit fix --force`), owner-selected.
+
+Lesson recorded: the wave sessions' "gates green" claims ran the gates locally and never watched CI — the audit
+gate for "complete" must include CI on the pushed head.
+
