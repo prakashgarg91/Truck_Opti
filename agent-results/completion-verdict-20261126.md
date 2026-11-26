@@ -71,9 +71,26 @@ the acted agency row leaves its tab and the count badges move locally (`moveAgen
 
 ## 5. Gate evidence (final tree)
 
-Full battery `npm run release:gates` (FABLE gates 1-6) re-run on the final tree — results recorded in the day-close
-entry in TASKS.md and in the logs/release-gates/ report of this run. Quality-profile checks additionally run through
-the factory delivery gate (packing, server-routing, glue are not part of the FABLE battery).
+Full battery `npm run release:gates` (FABLE gates 1-6) re-run on the final tree, commit `a06980d2`, clean tree
+(report `logs/release-gates/2026-11-26T152743Z.md`):
+
+- **PASS**: frontend tsc / lint / vitest (includes the landed roundtrip regression) / build; all **49** DB suites
+  (incl. consignments 64/64, subscription_write_guards 231/231, admin RLS, privilege matrix 15/15, migration replay);
+  real-PostgreSQL race suites (new_commands, subscription + postgres_race); edge writes 23/23 guard; types drift;
+  edge harness; **secrets audit PASS**; local journey (49 screenshots, 0 forbidden requests); Razorpay dry-run.
+- **FAIL (owner gate, pre-existing)**: gate 4 `test:prod-config` — the audit reads the LIVE Heroku app config
+  (`truck-opti-app`) and correctly reports the production deploy is not launch-configured: `VITE_SUPABASE_URL`,
+  `VITE_SUPABASE_ANON_KEY`, `VITE_GOOGLE_CLIENT_ID`, `VITE_RAZORPAY_KEY_ID`, `VITE_SENTRY_DSN` are absent from the
+  app's config vars. Battery verdict: **NOT READY for production** — as it must be while those owner gates are open.
+  This is not a regression: the 2026-11-18 battery report shows the same check failing the same way
+  (`logs/release-gates/2026-11-18T035333Z.md`), and no code path touches it.
+- Notable: **the Heroku CLI is authenticated again** (the board's 2026-09-30 "requires login" note is stale) — the
+  live config query works, so the owner can now set the VITE_* vars and redeploy without re-auth.
+- Fixture-tier complement (clearly labeled, per the script's own rule fixture evidence is NOT live production
+  config): `evidence/staging/production-config-fixture-2026-11-26.json` — the same audit run with the staging
+  backend values passed the auth-backend/provider configuration checks and flagged exactly the remaining owner
+  gates: test Razorpay key prohibited in production, Sentry DSN missing, Supabase auth health probe 401 on the
+  audit's unauthenticated probe.
 
 ## 6. Completion statement (per AGENTS.md definition)
 
@@ -83,7 +100,9 @@ the factory delivery gate (packing, server-routing, glue are not part of the FAB
   generator exposure — were repaired in the 2026-11-15..20 migrations).
 - Security/auth/data-loss: migrations through `20261048` carry the RLS/privilege hardening; secrets audit PASS;
   no `supabase db push`, no production deploy, no real money executed in this session.
-- Build/lint/tests: green at the close (see §5).
+- Build/lint/tests: green at the close (battery §5 — every code/data/edge/journey/race/secrets gate PASS; the only
+  battery FAIL is the live production-config audit, which is an owner gate with fresh live evidence, not a code
+  defect); packing / server-routing / glue additionally run through the factory delivery gate.
 - Branch/worktree state: main-only; the parked awf worktrees and branches remain as documented by TO-140 (owner
   decision pending, nothing deleted).
 - Docs/task state: reconciled by this session.

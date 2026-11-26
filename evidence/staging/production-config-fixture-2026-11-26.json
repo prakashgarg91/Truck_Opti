@@ -1,0 +1,78 @@
+{
+  "appName": "truck-opti-app",
+  "timestamp": "2026-11-26T15:29:48.534Z",
+  "auditKind": "static_configuration",
+  "verdict": "not_ready",
+  "productionReady": false,
+  "productionReadyBlockers": [
+    "supabase_auth_backend: Supabase auth health check returned HTTP 401; backend is configured but not healthy",
+    "razorpay_launch_readiness: test Razorpay key is still configured; test keys are prohibited in production",
+    "sentry_dsn: missing VITE_SENTRY_DSN",
+    "live operational verification (cloud sign-in and payment round trips) is required before production readiness; this static audit proves configuration only"
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 3,
+    "notApplicable": 2
+  },
+  "checks": [
+    {
+      "name": "app_url",
+      "status": "pass",
+      "level": "configured",
+      "detail": "https://www.truckopti.in"
+    },
+    {
+      "name": "supabase_client_key",
+      "status": "pass",
+      "level": "configured",
+      "detail": "Supabase anon key present (public client key; value not logged)"
+    },
+    {
+      "name": "supabase_auth_backend",
+      "status": "fail",
+      "level": "configured",
+      "detail": "Supabase auth health check returned HTTP 401; backend is configured but not healthy"
+    },
+    {
+      "name": "auth_provider_configuration",
+      "status": "pass",
+      "level": "configured",
+      "detail": "configured production cloud authentication methods: Google (via Supabase OAuth); hosted provider enablement and a live sign-in round trip are required before operational readiness",
+      "liveProofRequired": true
+    },
+    {
+      "name": "office_password_policy",
+      "status": "not_applicable",
+      "level": "intentionally_disabled",
+      "detail": "office password login is disabled (approved Google-only launch path); it is not a cloud sign-in method",
+      "liveProofRequired": false
+    },
+    {
+      "name": "razorpay_launch_readiness",
+      "status": "fail",
+      "level": "invalid",
+      "detail": "test Razorpay key is still configured; test keys are prohibited in production",
+      "liveProofRequired": false
+    },
+    {
+      "name": "phonepe_mode",
+      "status": "not_applicable",
+      "level": "intentionally_disabled",
+      "detail": "PhonePe is not configured and is treated as intentionally disabled; it is not launch-verified",
+      "liveProofRequired": false
+    },
+    {
+      "name": "sentry_dsn",
+      "status": "fail",
+      "level": "missing",
+      "detail": "missing VITE_SENTRY_DSN"
+    },
+    {
+      "name": "vite_secret_exposure",
+      "status": "pass",
+      "level": "configured",
+      "detail": "no secret-shaped VITE_ variables are exposed"
+    }
+  ]
+}
