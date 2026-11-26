@@ -2,7 +2,9 @@
 // over the adminAgenciesApi surface it actually touches (getSnapshot / approve /
 // reject / suspend). Pins the CURRENT behaviour — the admin-gated tab snapshot,
 // count badges, search narrowing, the reject confirm modal with its validation,
-// and each action's exact call arguments, toasts and refetch.
+// and each action's exact call arguments, toasts and its in-place row move
+// (the row leaves the tab, badges update, no refetch — so pages already
+// loaded through "Load more" survive).
 //
 // FINDING (robustness): for a signed-in non-admin the page stays in the initial
 // loading state forever — `loading` starts true and only fetchSnapshot() clears
@@ -293,7 +295,7 @@ describe('AdminAgenciesPage', () => {
         expect(buttons(/Reject/)).toHaveLength(0)
     })
 
-    it('suspend sends the agency id, toasts, and refetches the approved tab', async () => {
+    it('suspend sends the agency id, toasts, and moves the row off the approved tab without refetching', async () => {
         h.suspend.mockResolvedValue({ ...APPROVED, status: 'suspended' })
         await mountPage()
         await click(tabButton('approved'))
@@ -302,8 +304,13 @@ describe('AdminAgenciesPage', () => {
         expect(h.suspend).toHaveBeenCalledTimes(1)
         expect(h.suspend).toHaveBeenCalledWith('agn-7')
         expect(h.toastSuccess).toHaveBeenCalledWith('Agency suspended')
-        expect(h.getSnapshot.mock.calls.length).toBe(before + 1)
-        expect(h.getSnapshot).toHaveBeenLastCalledWith('approved')
+        // in place: no refetch; the row leaves the list and the badges move
+        expect(h.getSnapshot.mock.calls.length).toBe(before)
+        expect(text()).not.toContain('Deccan Cargo')
+        expect(text()).toContain('No approved agencies')
+        // a zero count renders no badge, matching the zero-tab behaviour
+        expect(tabButton('approved').textContent).toBe('approved')
+        expect(tabButton('suspended').textContent).toBe('suspended4')
     })
 
     it('a failed suspend toasts the failure message', async () => {
@@ -325,6 +332,11 @@ describe('AdminAgenciesPage', () => {
         expect(h.approve).toHaveBeenCalledTimes(1)
         expect(h.approve).toHaveBeenCalledWith('agn-8')
         expect(h.toastSuccess).toHaveBeenCalledWith('Agency approved successfully')
+        // in place: only the mount and tab-switch fetches; badges move, row leaves
+        expect(h.getSnapshot).toHaveBeenCalledTimes(2)
+        expect(text()).not.toContain('Nilgiri Transport')
+        expect(tabButton('suspended').textContent).toBe('suspended2')
+        expect(tabButton('approved').textContent).toBe('approved2')
     })
 
     it('the rejected tab shows the stored rejection reason and no actions', async () => {
@@ -336,7 +348,7 @@ describe('AdminAgenciesPage', () => {
         expect(buttons(/Approve|Reject|Suspend|Reinstate/)).toHaveLength(0)
     })
 
-    it('approve sends the agency id, toasts, and refetches the pending tab', async () => {
+    it('approve sends the agency id, toasts, and moves the row to the approved tab without refetching', async () => {
         h.approve.mockResolvedValue({ ...KAVERI, status: 'approved' })
         await mountPage()
         const before = h.getSnapshot.mock.calls.length
@@ -345,8 +357,12 @@ describe('AdminAgenciesPage', () => {
         expect(h.approve).toHaveBeenCalledWith('agn-1')
         expect(h.toastSuccess).toHaveBeenCalledTimes(1)
         expect(h.toastSuccess).toHaveBeenCalledWith('Agency approved successfully')
-        expect(h.getSnapshot.mock.calls.length).toBe(before + 1)
-        expect(h.getSnapshot).toHaveBeenLastCalledWith('pending')
+        expect(h.getSnapshot.mock.calls.length).toBe(before)
+        // Kaveri left the pending list in place; Ganga stays and the badges moved
+        expect(text()).not.toContain('Kaveri Roadways')
+        expect(text()).toContain('Ganga Freight Movers')
+        expect(tabButton('pending').textContent).toBe('pending1')
+        expect(tabButton('approved').textContent).toBe('approved2')
     })
 
     it('the action buttons stay disabled while approve is in flight, then recover', async () => {
@@ -407,7 +423,7 @@ describe('AdminAgenciesPage', () => {
         expect(q('textarea')).not.toBeNull()
     })
 
-    it('reject sends the trimmed reason, toasts, closes the modal, and refetches', async () => {
+    it('reject sends the trimmed reason, toasts, closes the modal, and moves the row in place', async () => {
         h.reject.mockResolvedValue({ ...KAVERI, status: 'rejected' })
         await mountPage()
         const before = h.getSnapshot.mock.calls.length
@@ -418,7 +434,12 @@ describe('AdminAgenciesPage', () => {
         expect(h.reject).toHaveBeenCalledWith('agn-1', 'Invalid transport license number')
         expect(h.toastSuccess).toHaveBeenCalledWith('Agency rejected')
         expect(q('textarea')).toBeNull()
-        expect(h.getSnapshot.mock.calls.length).toBe(before + 1)
+        // in place: no refetch; Kaveri left pending and the badges moved
+        expect(h.getSnapshot.mock.calls.length).toBe(before)
+        expect(text()).not.toContain('Kaveri Roadways')
+        expect(text()).toContain('Ganga Freight Movers')
+        expect(tabButton('pending').textContent).toBe('pending1')
+        expect(tabButton('rejected').textContent).toBe('rejected1')
     })
 
     it('a failed reject keeps the modal open with the typed reason and toasts the failure', async () => {
@@ -591,6 +612,25 @@ describe('AdminAgenciesPage paging', () => {
         expect(text()).toContain('Deccan Cargo')
         expect(text()).not.toContain('Agency 249')
         expect(loadMoreButton()).toBeUndefined()
+    })
+
+    it('an approve after Load more keeps the other loaded rows and does not refetch', async () => {
+        await mountPage()
+        await click(loadMoreButton())
+        await settle()
+        expect(text()).toContain('Agency 249')
+
+        h.approve.mockResolvedValue({ ...ALL[0], status: 'approved' })
+        await click(buttons(/Approve/)[0])
+        await settle()
+
+        // only the two page calls; the action moved the row locally
+        expect(h.getSnapshot).toHaveBeenCalledTimes(2)
+        expect(text()).toContain('Agency 249')
+        expect(text()).toContain('Agency 1')
+        expect(text()).not.toContain('Agency 0')
+        expect(tabButton('pending').textContent).toBe('pending1')
+        expect(tabButton('approved').textContent).toBe('approved2')
     })
 })
 

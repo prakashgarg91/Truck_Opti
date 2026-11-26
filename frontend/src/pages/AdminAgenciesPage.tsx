@@ -49,7 +49,7 @@ export default function AdminAgenciesPage() {
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState(false)
-  // Bumped by every first-page fetch (tab change, refresh, row action). A page response that
+  // Bumped by every first-page fetch (tab change, refresh). A page response that
   // belongs to an older generation is dropped, so a late "Load more" cannot append to another tab.
   const listGeneration = useRef(0)
 
@@ -102,12 +102,24 @@ export default function AdminAgenciesPage() {
     }
   }, [fetchSnapshot, user?.role])
 
+  // A status change moves the agency to another tab, so drop the row from this
+  // tab's list and move the count badges locally. Refetching the first page
+  // would drop every page the admin already loaded.
+  const moveAgencyLocally = (agencyId: string, newStatus: Tab) => {
+    setAgencies(current => current.filter(a => a.id !== agencyId))
+    setCounts(current => ({
+      ...current,
+      [tab]: Math.max(0, current[tab] - 1),
+      [newStatus]: current[newStatus] + 1,
+    }))
+  }
+
   const handleApprove = async (agencyId: string) => {
     setActionLoading(agencyId)
     try {
       await adminAgenciesApi.approve(agencyId)
       toast.success('Agency approved successfully')
-      fetchSnapshot()
+      moveAgencyLocally(agencyId, 'approved')
     } catch (error) {
       logger.error('[AdminAgencies] Approve error:', error)
       toast.error('Failed to approve agency')
@@ -119,13 +131,14 @@ export default function AdminAgenciesPage() {
   const handleReject = async () => {
     if (!rejectModal) return
     if (!rejectReason.trim()) { toast.error('Please enter a rejection reason'); return }
-    setActionLoading(rejectModal.agencyId)
+    const { agencyId } = rejectModal
+    setActionLoading(agencyId)
     try {
-      await adminAgenciesApi.reject(rejectModal.agencyId, rejectReason.trim())
+      await adminAgenciesApi.reject(agencyId, rejectReason.trim())
       toast.success('Agency rejected')
       setRejectModal(null)
       setRejectReason('')
-      fetchSnapshot()
+      moveAgencyLocally(agencyId, 'rejected')
     } catch (error) {
       logger.error('[AdminAgencies] Reject error:', error)
       toast.error('Failed to reject agency')
@@ -139,7 +152,7 @@ export default function AdminAgenciesPage() {
     try {
       await adminAgenciesApi.suspend(agencyId)
       toast.success('Agency suspended')
-      fetchSnapshot()
+      moveAgencyLocally(agencyId, 'suspended')
     } catch (error) {
       logger.error('[AdminAgencies] Suspend error:', error)
       toast.error('Failed to suspend agency')

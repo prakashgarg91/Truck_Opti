@@ -85,7 +85,7 @@ export default function AdminUsersPage() {
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState(false)
-  // Bumped by every first-page fetch (mount, refresh, enable/disable). A page response from an
+  // Bumped by every first-page fetch (mount, refresh). A page response from an
   // older generation is dropped so it cannot land on top of a newer list.
   const listGeneration = useRef(0)
 
@@ -182,7 +182,11 @@ export default function AdminUsersPage() {
           await adminSupabaseApi.unbanUser(user.id)
         }
 
-        await fetchUsers()
+        // A ban only flips account_status, so update the row in place: refetching
+        // the first page would drop every page the admin already loaded.
+        setUsers(currentUsers =>
+          currentUsers.map(u => (u.id === user.id ? { ...u, account_status: action === 'disable' ? 'disabled' : 'active' } : u))
+        )
         toast.success(action === 'disable' ? 'User account disabled' : 'User account re-enabled')
       }
 

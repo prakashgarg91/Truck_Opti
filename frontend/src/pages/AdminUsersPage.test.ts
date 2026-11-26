@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // adminSupabaseApi surface it actually touches (getAdminUsers / banUser /
 // unbanUser / deleteUser). Pins the CURRENT behaviour — the admin-gated
 // fetch, search + role filtering, the three moderation dialogs with their
-// copy, the refetch-after-disable/enable and the local removal after delete.
+// copy, the in-place status update after disable/enable (no refetch, so
+// pages already loaded through "Load more" survive) and the local removal
+// after delete.
 //
 // FINDING (a11y): the moderation dialog overlay (the fixed inset-0 div) has
 // no role="dialog", aria-modal, labelled title or focus containment, unlike
@@ -327,11 +329,8 @@ describe('AdminUsersPage', () => {
         }
     })
 
-    it('disable: dialog names the account, bans by id, refetches and toasts', async () => {
+    it('disable: dialog names the account, bans by id, updates the row in place and keeps every loaded page', async () => {
         h.banUser.mockResolvedValue(undefined)
-        h.getAdminUsers
-            .mockResolvedValueOnce(USERS)
-            .mockResolvedValueOnce(USERS.map((u) => (u.id === 'u-agency' ? { ...u, account_status: 'disabled' } : u)))
         await mountPage()
         await click(buttons(/^Disable$/)[0]) // first active non-admin row: the agency
         expect(text()).toContain('Disable Account')
@@ -341,18 +340,19 @@ describe('AdminUsersPage', () => {
         await flush()
         expect(h.banUser).toHaveBeenCalledTimes(1)
         expect(h.banUser).toHaveBeenCalledWith('u-agency')
-        expect(h.getAdminUsers).toHaveBeenCalledTimes(2)
         expect(h.toastSuccess).toHaveBeenCalledWith('User account disabled')
         expect(text()).not.toContain('Disable Account')
-        // refetched snapshot: the agency is now disabled, so it offers Enable
+        // updated in place: no second list call, so loaded pages cannot reset
+        expect(h.getAdminUsers).toHaveBeenCalledTimes(1)
+        expect(h.getAdminUsersPage).toHaveBeenCalledTimes(1)
+        expect(h.getAdminUsersPage).toHaveBeenCalledWith(0)
+        // the agency flipped to disabled in place and now offers Enable
         expect(buttons(/^Enable$/)).toHaveLength(2)
+        expect(text()).toContain('5 total users')
     })
 
-    it('enable: dialog lifts the ban, unbans by id, refetches and toasts', async () => {
+    it('enable: dialog lifts the ban, unbans by id and updates the row in place without refetching', async () => {
         h.unbanUser.mockResolvedValue(undefined)
-        h.getAdminUsers
-            .mockResolvedValueOnce(USERS)
-            .mockResolvedValueOnce(USERS.map((u) => (u.id === 'u-cust' ? { ...u, account_status: 'active' } : u)))
         await mountPage()
         await click(buttons(/^Enable$/)[0])
         expect(text()).toContain('Re-enable Account')
@@ -362,10 +362,11 @@ describe('AdminUsersPage', () => {
         await flush()
         expect(h.unbanUser).toHaveBeenCalledTimes(1)
         expect(h.unbanUser).toHaveBeenCalledWith('u-cust')
-        expect(h.getAdminUsers).toHaveBeenCalledTimes(2)
         expect(h.toastSuccess).toHaveBeenCalledWith('User account re-enabled')
         expect(text()).not.toContain('Re-enable Account')
+        expect(h.getAdminUsers).toHaveBeenCalledTimes(1)
         expect(buttons(/^Enable$/)).toHaveLength(0)
+        expect(text()).toContain('5 total users')
     })
 
     it('delete: warns it cannot be undone, deletes by id, removes the row locally without refetching', async () => {
@@ -595,6 +596,25 @@ describe('AdminUsersPage paging', () => {
         expect(h.getAdminUsersPage).toHaveBeenLastCalledWith(0)
         expect(text()).not.toContain('Member 249')
         expect(loadMoreButton()).toBeDefined()
+    })
+
+    it('an Enable after Load more keeps both loaded pages and only flips that row', async () => {
+        await mountPage()
+        await click(loadMoreButton())
+        await settle()
+        expect(text()).toContain('Member 249')
+
+        h.unbanUser.mockResolvedValue(undefined)
+        await click(buttons(/^Enable$/)[0]) // Member 0 from the first page
+        await click(buttons(/Re-enable account/)[0])
+        await settle()
+
+        // only the two page calls: the action must not refetch the first page
+        expect(h.getAdminUsersPage).toHaveBeenCalledTimes(2)
+        expect(text()).toContain('Member 0')
+        expect(text()).toContain('Member 249')
+        // Member 0 flipped to active; the other 249 loaded rows still offer Enable
+        expect(buttons(/^Enable$/)).toHaveLength(249)
     })
 })
 
