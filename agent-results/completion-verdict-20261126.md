@@ -128,6 +128,12 @@ frontend build exit 0, server-routing exit 0, apps/web auth pytest **6/6**. Hone
 findings (5 moderate, 2 critical) remain — they do not ship to production (`--omit=dev`) and need a breaking-change
 window (`npm audit fix --force`), owner-selected.
 
+That revealed a second, independent CI break: GitHub moved `ubuntu-latest` to the 26.04 runner image and Playwright
+1.59.0 cannot install chromium there ("Playwright does not support chromium on ubuntu26.04-x64"). Fixed in
+`a142e706` by pinning the two Frontend CI jobs to `ubuntu-24.04` (no dependency change); a Playwright upgrade to a
+26.04-capable release stays an owner-selected follow-up. CI verdict on the pushed head is recorded in the TASKS.md
+day-close entry.
+
 Lesson recorded: the wave sessions' "gates green" claims ran the gates locally and never watched CI — the audit
 gate for "complete" must include CI on the pushed head.
 

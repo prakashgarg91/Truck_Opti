@@ -205,6 +205,15 @@ function buildGates() {
       { id: '4.prod-config', label: 'npm run test:prod-config', ...npmScript('test:prod-config'), timeoutMs: TIMEOUT_SHORT },
       { id: '4.edge-harness', label: 'npm run test:edge-harness', ...npmScript('test:edge-harness'), timeoutMs: TIMEOUT_SHORT },
       { id: '4.secrets', label: 'npm run test:secrets', ...npmScript('test:secrets'), timeoutMs: TIMEOUT_SHORT },
+      // Also run in CI (frontend-ci.yml "Test payment readiness policy"); kept in
+      // this battery so CI-only checks cannot drift from main unnoticed.
+      {
+        id: '4.payment-readiness-policy',
+        label: 'node --test scripts/payment_readiness_policy.test.mjs',
+        command: 'node --test scripts/payment_readiness_policy.test.mjs',
+        cwd: ROOT,
+        timeoutMs: TIMEOUT_SHORT,
+      },
     ],
     5: [
       { id: '5.journey', label: 'npm run test:journey', ...npmScript('test:journey'), env: raceEnv, timeoutMs: TIMEOUT_LONG },
