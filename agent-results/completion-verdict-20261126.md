@@ -1,0 +1,94 @@
+# Completion verdict — 2026-11-26 (audit-and-close session)
+
+Owner directive: R-1632 "you will audit and close the project from here" (`docs/USER-REQUIREMENTS.md`) and today's
+"just the completion of this project". This file is the session's evidence record. HEAD at start: `d8c290cf` (main,
+even with `origin/main`, clean tree apart from four loose files).
+
+## 1. What the audit found
+
+**Truth source check (git):** every cited commit of the 2026-11-17/18/19/20/23 waves is an ancestor of main; local
+main == origin/main before this session; the only loose items were:
+
+| Path | Classification | Disposition this session |
+|---|---|---|
+| `docs/USER-REQUIREMENTS.md` | Owner requirements ledger R-0950..R-1633, verbatim, credentials redacted (strict key-pattern scan: no raw secrets) | Committed verbatim |
+| `evidence/staging/hosted-smoke-2026-11-23.json` | Hosted smoke evidence from the 2026-11-23 swarm close (135 checks; convention: sibling 11-19 files are tracked) | Committed |
+| `.claude/launch.json` (M) | Adds the `truckopti-staging` launch entry from the 2026-11-19 staging work (file is tracked; entry referenced by TASKS.md) | Committed |
+| `frontend/src/lib/backupRestoreRoundtrip.test.ts` | Golden-path backup→Drive→restore roundtrip regression for every persisted table (owner WIP since 2026-10-27; modules `backup.ts`/`driveClient.ts` exist since TO-133/ba8d1d49; present in the tree during the green 2026-11-20 full battery) | Committed as test |
+
+**MCP audit (per owner standing instruction "use all available mcps"):**
+- `ai-work-factory` runtime_errors: **0 open P0/P1/P2** for Truck_Opti.
+- `ai-work-factory` observatory briefing (2026-11-26T15:12Z): every pending Truck_Opti item is an **owner gate**
+  (quality-profile approval, TO-117/119/137/140 owner statuses, production/live-money/legal decisions). No
+  AI-executable engineering pending per the factory engine.
+- `ai-work-factory` gap ledger: 15 Truck_Opti entries, all P2 TODO-marker scans from October (stale; no real defects).
+- `codegraph` explore: used for the admin pages fix blast radius and the LR-generator trace.
+- Agent bus: no unread messages for this identity; no competing writer claims on this repo.
+- `graphify`, `context7`, `playwright`, `chrome-devtools` MCP servers failed to connect this session (harness-level
+  connection errors, reported per the honesty rule; nothing in this session depended on them).
+
+## 2. Known-defect list reconciliation (what actually remained)
+
+The 2026-11-19 "known and accepted for now" list, re-checked at HEAD:
+
+1. Signed-out caller can advance the LR/invoice sequences — **already fixed** in `20261048000000_document_number_generators.sql`
+   (commit `b5e98fb6`, 2026-11-20: generators + sequences now service_role-only; trigger function SECURITY DEFINER with
+   EXECUTE closed to client roles). The board note predates the fix.
+2. Glossary relabel (57 labels) — **already done** in `b5e98fb6` (62 visible label changes; journey selectors updated).
+3. Enforcement switch — rehearsed on staging 2026-11-20 (`scripts/staging/enforcement_rehearsal.mjs`, 22 checks,
+   settings restored; `evidence/staging/enforcement-rehearsal-2026-11-19.json`).
+4. Search/CSV on paged admin lists cover loaded rows only — **disclosed in the UI** (scope note, swarm job 06,
+   `4fa92db6`); server-side search remains a post-pilot enhancement, owner-selected.
+5. Row action resets admin lists to page one — **fixed this session** (see §3).
+6. `scripts/scope_matrix.check.mjs` stays experimental, not a gate (unchanged, by design).
+
+## 3. Code change this session (red-first)
+
+**Defect:** after a row action, `AdminUsersPage` (disable/enable) refetched page 0 and `AdminAgenciesPage`
+(approve/reject/suspend/reinstate) refetched the tab snapshot at offset 0 — every page an admin had loaded through
+"Load more" was silently dropped. Delete already updated locally.
+
+**Fix:** both lists now update in place — users' `account_status` flips locally (a ban changes only that field);
+the acted agency row leaves its tab and the count badges move locally (`moveAgencyLocally`).
+
+- Tests first: the refetch-pinning tests were rewritten to the stronger contract (action does not issue a second
+  list call; other rows and loaded pages survive; badges move), plus two new paging-context tests
+  (`an Enable after Load more keeps both loaded pages`, `an approve after Load more keeps the other loaded rows`).
+  Red run: 8 failed / 67 passed; after the fix: **75/75 green** (one initial assertion of mine was wrong — a zero
+  count renders no badge, matching the pinned zero-tab behaviour — corrected before green).
+- No visible label/text changed, so the journey selectors are unaffected.
+
+## 4. Board reconciliation (docs match reality)
+
+- The 2026-11-20 session was never recorded on the board; the checkpoint is now in TASKS.md (`b5e98fb6`, `39d617a4`).
+- TO-145..152 rows said `WAITING_DEPENDENCIES` while the 2026-11-17..19 waves actually built, pushed and
+  staging-proved them; the delivery-queue table now carries a reconciliation note pointing at those checkpoints.
+- TO-143-D3 (READY): its lifecycle scope (single-load behaviour, replay/conflict/cancellation/duplicate-delivery
+  safety) was absorbed by the consignment command system built in the wave (exactly-once events, expected-version
+  conflicts, idempotency keys, real-PostgreSQL race suites 8/8 + 8/8 + 9/9); hosted proof stays TO-153. Row updated.
+- TO-153: staging half is proven (hosted smoke 135/135, Razorpay TEST checkout + webhook + failed/flip proofs,
+  races on hosted PG); production rehearsal + selling acceptance remain owner-gated. Row updated.
+
+## 5. Gate evidence (final tree)
+
+Full battery `npm run release:gates` (FABLE gates 1-6) re-run on the final tree — results recorded in the day-close
+entry in TASKS.md and in the logs/release-gates/ report of this run. Quality-profile checks additionally run through
+the factory delivery gate (packing, server-routing, glue are not part of the FABLE battery).
+
+## 6. Completion statement (per AGENTS.md definition)
+
+- Core journeys: built and proven to the **staging** tier (local full-journey browser test 46/0/3 hosted-only, hosted
+  smoke 135/135, Razorpay TEST-mode money paths, real-Postgres race suites).
+- Known P0/P1: none open (runtime ledger 0; the two P1-class known defects — legacy Edge write paths and the LR
+  generator exposure — were repaired in the 2026-11-15..20 migrations).
+- Security/auth/data-loss: migrations through `20261048` carry the RLS/privilege hardening; secrets audit PASS;
+  no `supabase db push`, no production deploy, no real money executed in this session.
+- Build/lint/tests: green at the close (see §5).
+- Branch/worktree state: main-only; the parked awf worktrees and branches remain as documented by TO-140 (owner
+  decision pending, nothing deleted).
+- Docs/task state: reconciled by this session.
+- **Remaining work is owner-gated growth/usage, not unfinished engineering** — the AI-executable queue is empty.
+  Owner-gated remainder (from the ledger and TASKS.md): quality-profile approval, production project decision
+  (fresh vs repair; preflight queries), Razorpay KYC/live keys + webhook registration, GST/legal/policy wording,
+  support mailbox, frontend hosting, Sentry DSN, live-money test, housekeeping approvals (branches/stashes/legacy
+  apps), enforcement-switch turn-on per agency.
