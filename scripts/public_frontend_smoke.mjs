@@ -16,7 +16,10 @@ const ROUTES = [
   { path: '/forgot-password', expectedTitle: 'Forgot Password' },
   { path: '/reset-password', expectedTitle: 'Set New Password' },
   { path: '/payment/callback', expectedTitle: 'Payment Status', forbiddenBodyTexts: ['Invalid payment callback', 'Payment Failed'] },
-  { path: '/payment/success', expectedTitle: 'Payment Status', forbiddenBodyTexts: ['Invalid payment callback', 'Payment Failed'] },
+  // Deliberate redirect (App.tsx): no in-app link or provider callback targets
+  // /payment/success; it forwards to /subscription, which bounces a signed-out
+  // visitor to the login card. The real provider callback target above stays public.
+  { path: '/payment/success', expectedTitle: 'Welcome Back', expectedFinalUrlIncludes: '/login' },
   { path: '/subscription', expectedTitle: 'Welcome Back', expectedFinalUrlIncludes: '/login' },
 ];
 

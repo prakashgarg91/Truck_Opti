@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuthStore } from '../stores/authStore';
 import { PRICING_TIERS, type PricingTier } from '../config/pricing';
 import { FALLBACK_PLAN_PRICES_PAISE, parseEntitlement, parseTrialError, type Entitlement } from '../lib/billingState';
@@ -146,6 +146,10 @@ function getFallbackPlan(identifier: string): SubscriptionPlan | null {
 export const subscriptionPlansApi = {
   // Get all active plans
   async getAll(): Promise<SubscriptionPlan[]> {
+    // Local-first (TO-124): no backend configured -> refuse without a request so
+    // public pages fall back to the display prices instead of logging dead-fetch
+    // console errors (PricingPage catches this and renders FALLBACK_TIERS).
+    if (!isSupabaseConfigured) throw new Error('Subscription plans need a configured backend');
     const { data, error } = await supabase
       .from('subscription_plans')
       .select('*')
@@ -161,6 +165,8 @@ export const subscriptionPlansApi = {
 
   // Get plan by tier
   async getByTier(tier: string): Promise<SubscriptionPlan | null> {
+    // Local-first (TO-124): the display-tier fallback without a request.
+    if (!isSupabaseConfigured) return getFallbackPlan(tier);
     const { data, error } = await supabase
       .from('subscription_plans')
       .select('*')

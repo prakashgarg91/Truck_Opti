@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../lib/supabase', () => ({
     supabase: { rpc: h.rpc },
+    isSupabaseConfigured: true,
 }))
 
 import { taxModeOf, useSellerGstRegistered, type SellerGstState } from './useSellerGstRegistered'

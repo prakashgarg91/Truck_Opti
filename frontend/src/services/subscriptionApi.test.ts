@@ -34,6 +34,7 @@ vi.mock('../lib/supabase', () => ({
             invoke: functionsInvokeMock,
         },
     },
+    isSupabaseConfigured: true,
 }))
 
 import { supabase } from '../lib/supabase'
