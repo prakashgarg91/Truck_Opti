@@ -19,7 +19,10 @@ const PUBLIC_ROUTES = [
   { path: '/forgot-password', expectedTitle: 'Forgot Password' },
   { path: '/reset-password', expectedTitle: 'Set New Password' },
   { path: '/payment/callback', expectedTitle: 'Payment Status', forbiddenBodyTexts: ['Invalid payment callback', 'Payment Failed'] },
-  { path: '/payment/success', expectedTitle: 'Payment Status', forbiddenBodyTexts: ['Invalid payment callback', 'Payment Failed'] },
+  // Deliberate redirect (App.tsx): /payment/success forwards to /subscription,
+  // which bounces a signed-out visitor to the login card; the real provider
+  // callback target above stays public.
+  { path: '/payment/success', expectedTitle: 'Welcome Back', expectedFinalUrlIncludes: '/login' },
   { path: '/subscription', expectedTitle: 'Welcome Back', expectedFinalUrlIncludes: '/login' },
 ];
 
@@ -497,14 +500,16 @@ async function collectAgencyRegisterWizardResult(browser) {
     await resetSession(page, context);
     await page.goto(`${BASE_URL}/agency/register?fresh=${Date.now()}`, { waitUntil: 'networkidle', timeout: 45000 });
 
-    const gateHeading = page.getByText('Log In To Register Your Agency');
-    const gateCta = page.getByRole('button', { name: 'Continue To Agency Login' });
+    // Agency sign-up wave (2026-11-18): the gate now routes new owners through
+    // signup first and keeps /login?mode=agency for existing logins.
+    const gateHeading = page.getByText('Create A Login To Register Your Agency');
+    const gateCta = page.getByRole('button', { name: 'Create Login To Continue' });
 
     await gateHeading.waitFor({ timeout: 10000 });
     const sawGateHeading = (await gateHeading.count()) > 0;
     const sawGateCta = (await gateCta.count()) > 0;
     await gateCta.click();
-    await page.waitForURL(/\/login\?mode=agency/, { timeout: 10000 });
+    await page.waitForURL(/\/signup/, { timeout: 10000 });
 
     return {
       kind: 'agency-register-gate',
@@ -514,7 +519,7 @@ async function collectAgencyRegisterWizardResult(browser) {
       passed:
         sawGateHeading &&
         sawGateCta &&
-        page.url().includes('/login?mode=agency') &&
+        page.url().includes('/signup') &&
         signals.consoleErrors.length === 0 &&
         signals.pageErrors.length === 0 &&
         signals.failedResponses.length === 0,
