@@ -42,8 +42,11 @@ docs + PRs #36/#37/#38, launch.json untouched.
   embedded PostgreSQL `postgres_race` 9/9, `new_commands` 9/9, `subscription` 8/8; journey 46 passed / 0 failed /
   3 hosted-only, 49 screenshots. Both runs report battery verdict `NOT READY` because `--only` leaves the other
   gates unrated and `test:prod-config` is red by design until the owner's launch values exist.
-- CI: verdict on this push is pending at commit time — the first run of the new `db-and-edge-gates` job lands
-  with this commit; the board's current-direction entry carries the resume pointer to fill it in.
+- CI: **GREEN on `c116efff`** (Frontend CI, started 2026-11-28T15:12Z): `frontend-build-and-smoke` success (25
+  steps), `apps-web-auth-unit` success, and the first-ever `db-and-edge-gates` run success — every step passed on
+  ubuntu-24.04: DB batteries (all 46 suites), edge write guard, types drift, edge harness, secrets audit with the
+  workspace dist. A same-commit Dependabot "Update" workflow run failed (its own lockfile-update attempt, not a
+  main gate).
 
 ## Honest remainder (owner-gated, unchanged)
 
