@@ -148,6 +148,8 @@ Expect: the three Razorpay names are listed. No other name is needed for the Raz
 
 The model is the admin seed in `scripts/staging/hosted_smoke.mjs` (the `prepare` step, around lines 145 to 151). It sets the role to `admin` in `public.users`. `is_admin_user()` reads that role. The AI does not guess the SQL for production.
 
+The prepared SQL is `scripts/prod/first_admin_seed.sql.template`. Replace the email placeholder in it, then run it in the SQL editor after the dashboard login exists.
+
 Expect: the admin can open the admin portal after signing in.
 
 ### Step 7. Admin, Billing settings
@@ -212,7 +214,7 @@ Build variables (public, baked in at build time; a change needs a new build):
 - Razorpay: `VITE_RAZORPAY_KEY_ID` with the live key id (`rzp_live_`).
 - Must be unset for production: `VITE_ALLOW_TEST_RAZORPAY_ON_PRODUCTION`, `VITE_TEST_EMAIL`, `VITE_TEST_PASSWORD`, `VITE_SENTRY_STAGING_PROBE`.
 
-Gap found: `deploy-heroku.sh` forwards only the three required names. It does NOT forward `VITE_RAZORPAY_KEY_ID`. Extend the script first. The AI can do this on request.
+`deploy-heroku.sh` already requires and forwards `VITE_RAZORPAY_KEY_ID` alongside the three required names, so no script change is needed. Confirm the value you pass is the live key id (`rzp_live_`).
 
 OWNER DECISION: the host. The runbook says Heroku (buildpack with `Procfile`, or container with `heroku.yml` and `Dockerfile`). Pick one before the deploy. `docs/VERCEL_DEPLOY.md` describes a Vercel setup, which is not the runbook path. Confirm the runbook path is the one in use.
 
@@ -228,7 +230,13 @@ Expect: the script exits 0 and the app serves `https://www.truckopti.in`.
 
 The staging smoke script (`scripts/staging/hosted_smoke.mjs`) refuses any project except staging, by design. Do not point it at production.
 
-A read-only production check list is needed. The AI can write that script on request. Until then, check by hand:
+Run the read-only check script first (it refuses staging and the paused legacy project, and never prints the anon key):
+
+```bash
+PROD_SUPABASE_URL=https://<new-ref>.supabase.co PROD_SUPABASE_ANON_KEY=<anon key> node scripts/prod/production_checks.mjs
+```
+
+Expect: every check PASS — auth health 200, every JWT-verified function answers 401 without a token, `razorpay-webhook` answers 400 on a bad signature, `erp-ingest` refuses a request without its secret, anon cannot read billing-settings rows, and the GST flag RPC prints its value. Then check by hand:
 
 - [ ] **OWNER**. Sign in with the owner's own production account. Use no smoke or test users.
 - [ ] **OWNER**. Check the entitlement for the owner's agency. The RPC is `agency_subscription_entitlement`.
@@ -270,6 +278,8 @@ Expect: the scratch project opens and the data matches the backup.
 
 Only after step 12 is recorded, and after every real agency has a subscription row.
 
+Pilot decision 2026-11-28: the first agencies are sold Growth (Rs 1,999 a month). Starter (3 trucks) is for single-truck owners.
+
 - [ ] **AI**. Check for agencies without a live subscription. Expect zero rows. For each row, start a trial or contact the agency first. This is the query from `docs/STAGING-SMOKE-CHECKLIST.md`, I1.
 
 ```sql
@@ -304,7 +314,7 @@ select public.platform_billing_settings_update('<legal name>', null, '<address>'
 
 Expect: limits stop at once. Payments and data are untouched.
 
-2. **Payments off.** [OWNER] In Razorpay, disable the webhook or point it to a holding URL. In Supabase, disable `create-razorpay-order`, `verify-razorpay-payment`, and `razorpay-webhook`. The method for disabling a function is not written in the repo. The owner confirms it in the dashboard first. Razorpay retries failed webhooks for about a day, so turn payments back on promptly. Events are deduplicated by event id.
+2. **Payments off.** [OWNER] In Razorpay, disable the webhook or point it to a holding URL. In Supabase, remove the money functions from the project with `npx supabase functions delete create-razorpay-order`, then the same for `verify-razorpay-payment` and `razorpay-webhook` (remote only; reversible by redeploying the tagged version). Razorpay retries failed webhooks for about a day, so turn payments back on promptly. Events are deduplicated by event id.
 
 3. **Web.** [OWNER] Roll back the Heroku release to the previous one, then run the checks in `docs/DEPLOYMENT-RUNBOOK.md` section 7. Note that `VITE_*` values are baked in at build time.
 
@@ -326,4 +336,4 @@ Old data from the paused project `jbxncejtcbpcronndqlx` can be imported after th
 - Read `evidence/prod-rehearsal/README.md`. It lists what the rehearsal found on old data.
 - Two known stops: a push fails when two trucks of one agency share an RC number (preflight Q40), and when one driver is linked to two trucks (preflight Q41).
   Repair both in the source rows first. Do not edit the migrations or applied data by hand.
-- The preflight file says the repo has 76 migrations. The repo now has 79. Re-check the rehearsal results against the current chain before any import.
+- The preflight file says the repo has 76 migrations. The repo now has 80 (one added 2026-11-28: `20261128000000_growth_support_email.sql`). Re-check the rehearsal results against the current chain before any import.

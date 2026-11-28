@@ -10,6 +10,7 @@
     "check:proof-env": "node scripts/check-proof-env.cjs auth",
     "check:proof-env:seed": "node scripts/check-proof-env.cjs seed",
     "test": "cd frontend && npm run test:unit --",
+    "test:db": "node scripts/run_db_tests.mjs",
     "test:hidden-errors": "powershell -ExecutionPolicy Bypass -File scripts/test-hidden-errors.ps1",
     "test:packing": "cd frontend && npm run test:packing",
     "test:live-buttons": "node scripts/public_frontend_smoke.mjs",

@@ -10,7 +10,7 @@ on:
       - 'frontend/**'
       - 'scripts/**'
       - 'apps/web/**'
-      - 'supabase/functions/**'
+      - 'supabase/**'
       - 'server.js'
       - 'deploy-heroku.sh'
       - 'heroku.yml'
@@ -26,7 +26,7 @@ on:
       - 'frontend/**'
       - 'scripts/**'
       - 'apps/web/**'
-      - 'supabase/functions/**'
+      - 'supabase/**'
       - 'server.js'
       - 'deploy-heroku.sh'
       - 'heroku.yml'
@@ -131,6 +131,46 @@ jobs:
             logs/frontend_launch_smoke_report.json
             /tmp/truckopti-preview.log
           if-no-files-found: warn
+
+  db-and-edge-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Database batteries (PGlite, all scripts/*.db.test.mjs)
+        run: npm run test:db
+
+      - name: Edge write-path guard
+        run: npm run test:edge-writes
+
+      - name: Generated types drift
+        run: npm run types:drift
+
+      - name: Edge function harness (type-check + execute Deno functions on Node)
+        run: npm run test:edge-harness
+
+      - name: Secrets audit (tracked source + built bundle)
+        env:
+          SECRETS_AUDIT_DIST: ${{ github.workspace }}/.tmp-secrets-dist
+        run: npm run test:secrets
 
   apps-web-auth-unit:
     runs-on: ubuntu-24.04

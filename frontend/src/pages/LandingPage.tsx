@@ -18,8 +18,8 @@ const FEATURES = [
   },
   {
     icon: MapPin,
-    title: 'Live GPS Tracking',
-    desc: 'Real-time shipment monitoring'
+    title: 'Live Trip Tracking',
+    desc: 'Follow shipments with driver-shared location updates'
   },
   {
     icon: Building2,
@@ -45,7 +45,7 @@ export default function LandingPage() {
   const t = {
     heroBadge: 'Built for high-volume Indian logistics teams',
     heroTitle: 'Smart Logistics Control for Indian Fleets',
-    heroSubtitle: '3D bin packing, route planning, live GPS tracking, and agency dispatch for Indian logistics.',
+    heroSubtitle: '3D bin packing, route planning, live trip tracking, and agency dispatch for Indian logistics.',
     heroPanelEyebrow: 'Operator Snapshot',
     heroPanelTitle: 'Plan loads, dispatch trucks, and track movement without hopping between tools.',
     heroPanelSubtitle: 'TruckOpti keeps packing intelligence, route decisions, and live field visibility in one workflow.',

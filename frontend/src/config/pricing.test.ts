@@ -33,10 +33,10 @@ describe('PRICING_TIERS match the approved plan facts', () => {
         expect(tier('enterprise').yearlyPrice).toBe(0)
     })
 
-    it('Growth support is chat, and the Growth feature list says so', () => {
-        expect(tier('growth').limits.supportLevel).toBe('chat')
-        expect(tier('growth').features).toContain('Chat support')
-        expect(tier('growth').features.join('|')).not.toMatch(/Priority Email Support/)
+    it('Growth support is email-only (owner ruling FABLE-RULINGS-2026-11-18-C §3, confirmed 2026-11-28), and the feature list says so', () => {
+        expect(tier('growth').limits.supportLevel).toBe('email')
+        expect(tier('growth').features).toContain('Email support')
+        expect(tier('growth').features.join('|')).not.toMatch(/Chat support|Priority Email Support|Real-time GPS/)
     })
 
     it('does not advertise features that are not offered', () => {

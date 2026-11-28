@@ -47,7 +47,7 @@ const DB_PLANS = [
         price_monthly: 199900, price_yearly: 1999000,
         trucks_limit: 20, shipments_monthly: 500, users_limit: 10, storage_gb: 10,
         api_calls_monthly: 10000, sms_included: 500, maps_requests_monthly: 5000,
-        support_level: 'chat',
+        support_level: 'email',
         features: [
             'brand_new_feature', 'advanced_3d_packing', 'multi_stop_optimization', 'live_tracking',
             'analytics_dashboard', 'export_reports', 'api_access',
@@ -120,7 +120,7 @@ describe('PricingPage plan rendering', () => {
         await mountPage()
         expect(text()).toContain('Basic reports')
         expect(text()).toContain('3D bin packing')
-        expect(text()).toContain('Live GPS tracking')
+        expect(text()).toContain('Live trip tracking')
         expect(text()).not.toMatch(/basic_reports|basic_3d_packing|route_planning|api_access|live_tracking/)
         expect(text()).not.toMatch(/_/)
     })
@@ -135,7 +135,7 @@ describe('PricingPage plan rendering', () => {
         h.getAll.mockResolvedValue(DB_PLANS)
         await mountPage()
         expect(text()).toContain('Email support')
-        expect(text()).toContain('Chat support')
+        expect(text()).not.toContain('Chat support')
     })
 
     it('says how many features are hidden instead of cutting them silently', async () => {

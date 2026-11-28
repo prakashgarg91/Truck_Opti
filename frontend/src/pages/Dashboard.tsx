@@ -201,7 +201,7 @@ export default function Dashboard() {
   const quickActions = [
     { icon: Package, label: 'Packing', path: '/packing', color: 'bg-blue-500', description: 'Optimize loading' },
     { icon: Route, label: 'Routes', path: '/routes', color: 'bg-green-500', description: 'Plan delivery' },
-    { icon: MapPin, label: 'Track', path: '/tracking', color: 'bg-orange-500', description: 'Live GPS' },
+    { icon: MapPin, label: 'Track', path: '/tracking', color: 'bg-orange-500', description: 'Live tracking' },
     { icon: Truck, label: 'Book Truck', path: '/booking/new', color: 'bg-indigo-500', description: 'New booking' },
   ]
 

@@ -1,0 +1,34 @@
+-- First production admin seed — docs/PRODUCTION-CUTOVER.md step 6.
+--
+-- Owner steps:
+--   1. Create the admin LOGIN in the Supabase dashboard (Authentication), not here.
+--      The dashboard handles the password hash; this file only grants the role.
+--   2. Replace REPLACE_WITH_ADMIN_EMAIL below with that login's email.
+--   3. Run this file in the SQL editor.
+--   4. Verify: select id, email, role from public.users where role = 'admin';
+--      Expect exactly your row, role = 'admin'.
+--
+-- Model: scripts/staging/hosted_smoke.mjs prepare step (public.users.role is what
+-- is_admin_user() reads). The SQL editor runs as postgres, so RLS does not block it.
+-- The DO block fails loudly when the dashboard login does not exist yet, so a
+-- silent no-op is impossible.
+
+DO $seed$
+DECLARE
+  inserted_rows integer;
+BEGIN
+  INSERT INTO public.users (id, email, name, role)
+  SELECT u.id, u.email, 'Platform Admin', 'admin'
+    FROM auth.users u
+   WHERE u.email = 'REPLACE_WITH_ADMIN_EMAIL'
+  ON CONFLICT (id) DO UPDATE
+     SET email = EXCLUDED.email,
+         name = EXCLUDED.name,
+         role = 'admin';
+
+  GET DIAGNOSTICS inserted_rows = ROW_COUNT;
+  IF inserted_rows = 0 THEN
+    RAISE EXCEPTION 'No auth.users row found for REPLACE_WITH_ADMIN_EMAIL - create the login in the Auth dashboard first, then re-run';
+  END IF;
+END
+$seed$;

@@ -16,7 +16,7 @@ import GoogleSignInButton from '../../components/GoogleSignInButton'
 const features = [
   { icon: '📦', text: '3D Smart Packing' },
   { icon: '🚛', text: 'Route Optimization' },
-  { icon: '📍', text: 'Live GPS Tracking' },
+  { icon: '📍', text: 'Live Trip Tracking' },
 ]
 
 type AuthMode = 'otp' | 'password'

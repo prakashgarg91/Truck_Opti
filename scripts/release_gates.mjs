@@ -25,7 +25,9 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FRONTEND = join(ROOT, 'frontend')
-const RACE_MODULES = 'D:/tmp/pgrace'
+// Embedded-postgres + pg node_modules for the race suites and the journey harness.
+// Machine-local by default; override with RACE_MODULES=<path> elsewhere (e.g. CI).
+const RACE_MODULES = process.env.RACE_MODULES || 'D:/tmp/pgrace'
 const TAIL_LINES = 30
 const MAX_BUFFER = 4_000_000
 const MIN = 60_000
