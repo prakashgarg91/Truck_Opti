@@ -70,6 +70,10 @@ describe('LimitPrompt', () => {
 
 describe('page guards (source level, no browser)', () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
+  it('UsageNudge is mounted exactly once, by BillingGateProvider where the billing banner lives', () => {
+    expect(read('./BillingGate.tsx').match(/<UsageNudge/g)).toHaveLength(1)
+    expect(read('../../layouts/AgencyLayout.tsx')).not.toContain('UsageNudge')
+  })
   it('CheckoutPage has no PhonePe, no tax maths and sends no amount', () => {
     const src = read('../../pages/CheckoutPage.tsx')
     expect(src).not.toMatch(/phonepe/i)

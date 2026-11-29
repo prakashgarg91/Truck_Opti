@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { useEntitlement } from './useEntitlement'
 import LimitPrompt from './LimitPrompt'
+import UsageNudge from './UsageNudge'
 import type { BillingView, Entitlement, SubscriptionErrorInfo } from '../../lib/billingState'
 
 export interface BillingGate {
@@ -98,12 +99,18 @@ export function applyStaffRestriction(gate: BillingGate, deniedTitle: string | n
 
 /** Mount once in the agency layout; it is the only place that reads the entitlement for gating. */
 export function BillingGateProvider({ children, staffDeniedTitle }: { children: ReactNode; staffDeniedTitle?: string | null }) {
-  const { entitlement, view, isLoading } = useEntitlement()
+  const { entitlement, view, isLoading, isError } = useEntitlement()
   const value = useMemo(
     () => applyStaffRestriction(deriveBillingGate(entitlement, view, isLoading), staffDeniedTitle),
     [entitlement, view, isLoading, staffDeniedTitle],
   )
-  return <BillingGateContext.Provider value={value}>{children}</BillingGateContext.Provider>
+  return (
+    <BillingGateContext.Provider value={value}>
+      {/* Same slot the billing banner lives in: one calm usage warning ahead of the page content. */}
+      <UsageNudge entitlement={entitlement} loading={isLoading} isError={isError} />
+      {children}
+    </BillingGateContext.Provider>
+  )
 }
 
 /** Outside the provider (tests, other layouts) everything is allowed. */
