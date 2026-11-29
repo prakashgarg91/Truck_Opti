@@ -1,0 +1,4 @@
+# Cloudflare Pages redirects for the TruckOpti single-page app (Vite).
+# Any deep link (e.g. /dispatch or /billing/invoices) serves index.html with
+# HTTP 200 so the client router can render the route.
+/*    /index.html   200

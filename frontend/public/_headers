@@ -1,0 +1,23 @@
+# Cloudflare Pages headers for TruckOpti. Vite copies everything in
+# frontend/public/ into dist/, so this file is served at the site root.
+#
+# Deliberately NO Content-Security-Policy here: the app loads scripts and
+# styles from several third-party origins (Razorpay checkout, Google Identity,
+# Google Maps via @react-google-maps/api, Google Fonts, Supabase, Sentry) and a
+# wrong CSP would break sign-in, payments or maps. See the commented suggestion
+# in docs/HOSTING-CLOUDFLARE-PAGES.md instead.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(self), camera=(self)
+
+# Vite emits content-hashed filenames under /assets/, so they can be cached
+# forever; a new deploy changes the filename, not the content.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# index.html must always be revalidated so visitors pick up new deploys.
+/index.html
+  Cache-Control: no-cache

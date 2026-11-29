@@ -1,0 +1,140 @@
+# Hosting the frontend on Cloudflare Pages
+
+Plain steps for the owner (Prakash) to host the TruckOpti frontend for free
+long-term on Cloudflare Pages. The frontend is a static Vite build — no app
+server needed. The settings files `frontend/public/_redirects` and
+`frontend/public/_headers` are already in the repo and ship with every build.
+Prices, quotas and exact menu wording change; check the Cloudflare dashboard
+for current limits.
+
+## 1. Create the Cloudflare account
+
+1. Go to https://dash.cloudflare.com/sign-up and create an account with your
+   email and a strong password (use your password manager).
+2. Verify the email when Cloudflare asks.
+
+## 2. Connect the GitHub repository
+
+1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Pages →
+   Connect to Git**.
+2. Authorise Cloudflare to read your GitHub account, then pick the TruckOpti
+   repository.
+3. Choose the production branch: `main`.
+
+## 3. Build settings
+
+Use these values in the "Set up builds and deployments" screen:
+
+| Setting | Value |
+|---|---|
+| Framework preset | None |
+| Build command | `cd frontend && npm ci && npm run build` |
+| Build output directory | `frontend/dist` |
+| Root directory (advanced) | leave empty (the build command already enters `frontend/`) |
+
+Also add an environment variable `NODE_VERSION` = `24` (the Node version the
+build is verified with locally). Set it for the Production environment.
+
+## 4. Environment variables (Production)
+
+Set these under **Settings → Environment variables**, scope **Production**.
+Names and meaning come from `frontend/.env.example` and
+`docs/ENV-CHECKLIST.md`; all of them are public values baked into the JS
+bundle, so never put a secret in a `VITE_` variable.
+
+| Name | Value |
+|---|---|
+| `VITE_SUPABASE_URL` | your Supabase project URL (`https://<project-ref>.supabase.co`) |
+| `VITE_SUPABASE_ANON_KEY` | the Supabase anon (public) key |
+| `VITE_RAZORPAY_KEY_ID` | the Razorpay live key id (must match the server secret's mode) |
+| `VITE_APP_URL` | `https://www.truckopti.in` |
+| `VITE_SUPPORT_EMAIL` | `support@truckopti.in` (set up in step 7) |
+| `VITE_SENTRY_DSN` | your Sentry DSN, or leave empty to keep error reporting off |
+| `VITE_GOOGLE_MAPS_API_KEY` | your Google Maps browser key (optional — without it the app falls back to Leaflet/OpenStreetMap) |
+
+Google-only sign-in switches (keep all three `false`):
+
+| Name | Value |
+|---|---|
+| `VITE_AUTH_EMAIL_OTP_ENABLED` | `false` |
+| `VITE_AUTH_PHONE_OTP_ENABLED` | `false` |
+| `VITE_AUTH_PASSWORD_ENABLED` | `false` |
+
+Leave `VITE_ALLOW_TEST_RAZORPAY_ON_PRODUCTION` unset (`false`) so test-mode
+Razorpay keys cannot be used on the live site.
+
+Set the variables scope to **Production only**, and turn off preview
+deployments (**Settings → Builds & deployments → branch deploy controls**, so
+only the production branch builds). Preview builds would otherwise publish
+extra public `*.pages.dev` URLs built with the same production values.
+
+After the first deploy, check the build log shows the Vite build succeeded and
+the deployment URL loads the app.
+
+## 5. Custom domain truckopti.in
+
+1. In the Pages project: **Custom domains → Set up a custom domain**.
+2. Enter `www.truckopti.in`. Confirm; Cloudflare adds the DNS record for you if
+   the domain's DNS is already in this Cloudflare account.
+3. Repeat for `truckopti.in`, then add a redirect rule so the bare domain sends
+   visitors to `www.truckopti.in` (the site's canonical URL — see the
+   `canonical` tag in `frontend/index.html`). The simplest way is a
+   **Bulk Redirect** or a Page Rule in the Cloudflare dashboard for the zone.
+4. Wait for the certificates to become Active.
+
+## 6. After the domain works: reconnect the services
+
+1. **Supabase Auth redirect URL:** in the Supabase dashboard, go to
+   **Authentication → URL Configuration** and add
+   `https://www.truckopti.in/auth/callback` to the Redirect URLs (this is the
+   path the app sends with the Google OAuth round trip). Keep the existing
+   staging/local redirect URLs so those keep working. Also set the Site URL if
+   you want it to be the production domain.
+2. **Google OAuth authorised origins:** in the Google Cloud console
+   (https://console.cloud.google.com/apis/credentials), open the OAuth client
+   your Supabase Google provider uses, and add to **Authorised JavaScript
+   origins**: `https://www.truckopti.in` and `https://truckopti.in`. The
+   **Authorised redirect URIs** stay on your Supabase callback
+   (`https://<project-ref>.supabase.co/auth/v1/callback`) because Google
+   sign-in runs as a Supabase OAuth round trip.
+3. If you set `VITE_GOOGLE_MAPS_API_KEY`, restrict that key in Google Cloud to
+   the HTTP referrers `www.truckopti.in/*` and `truckopti.in/*`.
+
+## 7. support@truckopti.in email (Cloudflare Email Routing)
+
+Cloudflare Email Routing forwards mail for your domain to an inbox you already
+use — no mail server to run.
+
+1. In the Cloudflare dashboard, select the `truckopti.in` zone, then go to
+   **Email → Email Routing**.
+2. Add your personal inbox as a **destination address** and click the
+   verification link it emails you.
+3. Create a routing rule: match `support@truckopti.in` → send to your personal
+   inbox.
+4. Keep `VITE_SUPPORT_EMAIL` set to `support@truckopti.in` (step 4) so the app
+   shows this address to customers.
+
+Check the Cloudflare dashboard for current limits on Email Routing.
+
+## 8. Rolling back a bad deploy
+
+1. In the Pages project, open **Deployments**.
+2. Find the last known-good deployment and open its menu.
+3. Choose **Rollback to this deployment** (or "Retry deployment" for a failed
+   one). The good build goes live again immediately — no rebuild needed.
+
+## Optional: Content-Security-Policy (suggestion only — NOT active)
+
+The `_headers` file deliberately ships no Content-Security-Policy: the app
+loads Razorpay checkout, Google Identity, Google Maps, Google Fonts, Supabase
+and Sentry from third-party origins, and a wrong CSP would silently break
+payments, sign-in or maps. If you later want one, test it in a preview
+deployment first with a report-only header, based on this suggestion (origins
+taken from the app code; add your Supabase and Sentry hosts):
+
+```
+# Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://checkout.razorpay.com https://accounts.google.com https://maps.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://maps.googleapis.com https://accounts.google.com; connect-src 'self' https://*.supabase.co https://checkout.razorpay.com https://o<org>.ingest.sentry.io; frame-src https://accounts.google.com https://checkout.razorpay.com; worker-src 'self' blob:; upgrade-insecure-requests
+```
+
+Check the Cloudflare dashboard for current Pages limits (build minutes,
+bandwidth, requests) before relying on specific numbers.
