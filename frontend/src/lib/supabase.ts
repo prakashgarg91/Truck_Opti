@@ -36,6 +36,6 @@ let reachabilityCache: boolean | null = null
 export async function isSupabaseReachable(timeoutMs = 8000): Promise<boolean> {
   if (!isSupabaseConfigured || !resolution.supabaseUrl) return false
   if (reachabilityCache !== null) return reachabilityCache
-  reachabilityCache = await probeSupabaseReachable(fetch, resolution.supabaseUrl, { timeoutMs })
+  reachabilityCache = await probeSupabaseReachable(fetch, resolution.supabaseUrl, { timeoutMs, anonKey: resolution.clientKey })
   return reachabilityCache
 }

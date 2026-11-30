@@ -116,6 +116,18 @@ describe('probeSupabaseReachable', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://prod-project.supabase.co/auth/v1/health')
   })
 
+  it('sends the public anon key as the apikey header when one is given', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: { headers?: Record<string, string> }) => ({ ok: true }))
+    await probeSupabaseReachable(fetchMock, 'https://prod-project.supabase.co', { timeoutMs: 100, anonKey: 'anon-public-key' })
+    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({ apikey: 'anon-public-key' })
+  })
+
+  it('sends no headers when no key is given', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: { headers?: Record<string, string> }) => ({ ok: true }))
+    await probeSupabaseReachable(fetchMock, 'https://prod-project.supabase.co', { timeoutMs: 100 })
+    expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined()
+  })
+
   it('returns false on non-ok health responses', async () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 503 }))
     await expect(probeSupabaseReachable(fetchMock, 'https://prod-project.supabase.co', { timeoutMs: 100 })).resolves.toBe(false)

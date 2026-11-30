@@ -99,3 +99,6 @@ frontend/*.tsbuildinfo
 
 # Journey harness evidence (screenshots, report.json)
 evidence/journey/
+
+# hosted staging journey screenshots (regenerated each run)
+evidence/staging/journey/*.png

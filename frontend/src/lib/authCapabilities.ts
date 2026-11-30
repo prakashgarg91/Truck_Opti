@@ -158,7 +158,10 @@ export function resolveSupabaseConfig(input: SupabaseConfigInput): SupabaseConfi
 }
 
 /** Minimal structural fetch contract the probe needs (satisfied by global fetch). */
-export type ReachabilityFetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean }>
+export type ReachabilityFetch = (
+  url: string,
+  init?: { signal?: AbortSignal; headers?: Record<string, string> }
+) => Promise<{ ok: boolean }>
 
 /**
  * Bounded reachability probe for an explicitly configured backend. Never
@@ -168,13 +171,16 @@ export type ReachabilityFetch = (url: string, init?: { signal?: AbortSignal }) =
 export async function probeSupabaseReachable(
   fetchFn: ReachabilityFetch,
   supabaseUrl: string | undefined | null,
-  { timeoutMs = 8000 }: { timeoutMs?: number } = {}
+  { timeoutMs = 8000, anonKey }: { timeoutMs?: number; anonKey?: string | null } = {}
 ): Promise<boolean> {
   if (!isValidHttpsBackendUrl(supabaseUrl)) return false
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetchFn(`${supabaseUrl}/auth/v1/health`, { signal: controller.signal })
+    // Hosted Supabase answers 401 to /auth/v1/health without the public API key, which made every real
+    // backend look unreachable. The anon key is a public value (it ships in the bundle).
+    const headers = anonKey ? { apikey: anonKey } : undefined
+    const response = await fetchFn(`${supabaseUrl}/auth/v1/health`, { signal: controller.signal, ...(headers ? { headers } : {}) })
     return response.ok
   } catch {
     return false
