@@ -25,3 +25,6 @@
 *.ico binary
 *.db binary
 *.sqlite binary
+
+frontend/android/gradlew text eol=lf
+frontend/android/gradlew.bat text eol=crlf

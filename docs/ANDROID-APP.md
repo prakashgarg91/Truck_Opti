@@ -147,3 +147,12 @@ while the journey is in transit.
 | `gradlew.bat assembleDebug` | Not run |
 | Install on device, launch, login-screen screenshot | Not run |
 | Google sign-in end to end | Not run (needs the redirect URL allowed first) |
+
+
+## Build record (2026-11-30, verified on a real phone)
+- The project uses Capacitor 6 (`@capacitor/*@^6`) on purpose: Capacitor 7 and 8 require Java 21 and this machine has Java 17; Capacitor 6 builds with Java 17 and Android SDK 34.
+- `frontend/android/` is committed (source only). The manifest now declares the `in.truckopti.app://auth` return link and the location permissions.
+- Build steps (Windows): in `frontend/` build the web app with ONLY the pilot variables, `npx cap sync android`, then in `frontend/android` write `local.properties` with `sdk.dir=C:/Android/sdk`, set `JAVA_HOME` to JDK 17 and run `gradlew.bat assembleDebug`. Output: `app/build/outputs/apk/debug/app-debug.apk` (about 12 MB).
+- Verified on a Samsung phone (adb install): the app opens as a native app (`Capacitor.isNativePlatform()` true), shows the landing page and the login page, and "Continue with Google" opens a Chrome Custom Tab on Google's account chooser for the TruckOpti client with `redirect_to=in.truckopti.app://auth/callback`.
+- NOT verified: the return to the app after choosing an account. The Chrome on the test phone was signed in as a different person, so the flow was stopped at the account chooser on purpose. To finish: on the phone, choose (or add) your own Google account in that chooser.
+- Tips: with Git Bash on Windows set `MSYS_NO_PATHCONV=1` for `adb` commands that take phone paths; `adb exec-out screencap -p` can truncate over a flaky USB link.
