@@ -8,95 +8,19 @@ import toast from 'react-hot-toast'
 import { useSubscription } from '../hooks/useSubscription'
 import MapViewWrapper from '../components/MapViewWrapper'
 import { formatDistance, formatDuration, formatCurrency } from '../utils/formatters'
+import { locateCity } from '../lib/routeOptimizer/distance'
+import { orderStops, type OrderStopsResult } from '../lib/routeOptimizer/orderStops'
 
-// Major Indian cities with their coordinates
-const CITY_COORDINATES: Record<string, [number, number]> = {
-  'mumbai': [19.0760, 72.8777],
-  'delhi': [28.6139, 77.2090],
-  'bangalore': [12.9716, 77.5946],
-  'hyderabad': [17.3850, 78.4867],
-  'chennai': [13.0827, 80.2707],
-  'kolkata': [22.5726, 88.3639],
-  'pune': [18.5204, 73.8567],
-  'ahmedabad': [23.0225, 72.5714],
-  'jaipur': [26.9124, 75.7873],
-  'lucknow': [26.8467, 80.9462],
-  'kanpur': [26.4499, 80.3319],
-  'nagpur': [21.1458, 79.0882],
-  'indore': [22.7196, 75.8577],
-  'thane': [19.2183, 72.9781],
-  'bhopal': [23.2599, 77.4126],
-  'visakhapatnam': [17.6868, 83.2185],
-  'vadodara': [22.3072, 73.1812],
-  'firozabad': [27.1592, 78.3952],
-  'ludhiana': [30.9010, 75.8573],
-  'rajkot': [22.3039, 70.8022],
-  'agra': [27.1767, 78.0081],
-  'siliguri': [26.7271, 88.3953],
-  'durgapur': [23.5204, 87.3119],
-  'chandigarh': [30.7333, 76.7794],
-  'coimbatore': [11.0168, 76.9558],
-  'madurai': [9.9252, 78.1198],
-  'mysore': [12.2958, 76.6394],
-  'guwahati': [26.1445, 91.7362],
-  'bhubaneswar': [20.2961, 85.8245],
-  'patna': [25.5941, 85.1376],
-}
+/** Shown beside every km and time figure so the estimate is never mistaken for a live road route. */
+const ROUTE_ESTIMATE_NOTE = 'Estimated road distance (straight line x 1.3); live traffic and exact roads are not used'
 
-// Haversine formula to calculate distance between two coordinates in km
-const haversine = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
-  const R = 6371 // Earth's radius in km
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLon = (lon2 - lon1) * Math.PI / 180
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2)
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  return R * c
-}
-
-// Calculate total route distance using Haversine formula
-const calculateRouteDistance = (
-  startLocation: string,
-  destinations: string[]
-): number => {
-  const allLocations = [startLocation, ...destinations].filter(d => d.trim() !== '')
-  let totalDistance = 0
-
-  for (let i = 0; i < allLocations.length - 1; i++) {
-    const coords1 = getLocationCoordinates(allLocations[i])
-    const coords2 = getLocationCoordinates(allLocations[i + 1])
-
-    if (coords1 && coords2) {
-      totalDistance += haversine(coords1[0], coords1[1], coords2[0], coords2[1])
-    } else {
-      // Fall back to 200km per unknown stop
-      totalDistance += 200
-    }
-  }
-
-  return totalDistance
-}
-
-// Get approximate coordinates for a location name
-const getLocationCoordinates = (location: string): [number, number] | null => {
-  const normalizedLocation = location.toLowerCase().trim()
-
-  // Direct match
-  if (CITY_COORDINATES[normalizedLocation]) {
-    return CITY_COORDINATES[normalizedLocation]
-  }
-
-  // Partial match
-  for (const [city, coords] of Object.entries(CITY_COORDINATES)) {
-    if (normalizedLocation.includes(city) || city.includes(normalizedLocation)) {
-      return coords
-    }
-  }
-
-  // Add some randomness for unknown locations to show them on map
-  // This is for demo purposes - in production, use a geocoding service
-  return null
+/** The optimised order shown before saving. Cleared as soon as the form changes. */
+interface OptimisedPreview {
+  start: string
+  returnToStart: boolean
+  /** Non-blank destinations exactly as typed. Indices match OrderStopsResult. */
+  names: string[]
+  result: OrderStopsResult
 }
 
 interface RouteType {
@@ -124,6 +48,8 @@ export default function RoutesPage() {
   const [optimizing, setOptimizing] = useState(false)
   const [selectedRoute, setSelectedRoute] = useState<RouteType | null>(null)
   const [showRouteMap, setShowRouteMap] = useState(false)
+  const [returnToStart, setReturnToStart] = useState(false)
+  const [preview, setPreview] = useState<OptimisedPreview | null>(null)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -164,17 +90,25 @@ export default function RoutesPage() {
     }
   }
 
+  const closeModal = () => {
+    setIsModalOpen(false)
+    setPreview(null)
+  }
+
   const handleAddDestination = () => {
+    setPreview(null)
     setFormData({ ...formData, destinations: [...formData.destinations, ''] })
   }
 
   const handleRemoveDestination = (index: number) => {
+    setPreview(null)
     const newDestinations = [...formData.destinations]
     newDestinations.splice(index, 1)
     setFormData({ ...formData, destinations: newDestinations })
   }
 
   const handleDestinationChange = (index: number, value: string) => {
+    setPreview(null)
     const newDestinations = [...formData.destinations]
     newDestinations[index] = value
     setFormData({ ...formData, destinations: newDestinations })
@@ -190,20 +124,51 @@ export default function RoutesPage() {
 
     try {
       setOptimizing(true)
-      const validDestinations = formData.destinations.filter(d => d.trim() !== '')
+      // Ordering is pure and runs here. Nothing is saved until the user confirms the preview.
+      const names = formData.destinations.filter(d => d.trim() !== '')
+      setPreview({
+        start: formData.start_location,
+        returnToStart,
+        names,
+        result: orderStops({ start: formData.start_location, destinations: names, returnToStart }),
+      })
+    } catch (error) {
+      logger.error('Optimization failed:', error)
+      toast.error('Failed to optimise route. Please try again.')
+    } finally {
+      setOptimizing(false)
+    }
+  }
 
-      // Calculate real distance using Haversine formula
-      const distance = calculateRouteDistance(formData.start_location, validDestinations)
+  const handleSaveOptimisedRoute = async () => {
+    if (!preview || !preview.result.startLocated || preview.result.order.length === 0) return
 
-      // Use realistic Indian logistics estimates
-      const time = distance / 40 // Average 40 km/h for trucks (result in hours)
-      const fuelCost = distance * 12 // ₹12/km diesel cost
-      const tollCost = distance * 1.5 // ₹1.5/km avg toll
+    // Check subscription limit again before saving
+    const allowed = await checkLimit('route_optimizations')
+    if (!allowed) {
+      showUpgradePrompt('route optimizations')
+      return
+    }
 
+    const { start, returnToStart: roundTrip, names, result } = preview
+    // Stops that could not be located are kept after the optimised stops so nothing typed is lost.
+    // They add no km or time, because the estimate cannot place them.
+    const destinations = [
+      ...result.order.map(i => names[i]),
+      ...result.unlocated.map(i => names[i]),
+      ...(roundTrip ? [start] : []),
+    ]
+    const distance = result.optimisedKm
+    const time = result.estimatedHours
+    const fuelCost = distance * 12 // ₹12/km diesel cost
+    const tollCost = distance * 1.5 // ₹1.5/km avg toll
+
+    try {
+      setOptimizing(true)
       await routesSupabaseApi.create({
-        name: formData.name || `Route to ${validDestinations[validDestinations.length - 1]}`,
-        start_location: formData.start_location,
-        destinations: validDestinations,
+        name: formData.name || 'Route to ' + destinations[destinations.length - 1],
+        start_location: start,
+        destinations,
         total_distance: distance,
         total_time: time,
         total_cost: fuelCost + tollCost,
@@ -213,7 +178,7 @@ export default function RoutesPage() {
         created_by: user?.id  // Required for RLS policy
       })
 
-      setIsModalOpen(false)
+      closeModal()
       fetchRoutes()
     } catch (error) {
       logger.error('Optimization failed:', error)
@@ -238,7 +203,8 @@ export default function RoutesPage() {
 
     for (let i = 0; i < allLocations.length; i++) {
       const location = allLocations[i]
-      const coords = getLocationCoordinates(location)
+      const point = locateCity(location)
+      const coords: [number, number] | null = point ? [point.lat, point.lng] : null
 
       if (coords) {
         routePoints.push(coords)
@@ -444,7 +410,7 @@ export default function RoutesPage() {
                 <h2 className="text-xl font-bold">Optimize New Route</h2>
                 <p className="text-xs text-slate-500">Enter locations to find the best path</p>
               </div>
-              <button aria-label="Close route dialog" onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full">
+              <button aria-label="Close route dialog" onClick={closeModal} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -471,12 +437,28 @@ export default function RoutesPage() {
                   <input
                     type="text"
                     value={formData.start_location}
-                    onChange={(e) => setFormData({ ...formData, start_location: e.target.value })}
+                    onChange={(e) => {
+                      setPreview(null)
+                      setFormData({ ...formData, start_location: e.target.value })
+                    }}
                     className="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-2 focus:ring-primary-500 outline-none"
                     placeholder="e.g. Mumbai Warehouse A"
                   />
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={returnToStart}
+                  onChange={(e) => {
+                    setPreview(null)
+                    setReturnToStart(e.target.checked)
+                  }}
+                  className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                />
+                Return to starting point
+              </label>
 
               <div className="space-y-3">
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
@@ -515,30 +497,110 @@ export default function RoutesPage() {
               </div>
             </div>
 
+            {preview && (
+              <div className="px-6 pt-6 space-y-4 shrink-0 max-h-[40vh] overflow-y-auto" aria-live="polite">
+                {!preview.result.startLocated ? (
+                  <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                    Starting point not recognised. Use a known city name, for example "Mumbai".
+                  </p>
+                ) : preview.result.order.length === 0 ? (
+                  <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                    None of the destinations could be located. Use known city names.
+                  </p>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-sm text-slate-600 dark:text-slate-300">
+                        Start: <span className="font-semibold">{preview.start}</span>
+                      </p>
+                      <h3 className="mt-2 text-sm font-bold text-slate-700 dark:text-slate-300">Optimised order</h3>
+                      <ol className="mt-1 space-y-1 list-decimal list-inside text-sm text-slate-700 dark:text-slate-200">
+                        {preview.result.order.map((i) => (
+                          <li key={i}>{preview.names[i]}</li>
+                        ))}
+                      </ol>
+                      {preview.returnToStart && (
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Return to: {preview.start}</p>
+                      )}
+                    </div>
+
+                    <dl className="grid grid-cols-3 gap-2 text-xs">
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900">
+                        <dt className="text-slate-500 dark:text-slate-400">Typed order</dt>
+                        <dd className="font-bold text-slate-700 dark:text-slate-200">{formatDistance(preview.result.typedKm)}</dd>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900">
+                        <dt className="text-slate-500 dark:text-slate-400">Optimised</dt>
+                        <dd className="font-bold text-slate-700 dark:text-slate-200">{formatDistance(preview.result.optimisedKm)}</dd>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900">
+                        <dt className="text-slate-500 dark:text-slate-400">Saved</dt>
+                        <dd className="font-bold text-emerald-700 dark:text-emerald-400">{formatDistance(preview.result.savedKm)}</dd>
+                      </div>
+                    </dl>
+
+                    <p className="text-sm text-slate-700 dark:text-slate-200">
+                      {preview.result.savedKm > 0
+                        ? 'Shorter than the order you typed by ' + formatDistance(preview.result.savedKm) + '.'
+                        : 'No shorter order found. The order you typed is already the best estimate.'}
+                    </p>
+                    <p className="text-sm text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-slate-400" />
+                      Estimated time: {formatDuration(preview.result.estimatedHours)}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{ROUTE_ESTIMATE_NOTE}</p>
+
+                    {preview.result.unlocated.length > 0 && (
+                      <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+                        Could not locate: {preview.result.unlocated.map((i) => preview.names[i]).join(', ')}. They are added at the end of the route and are not included in the km or time.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
             <div className="p-6 bg-slate-50 dark:bg-slate-900/50 flex gap-3">
               <button
-                onClick={() => setIsModalOpen(false)}
+                onClick={closeModal}
                 className="flex-1 px-4 py-3 border border-slate-200 dark:border-slate-700 rounded-2xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
               >
                 Cancel
               </button>
-              <button
-                onClick={handleOptimize}
-                disabled={optimizing || !formData.start_location || formData.destinations.every(d => !d)}
-                className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 shadow-lg shadow-primary-600/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {optimizing ? (
-                  <>
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Optimizing...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-5 h-5 fill-current" />
-                    Generate Best Route
-                  </>
-                )}
-              </button>
+              {preview && preview.result.startLocated && preview.result.order.length > 0 ? (
+                <button
+                  onClick={handleSaveOptimisedRoute}
+                  disabled={optimizing}
+                  className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 shadow-lg shadow-primary-600/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {optimizing ? (
+                    <>
+                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    'Save optimised route'
+                  )}
+                </button>
+              ) : (
+                <button
+                  onClick={handleOptimize}
+                  disabled={optimizing || !formData.start_location || formData.destinations.every(d => !d)}
+                  className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 shadow-lg shadow-primary-600/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {optimizing ? (
+                    <>
+                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      Optimizing...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-5 h-5 fill-current" />
+                      Generate Best Route
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </div>
