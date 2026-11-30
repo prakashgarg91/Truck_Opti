@@ -138,3 +138,18 @@ taken from the app code; add your Supabase and Sentry hosts):
 
 Check the Cloudflare dashboard for current Pages limits (build minutes,
 bandwidth, requests) before relying on specific numbers.
+
+## Pilot deployment record (2026-11-30)
+
+The pilot frontend is live at https://truckopti-pilot.pages.dev (Cloudflare Pages project `truckopti-pilot`, Direct Upload, account `Prakashgarg91@gmail.com`). The live site `www.truckopti.in` was not touched.
+
+How it was built and uploaded (repeat this for every pilot release):
+1. Build from a CLEAN copy of the repo that has no `frontend/.env*` files (your real `.env` holds the maps key, Sentry and Razorpay values that must not leak into the pilot), with only these variables set: `VITE_SUPABASE_URL=https://ekyposovbburubgnlfrl.supabase.co`, `VITE_SUPABASE_ANON_KEY=<the pilot anon key, a public value>`, `VITE_AUTH_EMAIL_OTP_ENABLED=false`, `VITE_AUTH_PHONE_OTP_ENABLED=false`, `VITE_AUTH_PASSWORD_ENABLED=false`, `VITE_APP_URL=https://truckopti-pilot.pages.dev`, then `npm run build`.
+2. Zip the contents of `frontend/dist` (with deflate compression; the PGlite files make it about 22 MB raw and 7 MB zipped).
+3. Cloudflare > Workers & Pages > truckopti-pilot > Create deployment > upload the zip.
+4. Check: the home page and a deep link such as /login return 200, and `scripts/prod/production_checks.mjs` still passes for the pilot ref.
+Not included on purpose: the Google Maps key (its referrer list does not include this address), Sentry, Razorpay.
+
+Supabase pilot Auth settings applied with a minimal `config push` (only these two properties): Site URL `https://truckopti-pilot.pages.dev`, redirect URL `https://truckopti-pilot.pages.dev/**`.
+Google OAuth client `client1` (project TruckOpti): added JavaScript origin `https://truckopti-pilot.pages.dev` and redirect URI `https://ekyposovbburubgnlfrl.supabase.co/auth/v1/callback` (nothing removed).
+STILL TO DO BY THE OWNER: in the Supabase pilot dashboard, Authentication > Providers > Google: enable it, paste the client ID `87428468283-vbpi2c3guqg968no40i0k29ivjv3msgn.apps.googleusercontent.com` and a client secret. Google no longer shows an existing secret: in Google Cloud > TruckOpti > Google Auth Platform > Clients > client1 use "Add secret" (the old production site keeps working with its own secret), copy the new one once and paste it into Supabase. Then sign in once on the pilot site with Google and send me a message: I will give you the SQL that makes you admin.
