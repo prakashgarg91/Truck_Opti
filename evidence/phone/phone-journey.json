@@ -1,0 +1,50 @@
+{
+  "at": "2026-11-30T04:21:14.009Z",
+  "results": [
+    {
+      "status": "INFO",
+      "id": "device",
+      "detail": "980x1750 @3, touch points 5"
+    },
+    {
+      "status": "PASS",
+      "id": "sign-in",
+      "detail": "landed on /"
+    },
+    {
+      "status": "PASS",
+      "id": "dashboard",
+      "detail": "content ok; no horizontal scroll"
+    },
+    {
+      "status": "PASS",
+      "id": "earnings",
+      "detail": "content ok; no horizontal scroll"
+    },
+    {
+      "status": "PASS",
+      "id": "history",
+      "detail": "content ok; no horizontal scroll"
+    },
+    {
+      "status": "PASS",
+      "id": "kyc",
+      "detail": "content ok; no horizontal scroll"
+    },
+    {
+      "status": "PASS",
+      "id": "profile",
+      "detail": "content ok; no horizontal scroll"
+    },
+    {
+      "status": "PASS",
+      "id": "backend-requests",
+      "detail": "no 4xx/5xx from Supabase"
+    },
+    {
+      "status": "INFO",
+      "id": "console-errors",
+      "detail": "0"
+    }
+  ]
+}

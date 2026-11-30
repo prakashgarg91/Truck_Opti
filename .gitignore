@@ -102,3 +102,6 @@ evidence/journey/
 
 # hosted staging journey screenshots (regenerated each run)
 evidence/staging/journey/*.png
+
+# real-phone screenshots (kept locally; the JSON result is committed)
+evidence/phone/*.png
