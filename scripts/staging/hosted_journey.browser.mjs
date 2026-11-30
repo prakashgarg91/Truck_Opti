@@ -274,6 +274,8 @@ function emit(entry) {
 }
 
 async function step(id, description, ctx, fn, opts = {}) {
+  // ONLY_STEPS=n4.01,n4.02 re-runs just those steps (sign-in always runs first); other steps are not run or recorded
+  if (ONLY_STEPS && !opts.signIn && !ONLY_STEPS.includes(id)) return
   const entry = { id, role: ctx.name, description, status: 'PASS', detail: '', screenshot: null, ms: 0, http_errors: [] }
   if (ctx.dead) {
     entry.status = 'SKIP'
@@ -600,8 +602,14 @@ const ODO = 100000 + Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 60000)
 const TALLY_COMPANY = 'Hosted Journey Test Co'
 const SMOKE_DRIVER_PHONE = '9820000011' // the throwaway smoke driver, same as scripts/staging/hosted_smoke.mjs
 const FIXTURES = join(REPO, 'scripts', 'staging', 'fixtures')
-const NEW_JSON = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features.json')
-const NEW_MD = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features.md')
+const NEW_JSON = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features-2.json')
+const NEW_MD = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features-2.md')
+// NEW_ONLY=1 runs only the new-feature steps (n*) and writes only the -2 evidence files.
+const NEW_ONLY = process.env.NEW_ONLY === '1'
+const ONLY_STEPS = process.env.ONLY_STEPS ? process.env.ONLY_STEPS.split(',').map((s) => s.trim()).filter(Boolean) : null
+// Payroll period opened and closed by n6.02. Must end before today (IST) and start on or after the latest closed period.
+const PAYROLL_START = process.env.PAYROLL_PERIOD_START ?? '2026-11-01'
+const PAYROLL_END = process.env.PAYROLL_PERIOD_END ?? '2026-11-15'
 const NEW_PREFIX = /^n\d/
 const shared = { truckId: null, truckRc: null, serial: `TJT${RUN}`, tyreId: null, jobCtxReady: false, fuel: {}, odo: ODO }
 const notes = []
@@ -734,6 +742,11 @@ function checkBusyCsv(text) {
 async function accountingExport(ctx, path, testId) {
   await go(ctx, path)
   await heading(ctx, null)
+  return exportOnCurrentPage(ctx, path, testId)
+}
+
+/** Same export, on the page the context is already showing (the payroll menu lives inside the selected period). */
+async function exportOnCurrentPage(ctx, path, testId) {
   const trigger = ctx.page.getByRole('button', { name: 'Export for accounting' })
   if ((await trigger.count()) === 0) skip(`no "Export for accounting" menu on ${path} (it only appears when this list has data)`)
   if (await trigger.first().isDisabled()) {
@@ -985,53 +998,74 @@ async function runNewFeatures(browser, inputs) {
       return `removed (life ${life} km kept on record); retired`
     })
 
-    // n4: job assignment
-    await step('n4.01', 'jobs: Assign Driver opens; suggested trucks list reasons and exclude an undersized truck', ctx, async () => {
+    // n4: job assignment. Fixtures come from scripts/staging/seed_job_for_assign.mjs; a missing fixture is a FAIL, not a SKIP.
+    await step('n4.01', 'jobs: Assign Driver opens; Suggested trucks ranks the fitting truck first and lists the undersized, reserved and expired trucks as not suggested with reasons', ctx, async () => {
       await go(ctx, '/agency/jobs')
       await heading(ctx, null)
       const p = ctx.page
-      let trigger = p.getByRole('button', { name: 'Assign Driver', exact: true })
-      if ((await trigger.count()) === 0) {
-        const accept = p.getByRole('button', { name: 'Accept', exact: true })
-        if ((await accept.count()) === 0) {
-          skip('no accepted job without a driver and no offer to accept; jobs come from the marketplace shipment flow, which has no agency-side command')
-        }
-        await accept.first().click({ timeout: STEP_TIMEOUT })
-        await p.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
-        await go(ctx, '/agency/jobs')
-        trigger = p.getByRole('button', { name: 'Assign Driver', exact: true })
-        if ((await trigger.count()) === 0) throw new Error('offer accepted but no Assign Driver button appeared')
-      }
+      const trigger = p.getByRole('button', { name: 'Assign Driver', exact: true })
+      if ((await trigger.count()) === 0) throw new Error('no Assign Driver button: the seeded accepted job without a driver is not listed (run seed_job_for_assign.mjs)')
       await trigger.first().evaluate((el) => el.setAttribute('data-tj-trigger', '1'))
-      if (await trigger.first().isDisabled()) skip('Assign Driver is disabled for this account (dispatch gate)')
+      if (await trigger.first().isDisabled()) throw new Error('Assign Driver is disabled for this account (dispatch gate)')
       await trigger.first().click({ timeout: STEP_TIMEOUT })
       const dialog = p.getByRole('dialog').filter({ hasText: 'Assign Driver' })
       await dialog.waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
       await p.getByRole('heading', { name: 'Suggested trucks' }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
       const section = p.locator('section[aria-labelledby="suggested-trucks-title"]')
-      const suggested = await section.locator('ol > li').count()
-      if (suggested < 1) throw new Error('no suggested trucks listed')
-      const reasons = await section.locator('ol > li ul li').count()
-      if (reasons < 1) throw new Error('suggested trucks show no reasons')
-      const body = redact(await dialog.innerText())
-      const idx = body.indexOf('not suggested')
-      if (idx < 0) skip(`no truck was excluded for this job (${suggested} suggested); an undersized truck is needed to test exclusion`)
-      const excluded = body.slice(idx, idx + 260)
+      // the suggestions load after the heading appears ("Finding the best trucks..."); wait for that to finish
+      await p.getByText('Finding the best trucks...').waitFor({ state: 'detached', timeout: STEP_TIMEOUT }).catch(() => {})
+      await section.locator('ol > li, p[role="status"], div[role="alert"]').first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const ranked = section.locator('ol > li')
+      // only one truck passes every hard filter in the fixture, so the first suggestion must be that truck
+      const suggested = await ranked.count()
+      if (suggested !== 1) throw new Error(`expected exactly 1 suggested truck (MH12SM20873), got ${suggested}`)
+      const first = redact(await ranked.first().innerText()).replace(/\s+/g, ' ')
+      if (!/MH12SM20873/.test(first) || /Small Truck|Reserved|Expired/.test(first)) throw new Error(`first suggestion is not the fitting truck MH12SM20873: "${first.slice(0, 140)}"`)
+      const reasons = await ranked.first().locator('ul li').count()
+      if (reasons < 1) throw new Error('the suggested truck shows no reasons')
+      // the excluded list is collapsed behind a <details> summary: open it, then read every reason
+      await section.locator('details summary').first().click({ timeout: STEP_TIMEOUT })
+      const excluded = (await section.locator('details ul li').allInnerTexts()).map((t) => redact(t).replace(/\s+/g, ' '))
+      const expect = [
+        ['MH12TJ2ZPN4QB', /Capacity .* below the .* load/, 'undersized'],
+        ['MH12SM29991', /Already reserved/, 'reserved window'],
+        ['MH12SM42086', /Insurance expires/, 'expired insurance'],
+      ]
+      const checked = []
+      for (const [rc, re, what] of expect) {
+        const hit = excluded.find((t) => t.includes(rc))
+        if (!hit) throw new Error(`${what} truck ${rc} is not listed as not suggested (listed: ${excluded.length})`)
+        if (!re.test(hit)) throw new Error(`${what} truck ${rc} excluded without the expected reason: "${hit.slice(0, 140)}"`)
+        checked.push(`${what} ${rc}`)
+      }
       shared.jobCtxReady = true
-      return `${suggested} suggested with ${reasons} reason line(s); excluded: "${excluded.replace(/\s+/g, ' ').slice(0, 140)}"`
+      return `ranked first: MH12SM20873 (${reasons} reason line(s)); excluded with reasons: ${checked.join('; ')}`
     })
-    await step('n4.02', 'jobs: Escape closes Assign Driver and focus returns to its trigger', ctx, async () => {
-      if (!shared.jobCtxReady) skip('the Assign Driver dialog did not open in n4.01')
+    await step('n4.02', 'jobs: Tab stays inside Assign Driver while open; Escape closes it and focus returns to its trigger', ctx, async () => {
+      if (!shared.jobCtxReady) throw new Error('the Assign Driver dialog did not open in n4.01')
       const p = ctx.page
+      const dialog = p.getByRole('dialog').filter({ hasText: 'Assign Driver' })
+      const insideDialog = () =>
+        p.evaluate(() => {
+          const d = Array.from(document.querySelectorAll('[role="dialog"]')).find((x) => (x.textContent ?? '').includes('Assign Driver'))
+          return Boolean(d && d.contains(document.activeElement))
+        })
+      let leftDialog = 0
+      for (let i = 0; i < 12; i++) {
+        await p.keyboard.press('Tab')
+        if (!(await insideDialog())) leftDialog += 1
+      }
+      if (leftDialog > 0) throw new Error(`focus left the dialog on ${leftDialog} of 12 Tab presses`)
       await p.keyboard.press('Escape')
-      await p.getByRole('dialog').filter({ hasText: 'Assign Driver' }).waitFor({ state: 'detached', timeout: STEP_TIMEOUT })
+      await dialog.waitFor({ state: 'detached', timeout: STEP_TIMEOUT })
       const focusedTrigger = await p.evaluate(() => document.activeElement?.getAttribute('data-tj-trigger') === '1')
       if (!focusedTrigger) {
         const label = await p.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 60) ?? 'none')
         throw new Error(`focus is on "${label}", not the Assign Driver trigger`)
       }
-      return 'dialog closed; focus on the trigger'
+      return 'Tab x12 stayed inside the dialog; Escape closed it; focus on the trigger'
     })
+
 
     // n5: routes (owner, then admin supplemental)
     await step('n5.01', 'routes: /routes opens for the agency owner (route optimiser)', ctx, async () => {
@@ -1047,9 +1081,52 @@ async function runNewFeatures(browser, inputs) {
       const { tally, busy } = await accountingExport(ctx, '/agency/expenses', 'expenses-export')
       return await accountingResult(ctx, tally, busy)
     })
-    await step('n6.02', 'payroll: Export for accounting (only for a closed period)', ctx, async () => {
-      const { tally, busy } = await accountingExport(ctx, '/agency/payroll', 'payroll-export')
-      return await accountingResult(ctx, tally, busy)
+    await step('n6.02', `payroll: open ${PAYROLL_START} to ${PAYROLL_END}, record a driver advance, close the period, then Export for accounting`, ctx, async () => {
+      const p = ctx.page
+      await go(ctx, '/agency/payroll')
+      await heading(ctx, null)
+      await p.locator('#period-start').fill(PAYROLL_START, { timeout: STEP_TIMEOUT })
+      await p.locator('#period-end').fill(PAYROLL_END)
+      await p.getByRole('button', { name: 'Open period', exact: true }).click({ timeout: STEP_TIMEOUT })
+      const openRefused = p.getByTestId('open-refused')
+      await Promise.race([
+        p.getByTestId('adjust-form').waitFor({ state: 'visible', timeout: STEP_TIMEOUT }),
+        openRefused.waitFor({ state: 'visible', timeout: STEP_TIMEOUT }).then(async () => {
+          throw new Error(`period refused: ${redact(await openRefused.innerText()).slice(0, 160)}`)
+        }),
+      ])
+      // advance for the smoke driver (the only employed driver with a login); the other seeded drivers are not picked
+      const options = await p.locator('#adj-driver option').allInnerTexts()
+      const driverOption = options.find((t) => /Smoke Driver/.test(t) && !/Small Truck|Reserved|Expired/.test(t))
+      if (!driverOption) throw new Error(`no smoke driver in the advance list: ${options.join(' | ').slice(0, 160)}`)
+      await p.locator('#adj-driver').selectOption({ label: driverOption }, { timeout: STEP_TIMEOUT })
+      await p.locator('#adj-kind').selectOption('advance')
+      await p.locator('#adj-amount').fill('500')
+      const reason = `Journey advance ${RUN}`
+      await p.locator('#adj-reason').fill(reason)
+      await p.getByRole('button', { name: 'Record adjustment', exact: true }).click({ timeout: STEP_TIMEOUT })
+      const adjRefused = p.getByTestId('adjust-refused')
+      await p.getByTestId('adjustments-list').getByText(reason, { exact: false }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT }).catch(async () => {
+        throw new Error(`advance not listed${(await adjRefused.count()) ? `: ${redact(await adjRefused.innerText()).slice(0, 160)}` : ''}`)
+      })
+      // close: first the Close period trigger, then the confirm step (closing is final)
+      await p.getByRole('button', { name: 'Close period', exact: true }).click({ timeout: STEP_TIMEOUT })
+      await p.getByRole('button', { name: 'Confirm close period', exact: true }).click({ timeout: STEP_TIMEOUT })
+      await p.getByTestId('period-closed-note').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      notes.push(`payroll period ${PAYROLL_START} to ${PAYROLL_END} closed through the UI; advance of 500 INR recorded (reason tag ${RUN})`)
+      // the export menu sits inside the closed period, so it is read on this page (no reload)
+      if ((await p.getByRole('button', { name: 'Export for accounting' }).count()) === 0) {
+        // diagnostic only: does the menu appear after a reload and reselecting the period? (the step still FAILs)
+        await p.reload({ waitUntil: 'networkidle' }).catch(() => {})
+        await heading(ctx, null)
+        await p.getByRole('button', { name: `Open period ${PAYROLL_START} to ${PAYROLL_END}` }).click({ timeout: STEP_TIMEOUT }).catch(() => {})
+        await p.waitForTimeout(1500)
+        const afterReload = (await p.getByRole('button', { name: 'Export for accounting' }).count()) > 0
+        throw new Error(`period closed (server) but no "Export for accounting" menu in the open session; after a reload the menu is ${afterReload ? 'present' : 'still absent'}`)
+      }
+      const { tally, busy } = await exportOnCurrentPage(ctx, '/agency/payroll', 'payroll-export')
+      const res = await accountingResult(ctx, tally, busy)
+      return `closed ${PAYROLL_START}..${PAYROLL_END} with advance; ${res}`
     })
     await step('n6.03', 'invoices: Export for accounting (only if invoices exist)', ctx, async () => {
       const { tally, busy } = await accountingExport(ctx, '/agency/invoices', 'invoices-export')
@@ -1167,11 +1244,20 @@ async function accountingResult(ctx, tally, busy) {
 
 const CAUSE_HINTS = {
   'n1.02': 'Roster gap in the app: an active driver employment exists, but the drivers snapshot lists only drivers already linked to a truck (agency_trucks.driver_id not null), so an employed driver has no Assign Truck control. Likely app defect.',
-  'n5.01': 'App route gate: /routes allows roles user and admin only (frontend/src/App.tsx CUSTOMER_ROLES). The agency owner is redirected. Likely a design gap; the agency menu links elsewhere.',
+  'n5.01': 'The gate now includes the agency role (frontend/src/App.tsx line 169), yet the owner session timed out on the route page locator and showed the customer menu. Likely an app defect in the agency route render path; needs a targeted re-run after the fix.',
+  'n6.02': 'Stale page state after close: the server closes the period and writes the lines, but the open session keeps the period chip at Open and never renders the Export for accounting menu; a reload shows it. Likely an app defect in AgencyPayrollPage.tsx handleClose (selected period not refreshed). Not a data fault.',
 }
 
 function writeNewReport(started) {
-  const mine = steps.filter((s) => NEW_PREFIX.test(s.id))
+  let mine = steps.filter((s) => NEW_PREFIX.test(s.id))
+  if (ONLY_STEPS && existsSync(NEW_JSON)) {
+    // a subset run replaces only its own steps in the earlier evidence; the rest is kept as recorded
+    const prior = JSON.parse(readFileSync(NEW_JSON, 'utf8')).steps ?? []
+    const rerun = new Map(mine.map((s) => [s.id, s]))
+    const merged = prior.map((s) => (rerun.has(s.id) ? { ...rerun.get(s.id), rerun: true } : s))
+    for (const [id, s] of rerun) if (!prior.some((x) => x.id === id)) merged.push(s)
+    mine = merged.map((s) => ({ ...s, status: s.status, detail: s.detail }))
+  }
   const tally = { PASS: 0, FAIL: 0, SKIP: 0 }
   for (const s of mine) tally[s.status] += 1
   const report = {
@@ -1260,11 +1346,13 @@ async function main() {
     const { chromium } = await import('playwright')
     browser = await chromium.launch({ headless: true })
 
-    await runOwner(browser, inputs)
-    await runStaff(browser, inputs)
-    await runDriver(browser, inputs)
-    await runAdmin(browser, inputs)
-    await runPublic(browser)
+    if (!NEW_ONLY) {
+      await runOwner(browser, inputs)
+      await runStaff(browser, inputs)
+      await runDriver(browser, inputs)
+      await runAdmin(browser, inputs)
+      await runPublic(browser)
+    }
     await runNewFeatures(browser, inputs)
   } catch (e) {
     console.log(`FAIL setup ${redact(e?.message ?? e).split('\n')[0].slice(0, 260)}`)
@@ -1272,7 +1360,7 @@ async function main() {
   } finally {
     if (browser) await browser.close().catch(() => {})
     killVite()
-    writeReport(started)
+    if (!NEW_ONLY) writeReport(started)
     writeNewReport(started)
   }
   console.log(`TOTAL PASS ${counts.PASS} FAIL ${counts.FAIL} SKIP ${counts.SKIP}`)
