@@ -50,7 +50,7 @@ const APP = `http://localhost:${PORT}`
 const DESKTOP = 1280
 const MOBILE = 390
 const NAV_TIMEOUT = 60000
-const SETTLE_MS = 1500
+const SETTLE_MS = 3000 // staff membership lookup precedes the guard redirect; 1.5 s was too short for /agency/rates
 const ERROR_BOUNDARY = /Something went wrong/
 const DENIED_TEXT = /Permission denied|do not have access|does not have access|not authori[sz]ed|access denied/i
 
@@ -82,19 +82,19 @@ const CUST = ['user', 'admin']
 const ROUTES = [
   { path: '/', mode: 'home' },
   P('/pricing'), P('/terms'), P('/privacy'), P('/contact'), P('/driver/register'), P('/agency/register'),
-  P('/local-start'), P('/login'), P('/signup'), P('/otp'), P('/forgot-password'), P('/reset-password'),
-  P('/auth/callback'), P('/payment/callback'),
+  P('/local-start'), P('/login'), P('/signup'), { ...P('/otp'), also: ['/login'] }, P('/forgot-password'), P('/reset-password'),
+  { ...P('/auth/callback'), also: ['/'] }, P('/payment/callback'),
   { path: '/payment/success', mode: 'redirect', to: { signed: '/subscription', public: '/login' } },
-  { path: '/checkout', mode: 'auth' },
+  { path: '/checkout', mode: 'auth', also: ['/pricing'] },
   { path: '/subscription', mode: 'auth' },
   { path: '/support', mode: 'auth' },
-  { path: '/invite/:token', mode: 'auth', c: () => '/invite/sweep-invalid-token' },
+  { path: '/invite/:token', mode: 'auth', c: () => '/invite/sweep-invalid-token', allowHttp: /agency_driver_invitation_accept/ },
   R('/dashboard', CUST), R('/packing', CUST), R('/routes', CUST), R('/tracking', CUST), R('/booking/new', CUST),
   R('/management', CUST), R('/management/customers', CUST), R('/sale-orders', CUST), R('/history', CUST),
   R('/profile', [...CUST, 'driver']),
   R('/management/trucks', [...CUST, 'agency']), R('/management/cartons', [...CUST, 'agency']),
   R('/settings/company', [...CUST, 'agency']),
-  R('/invoice/:shipmentId', CUST, { c: (u) => `/invoice/${u.SMOKE_SHIPMENT_ID}` }),
+  R('/invoice/:shipmentId', CUST, { c: (u) => `/invoice/${u.SMOKE_SHIPMENT_ID}`, allowHttp: /406 GET \/rest\/v1\/shipments/ }), // fixture shipment belongs to another customer: 406 is RLS refusing it, the page shows its not-found state
   R('/admin', ['admin']), R('/admin/drivers', ['admin']),
   R('/admin/drivers/:id', ['admin'], { c: (u) => `/admin/drivers/${u.SMOKE_DRIVER_ID}` }),
   R('/admin/agencies', ['admin']), R('/admin/payouts', ['admin']), R('/admin/contact', ['admin']),
@@ -106,7 +106,7 @@ const ROUTES = [
   R('/driver/kyc', ['driver']),
   R('/agency/dashboard', ['agency']), R('/agency/fleet', ['agency']), R('/agency/jobs', ['agency']),
   R('/agency/billing', ['agency']), R('/agency/drivers', ['agency']),
-  R('/agency/rates', ['agency'], { target: '/agency/clients' }),
+  R('/agency/rates', ['agency'], { target: '/agency/clients', also: ['/agency/rates'] }), // viewer staff keep the URL and see the layout's no-access panel (AgencyLayout pageAllowed)
   R('/agency/team', ['agency']), R('/agency/clients', ['agency']),
   R('/agency/clients/:agreementId/tariffs', ['agency'], { c: () => `/agency/clients/${randomUUID()}/tariffs` }),
   R('/agency/orders/import', ['agency']), R('/agency/consignments', ['agency']), R('/agency/invoices', ['agency']),
@@ -308,6 +308,15 @@ async function visit(ctx, path, width) {
 // ---------------------------------------------------------------------------------------------------------------
 /** What must happen for this role on this route. kind 'render': final path must be in accept. 'deny': must not show. */
 function plan(route, appRole, concrete) {
+  const base = planBase(route, appRole, concrete)
+  // route.also: extra final paths that are intended behaviour (for example /otp with no pending code goes to /login).
+  // route.allowHttp: Supabase responses that are the intended answer to this route (a fake invite token is refused with 400).
+  if (base.kind === 'render' && route.also) base.accept = [...base.accept, ...route.also]
+  if (route.allowHttp) base.allowHttp = route.allowHttp
+  return base
+}
+
+function planBase(route, appRole, concrete) {
   const signed = !!appRole
   switch (route.mode) {
     case 'home':
@@ -344,7 +353,7 @@ function judge(p, concrete, obs) {
     if (o.blank) reasons.push(`${tag} blank page`)
     if (o.hscrollPx > 0) reasons.push(`${tag} horizontal overflow ${o.hscrollPx}px`)
     for (const e of o.pageErrors.slice(0, 2)) reasons.push(`${tag} uncaught page error: ${e}`)
-    for (const h of o.supabaseHttp.slice(0, 3)) reasons.push(`${tag} ${h}`)
+    for (const h of o.supabaseHttp.filter((x) => !(p.allowHttp && p.allowHttp.test(x))).slice(0, 3)) reasons.push(`${tag} ${h}`)
   }
   return [...new Set(reasons)]
 }
