@@ -406,6 +406,8 @@ export default function AgencyPayrollPage() {
       if (result.ok) {
         toast.success(result.replay ? 'Period already closed' : 'Period closed')
         closeIntent.current = null
+        // Show the period as closed straight away; fetchAll below confirms it from the server.
+        setPeriods((prev) => prev.map((p) => (p.id === selected.id ? { ...p, status: 'closed' as const } : p)))
         setConfirmClose(false)
         setClosedNote(
           result.replay
