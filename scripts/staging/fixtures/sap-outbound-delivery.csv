@@ -1,0 +1,3 @@
+Delivery,Item,Material,Material Description,Delivery quantity,Sales unit,Gross weight,Weight unit,Name,Planned GI date,Shipping point
+TJ{{RUN}}-D,10,SKU-STEEL-ROD,Steel rod 12mm,40,KG,480,KG,{{DROP}},2026-12-01,{{PICKUP}}
+TJ{{RUN}}-D,20,SKU-FRAGILE-KIT,Fragile service kit,6,CT,27,KG,{{DROP}},2026-12-01,{{PICKUP}}

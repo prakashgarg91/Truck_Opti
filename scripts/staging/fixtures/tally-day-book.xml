@@ -1,0 +1,30 @@
+<ENVELOPE>
+  <HEADER>
+    <TALLYREQUEST>Import Data</TALLYREQUEST>
+  </HEADER>
+  <BODY>
+    <IMPORTDATA>
+      <REQUESTDESC>
+        <REPORTNAME>Day Book</REPORTNAME>
+      </REQUESTDESC>
+      <REQUESTDATA>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <VOUCHER VCHTYPE="Sales Order" ACTION="Create">
+            <DATE>20261130</DATE>
+            <VOUCHERTYPENAME>Sales Order</VOUCHERTYPENAME>
+            <VOUCHERNUMBER>TJ{{RUN}}-T</VOUCHERNUMBER>
+            <PARTYLEDGERNAME>{{DROP}}</PARTYLEDGERNAME>
+            <ALLINVENTORYENTRIES.LIST>
+              <STOCKITEMNAME>Steel rod 12mm</STOCKITEMNAME>
+              <BILLEDQTY>40 Nos</BILLEDQTY>
+            </ALLINVENTORYENTRIES.LIST>
+            <ALLINVENTORYENTRIES.LIST>
+              <STOCKITEMNAME>Fragile service kit</STOCKITEMNAME>
+              <BILLEDQTY>6 Nos</BILLEDQTY>
+            </ALLINVENTORYENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+      </REQUESTDATA>
+    </IMPORTDATA>
+  </BODY>
+</ENVELOPE>

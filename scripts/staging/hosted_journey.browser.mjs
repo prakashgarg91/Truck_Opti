@@ -34,8 +34,9 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(here, '..', '..')
 const REF = 'ydkhgclfjdksicpwqzmw'
-const PRIMARY_ENV = 'D:/Github/Truck_Opti/.env.staging'
-const PRIMARY_USERS = 'D:/Github/Truck_Opti/.env.staging.users'
+// Git-ignored staging inputs live in the checkout root that runs this script (never the primary checkout).
+const PRIMARY_ENV = join(REPO, '.env.staging')
+const PRIMARY_USERS = join(REPO, '.env.staging.users')
 const PORT = 5197
 const APP = `http://localhost:${PORT}`
 const EVIDENCE = join(REPO, 'evidence', 'staging', 'journey')
@@ -283,16 +284,26 @@ async function step(id, description, ctx, fn, opts = {}) {
   const httpMark = httpLog.length
   const pageErrMark = ctx.pageErrors.length
   const consoleMark = ctx.consoleErrors.length
+  let timer
   try {
     const d = await Promise.race([
       fn(),
-      new Promise((_, rej) => setTimeout(() => rej(new Error(`step exceeded ${STEP_HARD_LIMIT / 1000} s`)), STEP_HARD_LIMIT)),
+      new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error(`step exceeded ${STEP_HARD_LIMIT / 1000} s`)), STEP_HARD_LIMIT)
+      }),
     ])
     if (typeof d === 'string') entry.detail = d
   } catch (e) {
-    entry.status = 'FAIL'
-    entry.detail = redact(String(e?.message ?? e).split('\n')[0]).slice(0, 260)
-    if (opts.signIn) ctx.dead = true
+    if (e instanceof SkipError) {
+      entry.status = 'SKIP'
+      entry.detail = redact(e.message).slice(0, 260)
+    } else {
+      entry.status = 'FAIL'
+      entry.detail = redact(String(e?.message ?? e).split('\n')[0]).slice(0, 260)
+      if (opts.signIn) ctx.dead = true
+    }
+  } finally {
+    clearTimeout(timer)
   }
   const bad = httpLog.slice(httpMark).filter((n) => (n.status >= 400 || n.failed) && !isExpected(n))
   if (bad.length) {
@@ -575,6 +586,638 @@ async function runPublic(browser) {
 // ---------------------------------------------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------------------------
+// new agency features (2026-11-30): ids n1.* fleet, n2.* fuel, n3.* tyres, n4.* job assignment, n5.* routes,
+// n6.* accounting exports, n7.* order imports. Staging only. A SKIP means a data precondition was missing.
+// ---------------------------------------------------------------------------------------------------------------
+class SkipError extends Error {}
+const skip = (why) => {
+  throw new SkipError(why)
+}
+const RUN = Date.now().toString(36).toUpperCase().slice(-6) // unique tag for every record this run creates
+// Odometers only ever rise on staging: minutes since 2026-01-01 keeps every run above the previous run's readings.
+const ODO = 100000 + Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 60000)
+const TALLY_COMPANY = 'Hosted Journey Test Co'
+const SMOKE_DRIVER_PHONE = '9820000011' // the throwaway smoke driver, same as scripts/staging/hosted_smoke.mjs
+const FIXTURES = join(REPO, 'scripts', 'staging', 'fixtures')
+const NEW_JSON = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features.json')
+const NEW_MD = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features.md')
+const NEW_PREFIX = /^n\d/
+const shared = { truckId: null, truckRc: null, serial: `TJT${RUN}`, tyreId: null, jobCtxReady: false, fuel: {}, odo: ODO }
+const notes = []
+
+/** Plain REST call with the anon key and an optional user token. Responses never leave this function unredacted. */
+async function api(inputs, method, path, token, body) {
+  const res = await fetch(`${inputs.url}${path}`, {
+    method,
+    headers: { apikey: inputs.anon, Authorization: `Bearer ${token ?? inputs.anon}`, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  })
+  const text = await res.text()
+  let json = null
+  try {
+    json = JSON.parse(text)
+  } catch {
+    /* not JSON */
+  }
+  return { status: res.status, json, text }
+}
+
+async function apiToken(inputs, who) {
+  const r = await api(inputs, 'POST', '/auth/v1/token?grant_type=password', null, { email: who.email, password: who.password })
+  if (r.status !== 200 || !r.json?.access_token) throw new Error(`API sign-in refused with HTTP ${r.status}`)
+  return r.json.access_token
+}
+
+/** n1.01 precondition: at least two trucks with different payload_kg (the add form cannot set payload, so the RPC is used). */
+async function ensureFleet(inputs) {
+  const tok = await apiToken(inputs, inputs.roles.owner)
+  const listTrucks = async () => {
+    const r = await api(inputs, 'GET', '/rest/v1/agency_trucks?select=id,rc_number,payload_kg,vehicle_type&order=created_at.asc', tok)
+    if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(`cannot read agency trucks: HTTP ${r.status}`)
+    return r.json
+  }
+  let trucks = await listTrucks()
+  const payloads = new Set(trucks.filter((t) => t.payload_kg != null).map((t) => Number(t.payload_kg)))
+  const created = []
+  for (const [vehicleType, payload, suffix] of [['eicher_14ft', 16000, 'A'], ['tata_407', 3000, 'B']]) {
+    if (payloads.size >= 2) break
+    if (payloads.has(payload)) continue
+    const rc = `MH12TJ${RUN}${suffix}`
+    const r = await api(inputs, 'POST', '/rest/v1/rpc/agency_vehicle_create', tok, {
+      p_rc_number: rc, p_vehicle_type: vehicleType, p_payload_kg: payload,
+    })
+    if (r.status !== 200 || r.json?.ok === false) throw new Error(`agency_vehicle_create refused (HTTP ${r.status}): ${redact(r.text).slice(0, 140)}`)
+    created.push(`${rc} (${payload} kg)`)
+    payloads.add(payload)
+  }
+  trucks = await listTrucks()
+  const heavy = trucks.find((t) => Number(t.payload_kg) === 16000)
+  if (!heavy) throw new Error('no 16000 kg truck after the fleet precondition')
+  shared.truckId = heavy.id
+  shared.truckRc = heavy.rc_number
+  const driver = await ensureDriver(inputs, tok)
+  return `${created.length ? `created ${created.join(', ')}` : 'two payloads already present'}; ${driver}`
+}
+
+/** Driver precondition: the same invitation and accept commands hosted_smoke.mjs uses for its throwaway driver. */
+async function ensureDriver(inputs, ownerTok) {
+  const emp = await api(inputs, 'GET', '/rest/v1/agency_driver_employment?select=id&status=eq.active&limit=1', ownerTok)
+  if (emp.status === 200 && Array.isArray(emp.json) && emp.json.length > 0) return 'an active driver is already employed'
+  const inv = await api(inputs, 'POST', '/rest/v1/rpc/agency_driver_invitation_create', ownerTok, {
+    p_invited_phone: SMOKE_DRIVER_PHONE, p_expires_in_days: 7, p_idempotency_key: `tj-drvinv-${RUN}`,
+  })
+  if (inv.status !== 200 || !inv.json?.token) throw new Error(`driver invitation refused (HTTP ${inv.status})`)
+  const driverTok = await apiToken(inputs, inputs.roles.driver)
+  const acc = await api(inputs, 'POST', '/rest/v1/rpc/agency_driver_invitation_accept', driverTok, { p_token: inv.json.token })
+  if (acc.status !== 200 || acc.json?.ok === false) throw new Error(`driver accept refused (HTTP ${acc.status})`)
+  return 'invited and accepted the smoke driver'
+}
+
+/** Site labels of one client agreement (active ship-to sites), read with the owner token for the fixture placeholders. */
+async function agreementSiteLabels(inputs, agreementId) {
+  const tok = await apiToken(inputs, inputs.roles.owner)
+  const r = await api(inputs, 'GET', `/rest/v1/agency_client_sites?select=label,site_kind,status&agreement_id=eq.${agreementId}&status=eq.active&site_kind=eq.ship_to`, tok)
+  if (r.status !== 200 || !Array.isArray(r.json)) throw new Error(`cannot read client sites: HTTP ${r.status}`)
+  const labels = r.json.map((s) => s.label)
+  const pickup = labels.find((l) => /pick/i.test(l)) ?? labels[0]
+  const drop = labels.find((l) => /drop/i.test(l) && l !== pickup) ?? labels.find((l) => l !== pickup)
+  if (!pickup || !drop) throw new Error('the client agreement needs an active pickup and a drop site for the import fixtures')
+  return { pickup, drop }
+}
+
+async function downloadVia(ctx, click) {
+  const [dl] = await Promise.all([ctx.page.waitForEvent('download', { timeout: STEP_TIMEOUT }), click()])
+  const path = await dl.path()
+  return { name: dl.suggestedFilename(), text: readFileSync(path, 'utf8') }
+}
+
+/** Tally XML: well-formed (checked by the browser's own DOMParser) and debits equal credits per voucher. */
+async function checkTallyXml(ctx, text) {
+  return ctx.page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'text/xml')
+    if (doc.getElementsByTagName('parsererror').length) return { wellFormed: false, vouchers: 0, unbalanced: [] }
+    const vouchers = Array.from(doc.getElementsByTagName('VOUCHER'))
+    const unbalanced = []
+    for (const v of vouchers) {
+      let dr = 0
+      let cr = 0
+      for (const e of Array.from(v.getElementsByTagName('LEDGERENTRIES.LIST'))) {
+        const amt = Math.abs(parseFloat(e.getElementsByTagName('AMOUNT')[0]?.textContent ?? '0'))
+        const yes = (e.getElementsByTagName('ISDEEMEDPOSITIVE')[0]?.textContent ?? '').trim() === 'Yes'
+        if (yes) dr += amt
+        else cr += amt
+      }
+      if (Math.abs(dr - cr) > 0.005) unbalanced.push(`${v.getElementsByTagName('VOUCHERNUMBER')[0]?.textContent ?? '?'}: dr ${dr.toFixed(2)} cr ${cr.toFixed(2)}`)
+    }
+    return { wellFormed: true, vouchers: vouchers.length, unbalanced }
+  }, text)
+}
+
+/** Busy CSV: header matches the module layout; Debit column total equals Credit column total. */
+function checkBusyCsv(text) {
+  const lines = text.trim().split(/\r?\n/)
+  const header = lines[0].split(',')
+  const cols = { debit: header.indexOf('Debit'), credit: header.indexOf('Credit') }
+  let dr = 0
+  let cr = 0
+  for (const line of lines.slice(1)) {
+    const cells = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+    dr += Number(cells[cols.debit]) || 0
+    cr += Number(cells[cols.credit]) || 0
+  }
+  return { header: header.join(','), rows: Math.max(0, lines.length - 1), dr: dr.toFixed(2), cr: cr.toFixed(2), balanced: Math.abs(dr - cr) < 0.005 }
+}
+
+/** Export for accounting: opens the menu, types the Tally company name, downloads Tally XML and Busy CSV. */
+async function accountingExport(ctx, path, testId) {
+  await go(ctx, path)
+  await heading(ctx, null)
+  const trigger = ctx.page.getByRole('button', { name: 'Export for accounting' })
+  if ((await trigger.count()) === 0) skip(`no "Export for accounting" menu on ${path} (it only appears when this list has data)`)
+  if (await trigger.first().isDisabled()) {
+    const why = await ctx.page.getByTestId(`${testId}-reason`).innerText().catch(() => 'disabled')
+    skip(`export disabled: ${redact(why).slice(0, 160)}`)
+  }
+  await trigger.first().click()
+  await ctx.page.getByLabel('Tally company name').fill(TALLY_COMPANY)
+  const tally = await downloadVia(ctx, () => ctx.page.getByTestId(`${testId}-tally`).click())
+  if (!(await ctx.page.getByTestId(`${testId}-busy`).isVisible())) await trigger.first().click()
+  const busy = await downloadVia(ctx, () => ctx.page.getByTestId(`${testId}-busy`).click())
+  return { tally, busy }
+}
+
+/** Route optimiser flow used by the owner (expected to be gated) and by the platform admin (supplemental). */
+async function routeFlow(ctx, label) {
+  const p = ctx.page
+  await p.getByRole('button', { name: 'New Route' }).click({ timeout: STEP_TIMEOUT })
+  await p.getByPlaceholder('e.g. Mumbai to Pune Delivery').fill(`TJ route ${RUN}`)
+  await p.getByPlaceholder('e.g. Mumbai Warehouse A').fill('Mumbai')
+  // Deliberately bad order: Ahmedabad, Pune, Thane, Vadodara (a sensible loop is Thane, Pune, Vadodara, Ahmedabad).
+  const stops = ['Ahmedabad', 'Pune', 'Thane', 'Vadodara']
+  await p.getByPlaceholder('Destination 1').fill(stops[0])
+  for (let i = 1; i < stops.length; i++) {
+    await p.getByRole('button', { name: 'Add Another Stop' }).click()
+    await p.getByPlaceholder(`Destination ${i + 1}`).fill(stops[i])
+  }
+  await p.getByRole('button', { name: 'Generate Best Route' }).click({ timeout: STEP_TIMEOUT })
+  const h = p.getByRole('heading', { name: 'Optimised order' })
+  await h.waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+  const panel = p.locator('[aria-live="polite"]').filter({ hasText: 'Optimised order' })
+  const text = redact(await panel.innerText())
+  const est = /Estimated road distance \(straight line x 1\.3\)/.test(text)
+  const order = await panel.locator('ol li').allInnerTexts()
+  const saved = /Saved\s+([\d.,]+\s*km)/i.exec(text)?.[1] ?? 'n/a'
+  if (!est) throw new Error(`"Estimated road distance" label missing (${label})`)
+  const typedKm = /Typed order\s+([\d.,]+\s*km)/i.exec(text)?.[1] ?? 'n/a'
+  const optKm = /Optimised\s+([\d.,]+\s*km)/i.exec(text)?.[1] ?? 'n/a'
+  const sameAsTyped = order.join('|') === stops.join('|')
+  if (sameAsTyped) throw new Error(`optimised order equals the typed order (${order.join(', ')})`)
+  if (saved === 'n/a' || /^0(\.0+)?\s*km$/i.test(saved)) throw new Error(`no km saved (typed ${typedKm}, optimised ${optKm})`)
+  await p.getByRole('button', { name: 'Save optimised route' }).click({ timeout: STEP_TIMEOUT })
+  await p.getByRole('dialog').first().waitFor({ state: 'detached', timeout: STEP_TIMEOUT }).catch(() => {})
+  const saveFailed = await p.getByText('Failed to save route').isVisible().catch(() => false)
+  if (saveFailed) throw new Error('save refused: "Failed to save route. Please try again."')
+  return `order ${order.join(' > ')}; typed ${typedKm}, optimised ${optKm}, saved ${saved}; estimate note shown; route saved`
+}
+
+/** Reads one fuel record's values from the fills table. */
+async function fuelRowText(ctx, odometer) {
+  return ctx.page.locator('tbody tr').filter({ hasText: `${odometer.toLocaleString('en-IN')} km` }).count()
+}
+
+async function runNewFeatures(browser, inputs) {
+  const ctx = await newCtx(browser, 'owner', { width: 1366, height: 850 })
+  try {
+    await step(
+      'n1.00',
+      'sign in as the agency owner through the login form (new features)',
+      ctx,
+      async () => `landed on ${await signIn(ctx, '/login?mode=agency', inputs.roles.owner)}`,
+      { signIn: true, shot: false },
+    )
+    await step('n1.01', 'fleet: at least two trucks with different payload_kg (precondition via the fleet RPC if missing)', ctx, async () => {
+      const created = await ensureFleet(inputs)
+      await go(ctx, '/agency/fleet')
+      await heading(ctx, /Fleet Management/)
+      const cards = ctx.page.getByTestId('fleet-vehicle-card')
+      await cards.first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const texts = await cards.allInnerTexts()
+      const payloads = new Set(texts.map((t) => /Payload: (\d+)kg/.exec(t)?.[1]).filter(Boolean))
+      if (payloads.size < 2) throw new Error(`fleet shows ${payloads.size} distinct payload(s): ${[...payloads].join(', ') || 'none'}`)
+      await clean(ctx)
+      return `${payloads.size} distinct payloads shown (${[...payloads].map((x) => x + ' kg').join(', ')}); precondition: ${created}`
+    })
+    await step('n1.02', 'fleet: a truck has an assigned driver (Assign Truck on the drivers page if none)', ctx, async () => {
+      await go(ctx, '/agency/fleet')
+      await heading(ctx, /Fleet Management/)
+      const assigned = await ctx.page.getByTestId('fleet-vehicle-card').filter({ hasText: 'Driver: assigned' }).count()
+      if (assigned > 0) return `${assigned} truck(s) already show "Driver: assigned"`
+      await go(ctx, '/agency/drivers')
+      await heading(ctx, null)
+      const assignBtn = ctx.page.getByRole('button', { name: 'Assign Truck', exact: true })
+      if ((await assignBtn.count()) === 0) throw new Error('no driver without a truck and no driver with a truck; nothing to assign')
+      await assignBtn.first().click({ timeout: STEP_TIMEOUT })
+      const select = ctx.page.locator('select').filter({ has: ctx.page.locator('option', { hasText: 'Select a truck' }) }).first()
+      const value = await select.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean)).then((v) => v[0])
+      if (!value) throw new Error('no truck free to assign')
+      await select.selectOption(value)
+      await ctx.page.getByRole('button', { name: 'Assign', exact: true }).click({ timeout: STEP_TIMEOUT })
+      await ctx.page.getByText(/Truck assigned to/).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      return 'assigned a free truck to a driver'
+    })
+
+    // n2: fuel
+    await pageCheck('n2.00', 'fuel page loads (mileage and recent fills sections)', ctx, '/agency/fuel', null, async (c) => {
+      await c.page.getByRole('heading', { name: 'Mileage by truck' }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      return 'mileage and fills sections visible'
+    }, 'h1, h2')
+    await step('n2.01', 'fuel: two fills with increasing odometer are saved for one truck', ctx, async () => {
+      if (!shared.truckId) skip('no truck from the fleet precondition')
+      // The odometer must rise for this truck: start above its highest existing reading (earlier runs leave fills behind).
+      const tok = await apiToken(inputs, inputs.roles.owner)
+      const top = await api(inputs, 'GET', `/rest/v1/agency_fuel_logs?select=odometer_km&truck_id=eq.${shared.truckId}&order=odometer_km.desc&limit=1`, tok)
+      if (top.status !== 200 || !Array.isArray(top.json)) throw new Error(`cannot read fuel logs: HTTP ${top.status}`)
+      shared.odo = Math.max(shared.odo, Number(top.json[0]?.odometer_km ?? 0) + 1000)
+      await go(ctx, '/agency/fuel')
+      await heading(ctx, null)
+      const p = ctx.page
+      const first ={ litres: '40', price: '100', total: '4000', odo: shared.odo }
+      const second = { litres: '50', price: '100', total: '5000', odo: shared.odo + 500 }
+      for (const f of [first, second]) {
+        await p.locator('#fuel-truckId').selectOption(shared.truckId)
+        await p.locator('#fuel-filledOn').fill(TODAY)
+        await p.locator('#fuel-litres').fill(f.litres)
+        await p.locator('#fuel-pricePerLitre').fill(f.price)
+        await p.locator('#fuel-totalAmount').fill(f.total)
+        await p.locator('#fuel-odometerKm').fill(String(f.odo))
+        await p.locator('#fuel-station').fill(`TJ pump ${RUN}`)
+        await p.locator('form[aria-describedby="fuel-form-help"] button[type="submit"]').click({ timeout: STEP_TIMEOUT })
+        // The form clears only after a successful save, so an old toast cannot satisfy this wait.
+        await p.waitForFunction(() => document.querySelector('#fuel-odometerKm')?.value === '', null, { timeout: STEP_TIMEOUT })
+      }
+      // The form clears before the list reloads, so reload the page before reading the fills table.
+      await go(ctx, '/agency/fuel')
+      await heading(ctx, null)
+      const saved = (await fuelRowText(ctx, shared.odo)) + (await fuelRowText(ctx, shared.odo + 500))
+      if (saved < 2) throw new Error(`fills saved but only ${saved} of 2 odometer readings are in the fills table`)
+      shared.fuel.ok = true
+      return `saved odometers ${shared.odo} and ${shared.odo + 500} km`
+    })
+    await step('n2.02', 'fuel: mileage shows km per litre and fuel cost per km for the truck', ctx, async () => {
+      if (!shared.fuel.ok) skip('fills were not saved (n2.01 did not pass)')
+      await go(ctx, '/agency/fuel')
+      await heading(ctx, null)
+      const kmpl = (await ctx.page.getByTestId(`km-per-litre-${shared.truckId}`).innerText()).trim()
+      const row = ctx.page.locator(`tr:has([data-testid="km-per-litre-${shared.truckId}"])`)
+      const fills = (await row.locator('td').nth(1).innerText()).trim()
+      const cpk = (await row.locator('td').nth(3).innerText()).trim()
+      const kmNum = Number(kmpl)
+      if (!(kmNum >= 1 && kmNum <= 15)) throw new Error(`km per litre shows "${kmpl}"`)
+      const cpkNum = Number(cpk.replace(/[^\d.]/g, ''))
+      if (!(cpkNum > 0)) throw new Error(`fuel cost per km shows "${cpk}"`)
+      if (fills === '2' && (kmNum !== 10 || Math.abs(cpkNum - 10) > 0.01)) {
+        throw new Error(`fresh truck should show 10.00 km/L and Rs 10.00/km; shows ${kmpl} km/L and ${cpk}`)
+      }
+      return `truck fills ${fills}; km per litre ${kmpl}; fuel cost per km ${cpk}`
+    })
+    await step('n2.03', 'fuel: a lower odometer than the last fill is refused with a message', ctx, async () => {
+      if (!shared.fuel.ok) skip('fills were not saved (n2.01 did not pass)')
+      await go(ctx, '/agency/fuel')
+      await heading(ctx, null)
+      const p = ctx.page
+      const badOdo = shared.odo - 5000
+      await p.locator('#fuel-truckId').selectOption(shared.truckId)
+      await p.locator('#fuel-filledOn').fill(TODAY)
+      await p.locator('#fuel-litres').fill('40')
+      await p.locator('#fuel-pricePerLitre').fill('100')
+      await p.locator('#fuel-totalAmount').fill('4000')
+      await p.locator('#fuel-odometerKm').fill(String(badOdo))
+      await p.locator('form[aria-describedby="fuel-form-help"] button[type="submit"]').click({ timeout: STEP_TIMEOUT })
+      const alert = p.locator('form[aria-describedby="fuel-form-help"] [role="alert"]')
+      await alert.waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const message = redact(await alert.innerText()).slice(0, 140)
+      if (!message) throw new Error('refusal shown but empty')
+      if ((await fuelRowText(ctx, badOdo)) > 0) throw new Error('the lower-odometer fill was saved anyway')
+      return `refused: "${message}"`
+    })
+
+    // n3: tyres
+    await step('n3.01', 'tyres: add a tyre to stock', ctx, async () => {
+      await go(ctx, '/agency/tyres')
+      await heading(ctx, null)
+      const p = ctx.page
+      await p.locator('#tyre-serialNo').fill(shared.serial)
+      await p.locator('#tyre-brand').fill('TJ Test')
+      await p.locator('#tyre-size').fill('295/80R22.5')
+      await p.locator('#tyre-purchaseDate').fill(TODAY)
+      await p.locator('#tyre-cost').fill('15000')
+      await p.getByRole('button', { name: 'Add tyre', exact: true }).click({ timeout: STEP_TIMEOUT })
+      await p.getByText('Tyre added to stock.').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      // The list reloads after the save; wait for the new row instead of reading the table at once.
+      await p.locator('tbody tr').filter({ hasText: shared.serial }).first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+        .catch(() => {
+          throw new Error('tyre saved but not in the table')
+        })
+      return `serial ${shared.serial} in stock`
+    })
+    const pickTyre = async (p) => {
+      await p.waitForFunction((s) => [...document.querySelectorAll('#tyre-event-tyre option')].some((o) => o.textContent.startsWith(s)), shared.serial, { timeout: STEP_TIMEOUT })
+      const value =await p.locator('#tyre-event-tyre option').evaluateAll(
+        (os, s) => os.find((o) => o.textContent.startsWith(s))?.value ?? '',
+        shared.serial,
+      )
+      if (!value) throw new Error('tyre not selectable in the event form')
+      shared.tyreId = value
+      await p.locator('#tyre-event-tyre').selectOption(value)
+    }
+    await step('n3.02', 'tyres: fit to a truck position, tyre life shows, then rotate adds km', ctx, async () => {
+      const p = ctx.page
+      await pickTyre(p)
+      await p.locator('#tyre-event-event').selectOption('fit')
+      await p.locator('#tyre-event-truckId').selectOption(shared.truckId)
+      await p.locator('#tyre-event-position').fill('FL')
+      await p.locator('#tyre-event-odometerKm').fill(String(ODO + 1000))
+      await p.locator('#tyre-event-eventOn').fill(TODAY)
+      await p.getByRole('button', { name: 'Save event' }).click({ timeout: STEP_TIMEOUT })
+      await p.getByText('Fit to truck recorded.').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      await p.goto(`${APP}/agency/tyres`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT })
+      await heading(ctx, null)
+      const life0 = (await p.getByTestId(`tyre-life-${shared.tyreId}`).innerText()).trim()
+      if (life0 !== '0') throw new Error(`life after fit should be 0 km, shows ${life0}`)
+      await p.goto(`${APP}/agency/tyres`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT })
+      await heading(ctx, null)
+      await pickTyre(p)
+      await p.locator('#tyre-event-event').selectOption('rotate')
+      await p.locator('#tyre-event-position').fill('FL')
+      await p.locator('#tyre-event-odometerKm').fill(String(ODO + 1800))
+      await p.locator('#tyre-event-eventOn').fill(TODAY)
+      await p.getByRole('button', { name: 'Save event' }).click({ timeout: STEP_TIMEOUT })
+      await p.getByText('Rotate position recorded.').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      await p.goto(`${APP}/agency/tyres`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT })
+      await heading(ctx, null)
+      const life1 = (await p.getByTestId(`tyre-life-${shared.tyreId}`).innerText()).trim()
+      if (life1 !== '800') throw new Error(`life after 800 km run should show 800, shows ${life1}`)
+      return 'fitted at FL: life 0 km after fit, 800 km after rotate'
+    })
+    await step('n3.03', 'tyres: fitting an already-fitted tyre again is refused (fit not offered)', ctx, async () => {
+      const p = ctx.page
+      await pickTyre(p)
+      const offered = await p.locator('#tyre-event-event option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
+      if (offered.includes('fit')) throw new Error(`"fit" is offered for a fitted tyre: ${offered.join(', ')}`)
+      return `events offered while fitted: ${offered.join(', ')} (no fit)`
+    })
+    await step('n3.04', 'tyres: remove from truck, then retire the stock tyre (cleanup)', ctx, async () => {
+      const p = ctx.page
+      await pickTyre(p)
+      await p.locator('#tyre-event-event').selectOption('remove')
+      await p.locator('#tyre-event-odometerKm').fill(String(ODO + 2000))
+      await p.locator('#tyre-event-eventOn').fill(TODAY)
+      await p.getByRole('button', { name: 'Save event' }).click({ timeout: STEP_TIMEOUT })
+      await p.getByText('Remove from truck recorded.').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      await p.goto(`${APP}/agency/tyres`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT })
+      await heading(ctx, null)
+      const life = (await p.getByTestId(`tyre-life-${shared.tyreId}`).innerText()).trim()
+      await p.getByRole('button', { name: `Retire tyre ${shared.serial}` }).click({ timeout: STEP_TIMEOUT })
+      await p.getByRole('button', { name: 'Confirm retire', exact: true }).click({ timeout: STEP_TIMEOUT })
+      await p.getByText('Tyre retired.').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      return `removed (life ${life} km kept on record); retired`
+    })
+
+    // n4: job assignment
+    await step('n4.01', 'jobs: Assign Driver opens; suggested trucks list reasons and exclude an undersized truck', ctx, async () => {
+      await go(ctx, '/agency/jobs')
+      await heading(ctx, null)
+      const p = ctx.page
+      let trigger = p.getByRole('button', { name: 'Assign Driver', exact: true })
+      if ((await trigger.count()) === 0) {
+        const accept = p.getByRole('button', { name: 'Accept', exact: true })
+        if ((await accept.count()) === 0) {
+          skip('no accepted job without a driver and no offer to accept; jobs come from the marketplace shipment flow, which has no agency-side command')
+        }
+        await accept.first().click({ timeout: STEP_TIMEOUT })
+        await p.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
+        await go(ctx, '/agency/jobs')
+        trigger = p.getByRole('button', { name: 'Assign Driver', exact: true })
+        if ((await trigger.count()) === 0) throw new Error('offer accepted but no Assign Driver button appeared')
+      }
+      await trigger.first().evaluate((el) => el.setAttribute('data-tj-trigger', '1'))
+      if (await trigger.first().isDisabled()) skip('Assign Driver is disabled for this account (dispatch gate)')
+      await trigger.first().click({ timeout: STEP_TIMEOUT })
+      const dialog = p.getByRole('dialog').filter({ hasText: 'Assign Driver' })
+      await dialog.waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      await p.getByRole('heading', { name: 'Suggested trucks' }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const section = p.locator('section[aria-labelledby="suggested-trucks-title"]')
+      const suggested = await section.locator('ol > li').count()
+      if (suggested < 1) throw new Error('no suggested trucks listed')
+      const reasons = await section.locator('ol > li ul li').count()
+      if (reasons < 1) throw new Error('suggested trucks show no reasons')
+      const body = redact(await dialog.innerText())
+      const idx = body.indexOf('not suggested')
+      if (idx < 0) skip(`no truck was excluded for this job (${suggested} suggested); an undersized truck is needed to test exclusion`)
+      const excluded = body.slice(idx, idx + 260)
+      shared.jobCtxReady = true
+      return `${suggested} suggested with ${reasons} reason line(s); excluded: "${excluded.replace(/\s+/g, ' ').slice(0, 140)}"`
+    })
+    await step('n4.02', 'jobs: Escape closes Assign Driver and focus returns to its trigger', ctx, async () => {
+      if (!shared.jobCtxReady) skip('the Assign Driver dialog did not open in n4.01')
+      const p = ctx.page
+      await p.keyboard.press('Escape')
+      await p.getByRole('dialog').filter({ hasText: 'Assign Driver' }).waitFor({ state: 'detached', timeout: STEP_TIMEOUT })
+      const focusedTrigger = await p.evaluate(() => document.activeElement?.getAttribute('data-tj-trigger') === '1')
+      if (!focusedTrigger) {
+        const label = await p.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 60) ?? 'none')
+        throw new Error(`focus is on "${label}", not the Assign Driver trigger`)
+      }
+      return 'dialog closed; focus on the trigger'
+    })
+
+    // n5: routes (owner, then admin supplemental)
+    await step('n5.01', 'routes: /routes opens for the agency owner (route optimiser)', ctx, async () => {
+      await go(ctx, '/routes')
+      await ctx.page.waitForTimeout(1500)
+      const path = new URL(ctx.page.url()).pathname
+      if (path !== '/routes') throw new Error(`owner redirected to ${path}: /routes is gated to roles user and admin (App.tsx CUSTOMER_ROLES)`)
+      return await routeFlow(ctx, 'owner')
+    })
+
+    // n6: accounting exports
+    await step('n6.01', 'expenses: Export for accounting gives a Tally XML and a Busy CSV (balanced)', ctx, async () => {
+      const { tally, busy } = await accountingExport(ctx, '/agency/expenses', 'expenses-export')
+      return await accountingResult(ctx, tally, busy)
+    })
+    await step('n6.02', 'payroll: Export for accounting (only for a closed period)', ctx, async () => {
+      const { tally, busy } = await accountingExport(ctx, '/agency/payroll', 'payroll-export')
+      return await accountingResult(ctx, tally, busy)
+    })
+    await step('n6.03', 'invoices: Export for accounting (only if invoices exist)', ctx, async () => {
+      const { tally, busy } = await accountingExport(ctx, '/agency/invoices', 'invoices-export')
+      return await accountingResult(ctx, tally, busy)
+    })
+
+    // n7: order imports
+    // Fixture placeholders {{RUN}}, {{DROP}}, {{PICKUP}} are filled from this run and the agreement's own site labels.
+    let sites = null
+    const runFixture = (name) =>
+      readFileSync(join(FIXTURES, name), 'utf8')
+        .split('{{RUN}}').join(RUN)
+        .split('{{DROP}}').join(sites.drop)
+        .split('{{PICKUP}}').join(sites.pickup)
+    const upload = async (name, mime) => {
+      const p = ctx.page
+      await go(ctx, '/agency/orders/import')
+      await heading(ctx, null)
+      const agreement = p.locator('#import-agreement')
+      const options = await agreement.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))
+      if (options.length === 0) skip('no client agreement to import against')
+      await agreement.selectOption(options[0], { timeout: STEP_TIMEOUT })
+      sites = await agreementSiteLabels(inputs, options[0])
+      const input = p.locator('input[type="file"][accept*="csv"]').first()
+      await input.setInputFiles({ name, mimeType: mime, buffer: Buffer.from(runFixture(name), 'utf8') })
+      await p.getByTestId('order-import-preview').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      // Files without a plant column need the pickup site chosen for the rows (the page asks for it).
+      const pick = p.locator('#import-default-pickup')
+      if ((await pick.count()) > 0 && (await pick.inputValue()) === '') await pick.selectOption({ label: sites.pickup })
+    }
+    const previewSummary = async () => {
+      const detected = redact(await ctx.page.getByTestId('order-import-detected').innerText())
+      const summary = await ctx.page.getByTestId('order-import-summary').innerText()
+      const rows = Number(/Rows\s+(\d+)/.exec(summary)?.[1] ?? 0)
+      const ready = Number(/Ready\s+(\d+)/.exec(summary)?.[1] ?? 0)
+      const errs = Number(/Errors\s+(\d+)/.exec(summary)?.[1] ?? 0)
+      const blocker = (await ctx.page.locator('#import-blocker').innerText().catch(() => '')).trim()
+      return { detected, rows, ready, errs, blocker: redact(blocker).slice(0, 160) }
+    }
+    await step('n7.01', 'order import: Tally day book XML detected, rows shown, one order imported and listed', ctx, async () => {
+      await upload('tally-day-book.xml', 'text/xml')
+      const s = await previewSummary()
+      if (!/Detected: Tally day book/.test(s.detected)) throw new Error(`wrong detection: "${s.detected}"`)
+      if (s.rows < 1) throw new Error('no preview rows')
+      // Tally day book carries no weight, so its rows are warned (unweighted) rather than ready; warnings do not block.
+      if (s.errs > 0) throw new Error(`preview has ${s.errs} error row(s)${s.blocker ? `; blocker: ${s.blocker}` : ''}`)
+      const importBtn = ctx.page.getByRole('button', { name: /^Import \d+ lines?$/ })
+      if (await importBtn.isDisabled()) throw new Error(`import button disabled with ${s.ready} ready and ${s.rows} row(s)${s.blocker ? `; blocker: ${s.blocker}` : ''}`)
+      await importBtn.click({ timeout: STEP_TIMEOUT })
+      await ctx.page.getByTestId('order-import-success').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const ref = `TJ${RUN}-T`
+      await ctx.page.getByLabel('Search by order reference').fill(ref)
+      const history = ctx.page.getByTestId('order-import-history')
+      const listed = await history.getByText(ref, { exact: true }).count()
+      if (listed < 1) throw new Error(`imported order ${ref} not listed in the order history`)
+      // Clean up: cancel the draft order through the UI (cancel needs a confirm click).
+      const row = history.getByRole('listitem').filter({ hasText: ref })
+      const cancel = row.getByRole('button', { name: 'Cancel', exact: true })
+      if ((await cancel.count()) > 0) {
+        await cancel.first().click({ timeout: STEP_TIMEOUT })
+        await row.getByRole('button', { name: `Confirm cancel ${ref}` }).click({ timeout: STEP_TIMEOUT })
+        await ctx.page.getByText(new RegExp(`${ref}`)).first().waitFor({ state: 'detached', timeout: STEP_TIMEOUT }).catch(() => {})
+        notes.push(`draft order ${ref} cancelled through the UI after the check`)
+      }
+      return `${s.detected}; ${s.rows} row(s), ${s.errs} with errors; imported and listed as ${ref}; draft cancelled`
+    })
+    await step('n7.02', 'order import: SAP delivery list detected, preview rows and errors', ctx, async () => {
+      await upload('sap-outbound-delivery.csv', 'text/csv')
+      const s = await previewSummary()
+      if (!/Detected: SAP delivery list/.test(s.detected)) throw new Error(`wrong detection: "${s.detected}"`)
+      if (s.rows < 1) throw new Error('no preview rows')
+      return `${s.detected}; ${s.rows} row(s), ${s.errs} with errors (not imported)`
+    })
+    await step('n7.03', 'order import: Busy sales register detected, preview rows and errors', ctx, async () => {
+      await upload('busy-sale-order.csv', 'text/csv')
+      const s = await previewSummary()
+      if (!/Detected: Busy sales register/.test(s.detected)) throw new Error(`wrong detection: "${s.detected}"`)
+      if (s.rows < 1) throw new Error('no preview rows')
+      return `${s.detected}; ${s.rows} row(s), ${s.errs} with errors (not imported)`
+    })
+  } finally {
+    await ctx.context.close().catch(() => {})
+  }
+
+  // supplemental: the same route flow as the platform admin, because /routes is gated to user and admin
+  const admin = await newCtx(browser, 'admin', { width: 1366, height: 850 })
+  try {
+    await step(
+      'n5.02',
+      'routes (supplemental, platform admin, the role /routes allows): optimise, km saved, estimate label, save',
+      admin,
+      async () => {
+        await signIn(admin, '/login', inputs.roles.admin)
+        await go(admin, '/routes')
+        await heading(admin, null, 'h1, h2')
+        return await routeFlow(admin, 'admin')
+      },
+    )
+  } finally {
+    await admin.context.close().catch(() => {})
+  }
+}
+
+async function accountingResult(ctx, tally, busy) {
+  const x = await checkTallyXml(ctx, tally.text)
+  if (!tally.text.trim()) throw new Error(`${tally.name} is empty`)
+  if (!x.wellFormed) throw new Error(`${tally.name} is not well-formed XML`)
+  if (x.vouchers < 1) throw new Error(`${tally.name} has no vouchers`)
+  if (x.unbalanced.length) throw new Error(`${tally.name} unbalanced: ${x.unbalanced.slice(0, 2).join('; ')}`)
+  const b = checkBusyCsv(busy.text)
+  if (b.rows < 1) throw new Error(`${busy.name} has no rows`)
+  if (!b.balanced) throw new Error(`${busy.name} debit ${b.dr} != credit ${b.cr}`)
+  return `${tally.name}: well-formed, ${x.vouchers} voucher(s), debits = credits; ${busy.name}: ${b.rows} row(s), debit ${b.dr} = credit ${b.cr}`
+}
+
+const CAUSE_HINTS = {
+  'n1.02': 'Roster gap in the app: an active driver employment exists, but the drivers snapshot lists only drivers already linked to a truck (agency_trucks.driver_id not null), so an employed driver has no Assign Truck control. Likely app defect.',
+  'n5.01': 'App route gate: /routes allows roles user and admin only (frontend/src/App.tsx CUSTOMER_ROLES). The agency owner is redirected. Likely a design gap; the agency menu links elsewhere.',
+}
+
+function writeNewReport(started) {
+  const mine = steps.filter((s) => NEW_PREFIX.test(s.id))
+  const tally = { PASS: 0, FAIL: 0, SKIP: 0 }
+  for (const s of mine) tally[s.status] += 1
+  const report = {
+    date: TODAY,
+    environment: 'hosted staging (Supabase project ref ' + REF + ')',
+    started,
+    finished: new Date().toISOString(),
+    counts: tally,
+    run_tag: RUN,
+    steps: mine.map((s) => ({
+      id: s.id,
+      role: s.role,
+      description: s.description,
+      status: s.status,
+      detail: s.detail,
+      likely_cause: s.status === 'FAIL' ? CAUSE_HINTS[s.id] ?? 'see detail' : '',
+      ms: s.ms,
+      screenshot: s.screenshot,
+      console_errors: s.console_errors ?? 0,
+      page_errors: s.page_errors ?? 0,
+      http_errors: s.http_errors,
+    })),
+    notes,
+  }
+  mkdirSync(join(REPO, 'evidence', 'staging'), { recursive: true })
+  writeFileSync(NEW_JSON, JSON.stringify(report, null, 2) + '\n')
+  const esc = (t) => String(t ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ')
+  const lines = [
+    '# Hosted staging journey: new agency features',
+    '',
+    `Date ${TODAY}. Environment: ${report.environment}. Run tag ${RUN}. Owner, admin and staff throwaway users only.`,
+    '',
+    `Totals: PASS ${tally.PASS}, FAIL ${tally.FAIL}, SKIP ${tally.SKIP}.`,
+    '',
+    '| Step | Role | Check | Result | Evidence or cause | Likely cause (FAIL) |',
+    '|---|---|---|---|---|---|',
+    ...mine.map((s) => `| ${s.id} | ${s.role} | ${esc(s.description)} | ${s.status} | ${esc(s.detail)} | ${s.status === 'FAIL' ? esc(CAUSE_HINTS[s.id] ?? 'see detail') : ''} |`),
+    '',
+    'Screenshots: evidence/staging/journey/<step>-<role>.png. No secrets, tokens or passwords are recorded.',
+    '',
+    'Staging keeps append-only rows by design: fuel logs and route saves cannot be deleted in the UI; the tyre is removed and retired; the imported draft order is cancelled through the UI where possible.',
+    '',
+  ]
+  writeFileSync(NEW_MD, lines.join('\n'))
+}
+
 function writeReport(started) {
   const report = {
     date: TODAY,
@@ -622,6 +1265,7 @@ async function main() {
     await runDriver(browser, inputs)
     await runAdmin(browser, inputs)
     await runPublic(browser)
+    await runNewFeatures(browser, inputs)
   } catch (e) {
     console.log(`FAIL setup ${redact(e?.message ?? e).split('\n')[0].slice(0, 260)}`)
     counts.FAIL += 1
@@ -629,6 +1273,7 @@ async function main() {
     if (browser) await browser.close().catch(() => {})
     killVite()
     writeReport(started)
+    writeNewReport(started)
   }
   console.log(`TOTAL PASS ${counts.PASS} FAIL ${counts.FAIL} SKIP ${counts.SKIP}`)
   process.exitCode = counts.FAIL > 0 ? 1 : 0
