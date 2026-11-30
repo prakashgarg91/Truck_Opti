@@ -323,3 +323,9 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 - UNPROVEN: payroll "Export for accounting" in the same browser session right after closing a period. The hosted run saw the period chip stay "Open" and no menu until a reload; the page code refetches periods and lines after close, so this is probably read-after-write timing on staging, not reproduced locally. Expenses and invoices exports pass.
 - Rough edge: agency owners opening /routes land in the customer-style shell (Sale orders menu), not the agency menu. Works, not pretty; same as /management/trucks.
 - Staging test rows are listed in the evidence file (append-only by design).
+
+## 2026-11-30 checkpoint 5: optional road routing, payroll refresh hardening, final pilot redeploy
+- Optional OSRM road distances (docs/ROAD-ROUTING.md): active only when VITE_ROUTING_BASE_URL is set to an owner-hosted OSRM-compatible server; otherwise the estimate (straight line x 1.3) is used and labelled. Never run against a real OSRM server (tests mock fetch). Frontend suite 3495 tests.
+- Payroll: a successfully closed period is shown closed immediately (d9a56f77). Still unproven on hosted data.
+- Pilot redeployed with all of the above (bundle index-BroukMpw.js on app.truckopti.in and pages.dev).
+- Open and owner-side: phone sign-in with the owner's own Google account; real SAP/Busy/Tally sample files and test imports; owner decisions (expiry blocking, reservations, fuel entry, payroll advance booking); Razorpay test secrets, pilot DB password + backup rehearsal, Sentry DSN. Not possible today: nationwide live truck list, native two-way connectors, live payments, Play Store release.
