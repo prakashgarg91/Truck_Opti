@@ -159,3 +159,7 @@ Cloudflare Email Routing is enabled for truckopti.in: `support@truckopti.in` for
 
 ### Pilot Google sign-in and first admin (2026-11-30)
 Google provider is enabled on the pilot Supabase project (client `client1`, one active client secret; the owner pasted it). First Google sign-in on https://truckopti-pilot.pages.dev succeeded and `/admin` loads. The owner's account (prakashgarg91@gmail.com) was granted `role = 'admin'` in `public.users` with a one-row update. Still open: real test mail to support@truckopti.in from another address; pilot DB password reset for the backup rehearsal.
+
+### Pilot on its own domain (2026-11-30)
+The pilot is served at https://app.truckopti.in (Pages custom domain; Cloudflare added only a CNAME `app`). `pages.dev` still works and is the rollback. Google client origin and Supabase redirect URL (`https://app.truckopti.in/**`) were added, Site URL is now `https://app.truckopti.in`, and the build uses `VITE_APP_URL=https://app.truckopti.in` (bundle `index-CCF6L1lF.js`). Google sign-in was verified on the new host (landed on /admin). Apex/www are unchanged and still point at the old Heroku site, whose database (old Supabase project jbxncejtcbpcronndqlx, paused) no longer resolves, so www.truckopti.in/agency/dashboard shows "Something went wrong". Decision for the owner: point www at the pilot, or leave the old site until launch.
+Read-only checks on the pilot: evidence/pilot/production-checks-2026-11-30.md (25 of 26 pass; razorpay-webhook answers 500 until its webhook secret is set).
