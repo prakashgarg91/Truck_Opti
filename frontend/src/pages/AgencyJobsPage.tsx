@@ -675,6 +675,9 @@ export default function AgencyJobsPage() {
                   <h3 id="suggested-trucks-title" className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">
                     Suggested trucks
                   </h3>
+                  <p className="text-xs text-slate-500 mb-2">
+                    Based on truck type and capacity only. Check that the truck is free on the pickup date and its documents are valid before assigning.
+                  </p>
                   {driversLoading ? (
                     <p role="status" className="text-sm text-slate-500">Finding the best trucks...</p>
                   ) : driversError ? (
