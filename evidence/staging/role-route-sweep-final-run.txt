@@ -417,3 +417,7 @@ TOTAL rows 408 PASS 406 FAIL 2
 # /auth/callback is a transient redirect step with no code; it passed for public, customer, staff and admin. A filtered re-run
 # returned 0 rows, so these two are UNCONFIRMED (timing blip vs real) and remain open. The older role-route-sweep.json/.md are the
 # first run (before expectations were corrected).
+# Update (2026-11-30, later): /auth/callback re-run with MSYS_NO_PATHCONV=1 (a lone SWEEP_ROUTES=/path is rewritten to a Windows path by Git Bash, which is why earlier filtered re-runs returned 0 rows):
+#   public PASS, customer FAIL 390px blank, owner PASS, staff FAIL 1280px blank, driver PASS, admin PASS.
+# A different pair of roles fails each run (owner+driver before, customer+staff now), so this is a transient blank while the signed-in redirect renders,
+# not a stuck or broken page. Cosmetic: a loading state could be shown during the redirect. Not a blocker.
