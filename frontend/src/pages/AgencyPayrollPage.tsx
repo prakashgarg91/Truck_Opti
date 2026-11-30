@@ -19,6 +19,8 @@ import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { formatInr, rupeesToPaise } from '../lib/invoiceMoney'
 import { buildPayrollCsv } from '../lib/payrollCsv'
+import { buildAccountingFile, payrollVouchers } from '../lib/accounting'
+import AccountingExportMenu from '../components/accounting/AccountingExportMenu'
 
 // TO-150 Driver payroll (ACCOUNTING ONLY, CONFIDENTIAL). TruckOpti never moves
 // money: this screen records rates, advances and deductions and closes periods.
@@ -747,9 +749,35 @@ export default function AgencyPayrollPage() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-900">Closed lines (final)</h3>
-                <button type="button" onClick={handleDownload} disabled={lines.length === 0} className={`inline-flex items-center gap-1 ${SECONDARY_BTN}`}>
-                  <Download size={16} aria-hidden="true" /> Download CSV
-                </button>
+                <div className="flex flex-wrap items-start gap-2">
+                  <button type="button" onClick={handleDownload} disabled={lines.length === 0} className={`inline-flex items-center gap-1 ${SECONDARY_BTN}`}>
+                    <Download size={16} aria-hidden="true" /> Download CSV
+                  </button>
+                  <AccountingExportMenu
+                    testId="payroll-export"
+                    emptyReason={lines.length === 0 ? 'No driver had earnings or amounts owed in this period.' : null}
+                    build={(format, companyName) =>
+                      buildAccountingFile(
+                        format,
+                        payrollVouchers(
+                          { start: selected.period_start, end: selected.period_end },
+                          lines.map((l) => ({
+                            driverId: l.driver_id,
+                            driverLabel: label(l.driver_id),
+                            basePaise: l.base_paise,
+                            tripsPaise: l.trips_paise,
+                            advancesPaise: l.advances_paise,
+                            deductionsPaise: l.deductions_paise,
+                            carriedInPaise: l.carried_in_paise,
+                            netPaise: l.net_paise,
+                            shortfallPaise: l.shortfall_paise,
+                          }))
+                        ),
+                        { companyName, from: selected.period_start, to: selected.period_end }
+                      )
+                    }
+                  />
+                </div>
               </div>
               {lines.length === 0 ? (
                 <p data-testid="lines-empty" className="text-sm text-slate-700">No driver had earnings or amounts owed in this period.</p>

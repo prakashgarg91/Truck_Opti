@@ -20,6 +20,8 @@ import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { fuelMileage, maintenanceDue, type FuelAnomalyReason, type MaintenanceStatus } from '../lib/fleetExpense'
 import { formatPaise, optionalRupeesToPaise, rupeesToPaise } from '../lib/rupees'
+import { buildAccountingFile, expenseVouchers } from '../lib/accounting'
+import AccountingExportMenu from '../components/accounting/AccountingExportMenu'
 
 // TO-149 Expenses, Fuel and Maintenance. Three tabs over one period. Writes go
 // only through the agency_* commands (fleet manager or finance); every other
@@ -136,6 +138,8 @@ export default function AgencyExpensesPage() {
   const [tab, setTab] = useState<Tab>('expenses')
   const [from, setFrom] = useState(() => monthStartIso(today))
   const [to, setTo] = useState(today)
+  // The period the loaded lists really cover. Edited dates only count after Apply, so exports use this.
+  const [appliedRange, setAppliedRange] = useState(() => ({ from: monthStartIso(today), to: today }))
 
   const [trucks, setTrucks] = useState<TruckRow[]>([])
   const [expenses, setExpenses] = useState<ExpenseRow[]>([])
@@ -199,6 +203,7 @@ export default function AgencyExpensesPage() {
       return
     }
     setPeriodError(null)
+    setAppliedRange({ from, to })
     setLoading(true)
     fetchAll(from, to)
   }
@@ -358,6 +363,29 @@ export default function AgencyExpensesPage() {
             truckLabel={truckLabel}
           />
           <SummarySection summary={summary} summaryError={summaryError} truckLabel={truckLabel} />
+          <div className="flex justify-end">
+            <AccountingExportMenu
+              testId="expenses-export"
+              loading={loading}
+              emptyReason={expenses.length === 0 ? 'No expenses in this period to export.' : null}
+              build={(format, companyName) =>
+                buildAccountingFile(
+                  format,
+                  expenseVouchers(
+                    expenses.map((e) => ({
+                      id: e.id,
+                      category: e.category,
+                      amountPaise: e.amount_paise,
+                      spentOn: e.spent_on,
+                      truckLabel: truckLabel(e.truck_id),
+                      note: e.note,
+                    }))
+                  ),
+                  { companyName, from: appliedRange.from, to: appliedRange.to }
+                )
+              }
+            />
+          </div>
           <ExpenseList expenses={expenses} truckLabel={truckLabel} />
         </div>
       )}

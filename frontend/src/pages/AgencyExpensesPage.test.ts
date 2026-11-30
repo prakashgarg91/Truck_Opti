@@ -473,3 +473,109 @@ describe('AgencyExpensesPage accessibility', () => {
         expect(q('#svc-km-i-ok')?.getAttribute('inputmode')).toBe('decimal')
     })
 })
+
+describe('AgencyExpensesPage accounting export', () => {
+    const EXPENSE = { id: 'e-1', truck_id: 't-1', category: 'fuel', amount_paise: 123450, spent_on: isoDaysAgo(2), note: 'Diesel, 40 L', created_at: '2026-11-01T00:00:00Z' }
+    const downloads: { name: string; blob: Blob | null }[] = []
+    let blobs: Blob[] = []
+
+    beforeEach(() => {
+        blobs = []
+        downloads.length = 0
+        Object.assign(URL, {
+            createObjectURL: vi.fn((blob: Blob) => {
+                blobs.push(blob)
+                return 'blob:test'
+            }),
+            revokeObjectURL: vi.fn(),
+        })
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            downloads.push({ name: this.download, blob: blobs[blobs.length - 1] ?? null })
+        })
+        h.listExpenses.mockResolvedValue([EXPENSE])
+    })
+
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
+    const exportRoot = () => q('[data-testid="expenses-export"]')
+    const trigger = () => exportRoot()?.querySelector('button') as HTMLButtonElement
+    const readBlob = (blob: Blob) =>
+        new Promise<string>((resolve) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result))
+            reader.readAsText(blob)
+        })
+
+    it('shows the export menu disabled with a reason when the period has no expenses', async () => {
+        h.listExpenses.mockResolvedValue([])
+        await mountPage()
+        expect(trigger().disabled).toBe(true)
+        expect(q('[data-testid="expenses-export-reason"]')?.textContent).toBe('No expenses in this period to export.')
+        expect(trigger().getAttribute('aria-describedby')).toBeTruthy()
+    })
+
+    it('opens the format panel and keeps the Tally format disabled until a company name is entered', async () => {
+        await mountPage()
+        expect(trigger().disabled).toBe(false)
+        await click(trigger())
+        expect(trigger().getAttribute('aria-expanded')).toBe('true')
+        const tally = q('[data-testid="expenses-export-tally"]') as HTMLButtonElement
+        expect(tally.disabled).toBe(true)
+        expect(q('[data-testid="expenses-export-busy"]')).not.toBeNull()
+        expect(q('[data-testid="expenses-export-generic"]')).not.toBeNull()
+    })
+
+    it('downloads a balanced Tally XML for the applied period and reports success', async () => {
+        await mountPage()
+        await click(trigger())
+        await setValue(exportRoot()!.querySelector('input')!, 'Sri Balaji Transport')
+        await click(q('[data-testid="expenses-export-tally"]'))
+        expect(downloads).toHaveLength(1)
+        expect(downloads[0].name).toMatch(/^tally-vouchers-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.xml$/)
+        const xml = await readBlob(downloads[0].blob!)
+        expect(xml).toContain('<SVCURRENTCOMPANY>Sri Balaji Transport</SVCURRENTCOMPANY>')
+        expect(xml).toContain('<VOUCHERTYPENAME>Payment</VOUCHERTYPENAME>')
+        expect(xml).toContain('<LEDGERNAME>Fuel expense</LEDGERNAME>')
+        expect(xml).toContain('<AMOUNT>-1234.50</AMOUNT>')
+        expect(h.toastSuccess).toHaveBeenCalledWith(expect.stringContaining('.xml'))
+        expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    })
+
+    it('downloads the Busy and generic ledger CSVs without a company name', async () => {
+        await mountPage()
+        await click(trigger())
+        await click(q('[data-testid="expenses-export-generic"]'))
+        await click(trigger())
+        await click(q('[data-testid="expenses-export-busy"]'))
+        expect(downloads.map((d) => d.name.replace(/-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}/, ''))).toEqual(['ledger.csv', 'busy-vouchers.csv'])
+        const generic = await readBlob(downloads[0].blob!)
+        expect(generic.split('\r\n')[0]).toBe('date,voucher_type,ledger,debit,credit,narration,reference')
+        expect(generic).toContain('expense-e-1')
+        const busy = await readBlob(downloads[1].blob!)
+        expect(busy.split('\r\n')[0]).toBe('Date,Voucher Type,Voucher No,Ledger Name,Debit,Credit,Narration')
+    })
+
+    it('closes on Escape and returns focus to the trigger', async () => {
+        await mountPage()
+        await click(trigger())
+        const input = exportRoot()!.querySelector('input')!
+        await act(async () => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        })
+        expect(trigger().getAttribute('aria-expanded')).toBe('false')
+        expect(q('[data-testid="expenses-export-tally"]')).toBeNull()
+        expect(document.activeElement).toBe(trigger())
+    })
+
+    it('reports a build failure to the user and downloads nothing', async () => {
+        h.listExpenses.mockResolvedValue([{ ...EXPENSE, amount_paise: 0 }])
+        await mountPage()
+        await click(trigger())
+        await setValue(exportRoot()!.querySelector('input')!, 'Co')
+        await click(q('[data-testid="expenses-export-tally"]'))
+        expect(downloads).toHaveLength(0)
+        expect(h.toastError).toHaveBeenCalledWith(expect.stringContaining('positive whole number of paise'))
+    })
+})

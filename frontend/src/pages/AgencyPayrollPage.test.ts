@@ -415,3 +415,65 @@ describe('AgencyPayrollPage accessibility', () => {
         expect(document.activeElement?.textContent).toBe('Close period')
     })
 })
+
+describe('AgencyPayrollPage accounting export', () => {
+    const downloads: { name: string; blob: Blob | null }[] = []
+    let blobs: Blob[] = []
+
+    beforeEach(() => {
+        blobs = []
+        downloads.length = 0
+        Object.assign(URL, {
+            createObjectURL: vi.fn((blob: Blob) => {
+                blobs.push(blob)
+                return 'blob:test'
+            }),
+            revokeObjectURL: vi.fn(),
+        })
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            downloads.push({ name: this.download, blob: blobs[blobs.length - 1] ?? null })
+        })
+    })
+
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
+    const readBlob = (blob: Blob) =>
+        new Promise<string>((resolve) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result))
+            reader.readAsText(blob)
+        })
+    const exportTrigger = () => q('[data-testid="payroll-export"] button') as HTMLButtonElement
+
+    it('is offered on a closed period and exports a balanced journal for the closed period', async () => {
+        await mountPage()
+        await click(button(/Open period 2026-09-01/)!)
+        expect(exportTrigger().disabled).toBe(false)
+        await click(exportTrigger())
+        await setValue(q('[data-testid="payroll-export"] input')!, 'Sri Balaji Transport')
+        await click(q('[data-testid="payroll-export-tally"]') as HTMLButtonElement)
+        expect(downloads.map((d) => d.name)).toEqual(['tally-vouchers-2026-09-01-to-2026-09-30.xml'])
+        const xml = await readBlob(downloads[0].blob!)
+        expect(xml).toContain('<VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>')
+        expect(xml).toContain('<DATE>20260930</DATE>')
+        expect(xml).toContain('<LEDGERNAME>Driver payable</LEDGERNAME>')
+        // Earnings 17,500.50 debited; advances 2,000.00, deductions 500.00 and net 15,000.50 credited.
+        expect(xml).toContain('<AMOUNT>-17500.50</AMOUNT>')
+        expect(xml).toContain('<AMOUNT>15000.50</AMOUNT>')
+    })
+
+    it('is not offered on an open period', async () => {
+        await mountPage()
+        expect(q('[data-testid="payroll-export"]')).toBeNull()
+    })
+
+    it('is disabled with a reason on a closed period with no lines', async () => {
+        h.listLines.mockResolvedValue([])
+        await mountPage()
+        await click(button(/Open period 2026-09-01/)!)
+        expect(exportTrigger().disabled).toBe(true)
+        expect(q('[data-testid="payroll-export-reason"]')?.textContent).toBe('No driver had earnings or amounts owed in this period.')
+    })
+})
