@@ -4,6 +4,7 @@ import {
   resolveSupabaseConfig,
   type SupabaseConfigResolution,
 } from './authCapabilities'
+import { isNativeApp } from './nativeAuth'
 
 // Supabase configuration - Environment variables REQUIRED for cloud features.
 // Capability resolution (TO-124): missing, placeholder or invalid values
@@ -25,7 +26,12 @@ export const supabaseConfigError = resolution.configError
 /** Full capability resolution for callers that need the proof level. */
 export const supabaseConfigResolution = resolution
 
-export const supabase = createClient(resolution.clientUrl, resolution.clientKey)
+// The Android app completes Google OAuth with a PKCE code returned through a
+// deep link (lib/nativeAuth). The web client keeps the supabase-js default
+// (implicit) flow, so web sign-in is unchanged.
+export const supabase = isNativeApp()
+  ? createClient(resolution.clientUrl, resolution.clientKey, { auth: { flowType: 'pkce' } })
+  : createClient(resolution.clientUrl, resolution.clientKey)
 
 // Backend reachability probe for offline-first UX. Cached per session; never
 // throws and never requests a placeholder backend. A configured but

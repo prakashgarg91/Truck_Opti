@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase'
+import { createNativeAuthDeps, isNativeApp, startNativeGoogleSignIn } from '../lib/nativeAuth'
 import { UserFacingError } from '../utils/userFacingError'
 import { isSafeAuthReturnTo } from '../utils/authReturnTo'
+import { logger } from '../utils/logger'
 
 const getAuthErrorMessage = (
   error: { code?: string; message?: string } | null | undefined,
@@ -966,6 +968,23 @@ export const authSupabaseApi = {
    * re-validated again on receipt.
    */
   async signInWithGoogle(returnTo?: string) {
+    if (isNativeApp()) {
+      // Android app: Google blocks OAuth inside WebViews, so the flow runs in a
+      // Custom Tab and returns through the app deep link (see lib/nativeAuth).
+      try {
+        await startNativeGoogleSignIn(createNativeAuthDeps(supabase), (error) => {
+          logger.error('[GoogleSignIn] native callback failed:', error)
+        })
+        return null
+      } catch (error) {
+        throw new UserFacingError(
+          getSafeAuthFailureMessage(
+            error,
+            'Unable to start Google sign-in right now. Please try again later.'
+          )
+        )
+      }
+    }
     try {
       const callbackUrl = new URL('/auth/callback', window.location.origin)
       if (isSafeAuthReturnTo(returnTo)) {

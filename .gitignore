@@ -105,3 +105,14 @@ evidence/staging/journey/*.png
 
 # real-phone screenshots (kept locally; the JSON result is committed)
 evidence/phone/*.png
+
+# Capacitor Android project (frontend/android): build outputs and local config
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/.gradle/
+frontend/android/.idea/
+frontend/android/.cxx/
+frontend/android/local.properties
+frontend/android/app/release/
+*.apk
+*.aab

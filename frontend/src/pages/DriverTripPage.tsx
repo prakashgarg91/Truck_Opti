@@ -24,6 +24,7 @@ import { logger } from '../utils/logger'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
 import { driverTrackingApi } from '../services/driverTrackingApi'
 import { useTripLocationSharing } from '../lib/useTripLocationSharing'
+import { getDeviceGeolocation, type DevicePosition, type DevicePositionError } from '../lib/deviceLocation'
 import { isTripActiveForSharing } from '../lib/tripLocationSharing'
 import {
   getLocationConsent,
@@ -209,7 +210,7 @@ export default function DriverTripPage() {
     send: driverTrackingApi.sendPing,
   })
 
-  const upsertDriverLocation = useCallback(async (position: GeolocationPosition) => {
+  const upsertDriverLocation = useCallback(async (position: DevicePosition) => {
     if (!driver?.id) {
       return
     }
@@ -238,7 +239,7 @@ export default function DriverTripPage() {
     setLastLocationUpdateAt(payload.updated_at)
   }, [driver?.id])
 
-  const handleGeolocationError = useCallback((error: GeolocationPositionError) => {
+  const handleGeolocationError = useCallback((error: DevicePositionError) => {
     logger.error('[DriverTripPage] geolocation failed', error)
     setGpsStatus('error')
 
@@ -281,7 +282,9 @@ export default function DriverTripPage() {
       return
     }
 
-    if (!navigator.geolocation) {
+    // Browser geolocation on the web, Capacitor GPS (native permission prompt) in the Android app.
+    const geo = getDeviceGeolocation()
+    if (!geo) {
       setGpsStatus('error')
       setGpsMessage('This device does not support browser geolocation for live tracking.')
       return
@@ -290,7 +293,7 @@ export default function DriverTripPage() {
     setGpsStatus('starting')
     setGpsMessage('Starting live GPS tracking...')
 
-    navigator.geolocation.getCurrentPosition(
+    geo.getCurrentPosition(
       (position) => {
         if (locationConsentRef.current === 'granted') void upsertDriverLocation(position)
       },
@@ -298,7 +301,7 @@ export default function DriverTripPage() {
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
     )
 
-    watchIdRef.current = navigator.geolocation.watchPosition(
+    watchIdRef.current = geo.watchPosition(
       (position) => {
         if (locationConsentRef.current === 'granted') void upsertDriverLocation(position)
       },
@@ -308,7 +311,7 @@ export default function DriverTripPage() {
 
     return () => {
       if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current)
+        geo.clearWatch(watchIdRef.current)
         watchIdRef.current = null
       }
     }
@@ -317,7 +320,7 @@ export default function DriverTripPage() {
   const stopLiveLocationSharing = () => {
     applyLocationConsent('declined')
     if (watchIdRef.current !== null) {
-      navigator.geolocation.clearWatch(watchIdRef.current)
+      getDeviceGeolocation()?.clearWatch(watchIdRef.current)
       watchIdRef.current = null
     }
     setGpsStatus('idle')
@@ -437,7 +440,7 @@ export default function DriverTripPage() {
     if (isJobProgressOk(result)) {
       // Stop GPS
       if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current)
+        getDeviceGeolocation()?.clearWatch(watchIdRef.current)
         watchIdRef.current = null
       }
       setStep('destination_otp')
