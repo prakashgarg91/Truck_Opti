@@ -25,6 +25,13 @@ import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
 import { driverTrackingApi } from '../services/driverTrackingApi'
 import { useTripLocationSharing } from '../lib/useTripLocationSharing'
 import { isTripActiveForSharing } from '../lib/tripLocationSharing'
+import {
+  getLocationConsent,
+  setLocationConsent as saveLocationConsent,
+  type LocationConsentDecision,
+  type LocationConsentValue,
+} from '../lib/locationConsent'
+import LocationConsentDialog from '../components/driver/LocationConsentDialog'
 
 interface ShipmentInfo {
   shipment_id: string
@@ -69,6 +76,8 @@ const STEPS: { key: TripStep; label: string }[] = [
 
 /** Shared keyboard-focus styling so every interactive control shows a visible ring (591699f3 refresh). */
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
+
+const LOCATION_SHARING_OFF_MESSAGE = 'Live location sharing is off. Your customer will not see where you are. You can turn it on below.'
 
 /** GPS status chips pair an icon with the label so status is never color alone (591699f3 refresh). */
 const GPS_STATUS_CHIPS: Record<string, { icon: typeof Navigation; label: string; classes: string }> = {
@@ -117,10 +126,20 @@ export default function DriverTripPage() {
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'starting' | 'active' | 'error'>('idle')
   const [gpsMessage, setGpsMessage] = useState('GPS tracking will start when the journey begins.')
   const [lastLocationUpdateAt, setLastLocationUpdateAt] = useState<string | null>(null)
+  // Per-device consent for automatic in-transit sharing; the ref lets pending GPS callbacks see a Stop at once.
+  const [locationConsent, setLocationConsentState] = useState<LocationConsentValue>(() => getLocationConsent())
+  const locationConsentRef = useRef<LocationConsentValue>(locationConsent)
+  const [consentDialogOpen, setConsentDialogOpen] = useState(false)
 
   // GPS tracking refs
   const watchIdRef = useRef<number | null>(null)
   const photoInputRef = useRef<HTMLInputElement | null>(null)
+
+  const applyLocationConsent = (value: LocationConsentDecision) => {
+    locationConsentRef.current = value
+    saveLocationConsent(value)
+    setLocationConsentState(value)
+  }
 
   const fetchTrip = useCallback(async () => {
     if (!jobId || !user?.id) {
@@ -249,6 +268,19 @@ export default function DriverTripPage() {
       return
     }
 
+    // No geolocation call until the driver has answered the consent question.
+    if (locationConsent === 'unknown') {
+      setConsentDialogOpen(true)
+      setGpsStatus('idle')
+      setGpsMessage('Live location sharing starts only after you answer the question on screen.')
+      return
+    }
+    if (locationConsent === 'declined') {
+      setGpsStatus('idle')
+      setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
+      return
+    }
+
     if (!navigator.geolocation) {
       setGpsStatus('error')
       setGpsMessage('This device does not support browser geolocation for live tracking.')
@@ -260,7 +292,7 @@ export default function DriverTripPage() {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        void upsertDriverLocation(position)
+        if (locationConsentRef.current === 'granted') void upsertDriverLocation(position)
       },
       handleGeolocationError,
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
@@ -268,7 +300,7 @@ export default function DriverTripPage() {
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        void upsertDriverLocation(position)
+        if (locationConsentRef.current === 'granted') void upsertDriverLocation(position)
       },
       handleGeolocationError,
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
@@ -280,7 +312,22 @@ export default function DriverTripPage() {
         watchIdRef.current = null
       }
     }
-  }, [driver?.id, handleGeolocationError, step, upsertDriverLocation])
+  }, [driver?.id, handleGeolocationError, locationConsent, step, upsertDriverLocation])
+
+  const stopLiveLocationSharing = () => {
+    applyLocationConsent('declined')
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current)
+      watchIdRef.current = null
+    }
+    setGpsStatus('idle')
+    setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
+  }
+
+  const answerLocationConsent = (value: LocationConsentDecision) => {
+    applyLocationConsent(value)
+    setConsentDialogOpen(false)
+  }
 
   const persistJobProgress = async (newStatus?: string | null, extra: Record<string, unknown> = {}) => {
     if (!job?.id) return null
@@ -654,7 +701,7 @@ export default function DriverTripPage() {
                 </h2>
                 <p id="share-location-help" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Shares your position and speed with your agency, only during this trip.
-                  Separately, your live position is shared with the customer, your agency and platform admins while a journey is in progress, whether or not this is on.
+                  Separately, your live position is shared with the customer, your agency and platform admins while a journey is in progress and you have allowed live location, whether or not this is on.
                   It stops when the trip ends or you close this page. Nothing is stored on your phone.
                 </p>
               </div>
@@ -866,7 +913,9 @@ export default function DriverTripPage() {
               </div>
               <h3 className="text-lg font-bold text-green-800 dark:text-green-300 mb-1">Journey in Progress</h3>
               <p className="text-sm text-green-700 dark:text-green-400">
-                Your location is shared with the customer, your agency and platform admins while the journey is in progress.
+                {locationConsent === 'granted'
+                  ? 'Your location is shared with the customer, your agency and platform admins while the journey is in progress.'
+                  : 'Your live location is not being shared right now.'}
               </p>
             </div>
             <div className={`rounded-2xl border p-4 ${gpsStatus === 'error'
@@ -896,6 +945,24 @@ export default function DriverTripPage() {
                   Last location sync: {new Date(lastLocationUpdateAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </p>
               )}
+              {locationConsent === 'granted' && (
+                <button
+                  type="button"
+                  onClick={stopLiveLocationSharing}
+                  className={`mt-2 min-h-[44px] px-1 text-sm font-semibold text-blue-700 underline dark:text-blue-400 ${FOCUS_RING}`}
+                >
+                  Stop sharing live location
+                </button>
+              )}
+              {locationConsent === 'declined' && (
+                <button
+                  type="button"
+                  onClick={() => setConsentDialogOpen(true)}
+                  className={`mt-2 min-h-[44px] px-1 text-sm font-semibold text-blue-700 underline dark:text-blue-400 ${FOCUS_RING}`}
+                >
+                  Turn on live location sharing
+                </button>
+              )}
             </div>
             {shipment?.destination && (
               <button
@@ -915,6 +982,13 @@ export default function DriverTripPage() {
               {submitting ? 'Updating...' : 'Arrived at Destination'}
             </button>
           </div>
+        )}
+
+        {step === 'in_transit' && consentDialogOpen && (
+          <LocationConsentDialog
+            onAllow={() => answerLocationConsent('granted')}
+            onNotNow={() => answerLocationConsent('declined')}
+          />
         )}
 
         {/* ====== STEP: Destination OTP ====== */}

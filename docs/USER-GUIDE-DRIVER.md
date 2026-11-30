@@ -79,7 +79,12 @@ You get 5 tries per OTP. After 5 wrong tries, the OTP is locked for 15 minutes.
 
 There are two separate things.
 
-**A. Automatic GPS during the journey.** After **Start Journey**, your GPS position is sent to the customer and agency. Keep GPS on.
+**A. Live location during the journey (you are asked first).** When the trip is **In Transit**, the app asks once on this phone: **Share your live location during trips?**
+
+- Tap **Allow** to share. Your position is sent about every few seconds to your agency, the customer who booked the shipment, and TruckOpti platform admins. It is sent only while the trip is in transit and stops when the trip ends. Keep GPS on.
+- Tap **Not now** to share nothing. The customer will not see where you are.
+- You can change this at any time on the trip page: **Stop sharing live location**, or **Turn on live location sharing**.
+- The app asks again only on a different phone or browser, because the answer is saved on each device.
 
 **B. Share live location with your agency.** This is a switch on the trip page. It is **off** by default.
 

@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     toastSuccess: vi.fn(),
     resolveAgencyJobId: vi.fn(),
     sendPing: vi.fn(),
+    upsertLocation: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({
@@ -43,6 +44,7 @@ vi.mock('../lib/supabase', () => ({
 vi.mock('../services/supabaseApi', () => ({
     driverSupabaseApi: {
         getByUserId: h.getByUserId,
+        upsertLocation: h.upsertLocation,
     },
     driverTripsApi: {
         getTripByIdForDriver: h.getTripByIdForDriver,
@@ -70,6 +72,7 @@ vi.mock('../stores/authStore', () => ({
 }))
 
 import DriverTripPage from './DriverTripPage'
+import { clearLocationConsent, getLocationConsent, setLocationConsent } from '../lib/locationConsent'
 
 const DRIVER = {
     id: 'driver-1',
@@ -161,6 +164,8 @@ async function clickButton(matcher: RegExp): Promise<void> {
 describe('DriverTripPage refresh states and a11y', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        // Fixture: the driver has already allowed in-transit sharing, so these geolocation-path tests keep their meaning.
+        setLocationConsent('granted')
         h.getByUserId.mockResolvedValue(DRIVER)
         h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
         h.persistRpc.mockResolvedValue({ data: null, error: null })
@@ -471,6 +476,114 @@ describe('DriverTripPage load error state', () => {
 
         await waitFor(() => (view.textContent || '').includes('Trip Not Found'), 'not found')
         expect(view.querySelector('[role="status"][aria-busy="true"]')).toBeNull()
+    })
+})
+
+// Automatic in-transit sharing needs the driver's own answer first (per device).
+describe('DriverTripPage in-transit location consent', () => {
+    const OFF_MESSAGE = 'Live location sharing is off. Your customer will not see where you are. You can turn it on below.'
+    type PositionCb = (p: unknown) => void
+    const getCurrentPosition = vi.fn()
+    const watchPosition = vi.fn(() => 7)
+    const clearWatch = vi.fn()
+    const position = {
+        coords: { latitude: 19.07, longitude: 72.87, speed: 10, accuracy: 5, heading: null },
+        timestamp: Date.UTC(2026, 10, 30, 6, 0, 0),
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        clearLocationConsent()
+        Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition, watchPosition, clearWatch } })
+        h.getByUserId.mockResolvedValue(DRIVER)
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        h.persistRpc.mockResolvedValue({ data: null, error: null })
+        h.upsertLocation.mockResolvedValue(undefined)
+    })
+
+    afterEach(async () => {
+        if (root) {
+            await act(async () => root!.unmount())
+            root = null
+        }
+        container?.remove()
+        container = null
+        clearLocationConsent()
+        delete (navigator as unknown as Record<string, unknown>).geolocation
+    })
+
+    it('unknown consent shows the dialog on entering transit and never calls geolocation', async () => {
+        const view = await mountPage()
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        expect(view.textContent || '').toContain('Share your live location during trips?')
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
+        expect(h.upsertLocation).not.toHaveBeenCalled()
+        expect(getLocationConsent()).toBe('unknown')
+    })
+
+    it('Allow stores granted, starts geolocation and upserts the driver position', async () => {
+        const view = await mountPage()
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Allow$/)
+        await waitFor(() => !view.querySelector('[role="dialog"]'), 'dialog closed')
+
+        expect(getLocationConsent()).toBe('granted')
+        expect(getCurrentPosition).toHaveBeenCalledTimes(1)
+        expect(watchPosition).toHaveBeenCalledTimes(1)
+        const onSuccess = getCurrentPosition.mock.calls[0][0] as PositionCb
+        await act(async () => {
+            onSuccess(position)
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        expect(h.upsertLocation).toHaveBeenCalledWith(expect.objectContaining({ driver_id: 'driver-1', lat: 19.07, lng: 72.87 }))
+        expect(view.textContent || '').toContain('Live location is being shared with the customer, your agency and platform admins.')
+    })
+
+    it('Not now stores declined, never starts geolocation and shows the off message', async () => {
+        const view = await mountPage()
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Not now$/)
+        await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
+
+        expect(getLocationConsent()).toBe('declined')
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
+        expect(h.upsertLocation).not.toHaveBeenCalled()
+    })
+
+    it('declined stays declined on remount, and the turn-on control re-opens the dialog', async () => {
+        setLocationConsent('declined')
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+
+        await act(async () => root!.unmount())
+        root = null
+        container?.remove()
+        container = null
+
+        const again = await mountPage()
+        await waitFor(() => (again.textContent || '').includes(OFF_MESSAGE), 'off message after remount')
+        expect(again.querySelector('[role="dialog"]')).toBeNull()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+
+        await clickButton(/^Turn on live location sharing$/)
+        await waitFor(() => !!again.querySelector('[role="dialog"]'), 'dialog re-opened')
+    })
+
+    it('Stop sharing stores declined, clears the watch and shows the off message', async () => {
+        setLocationConsent('granted')
+        const view = await mountPage()
+        await waitFor(() => watchPosition.mock.calls.length > 0, 'watch started')
+        await clickButton(/^Stop sharing live location$/)
+
+        expect(clearWatch).toHaveBeenCalledWith(7)
+        expect(getLocationConsent()).toBe('declined')
+        await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
     })
 })
 
