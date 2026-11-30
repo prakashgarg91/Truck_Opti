@@ -51,6 +51,17 @@ export const CITY_COORDINATES: Readonly<Record<string, readonly [number, number]
   patna: [25.5941, 85.1376],
 }
 
+/**
+ * Road distances and durations between a start point and located stops, from a road routing server
+ * (see roadProvider.ts). Node 0 is the start. Node k is the k-th located destination in typed order.
+ * `km[a][b]` and `hours[a][b]` are the road cost of driving from node a to node b. Driving is not
+ * always symmetric (one-way streets), so the two directions are kept separate.
+ */
+export interface RoadMatrix {
+  readonly km: readonly (readonly number[])[]
+  readonly hours: readonly (readonly number[])[]
+}
+
 /** Normalises a place name for matching: lower case, punctuation to spaces, single spaces. */
 function normalisePlace(place: string): string {
   return place

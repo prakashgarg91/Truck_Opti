@@ -12,11 +12,14 @@
  */
 
 import { estimatedHours, estimatedRoadKm, locateCity } from './distance'
-import type { GeoPoint } from './distance'
+import type { GeoPoint, RoadMatrix } from './distance'
 
 export const EXACT_MAX_STOPS = 8
 
 const EPSILON = 1e-9
+
+/** Square table of km between nodes. Either the straight-line estimate or a road matrix. */
+type DistanceTable = readonly (readonly number[])[]
 
 export type OrderMethod = 'exact' | 'heuristic' | 'typed-order'
 
@@ -33,6 +36,23 @@ export interface OrderStopsInput {
   /** Destination names in the order the user typed them. Blank names are ignored. */
   readonly destinations: readonly string[]
   readonly returnToStart?: boolean
+  /**
+   * Optional road matrix over the start and the located destinations (see RoadMatrix). When given,
+   * km and hours come from the matrix instead of the straight-line estimate. When omitted, the
+   * result is exactly the straight-line estimate.
+   */
+  readonly road?: RoadMatrix
+}
+
+export interface LocatedStops {
+  /** Null when the start point cannot be located. */
+  readonly startPoint: GeoPoint | null
+  /** Indices into the destinations that resolved to a city, in typed order. Blank names are skipped. */
+  readonly located: readonly number[]
+  /** Indices into the destinations that could not be located. Blank names are skipped. */
+  readonly unlocated: readonly number[]
+  /** Coordinates of `located`, in the same order. */
+  readonly points: readonly GeoPoint[]
 }
 
 export interface OrderStopsResult {
@@ -54,13 +74,13 @@ export interface OrderStopsResult {
 }
 
 /** Distance matrix over node 0 (start) and nodes 1..n (points[i - 1]). */
-function distanceMatrix(start: GeoPoint, points: readonly GeoPoint[]): number[][] {
+function distanceMatrix(start: GeoPoint, points: readonly GeoPoint[]): DistanceTable {
   const nodes = [start, ...points]
   return nodes.map((a) => nodes.map((b) => estimatedRoadKm(a, b)))
 }
 
 /** Km for a visiting sequence of node indices (1..n). The start (node 0) is implicit at both ends. */
-function sequenceKm(dist: number[][], seq: readonly number[], returnToStart: boolean): number {
+function sequenceKm(dist: DistanceTable, seq: readonly number[], returnToStart: boolean): number {
   if (seq.length === 0) return 0
   let total = dist[0][seq[0]]
   for (let i = 1; i < seq.length; i++) total += dist[seq[i - 1]][seq[i]]
@@ -69,7 +89,7 @@ function sequenceKm(dist: number[][], seq: readonly number[], returnToStart: boo
 }
 
 /** Exhaustive search over permutations of 1..n in lexicographic order. The typed order comes first, so ties keep it. */
-function exactBest(dist: number[][], n: number, returnToStart: boolean): number[] {
+function exactBest(dist: DistanceTable, n: number, returnToStart: boolean): number[] {
   let best = Array.from({ length: n }, (_, i) => i + 1)
   let bestKm = sequenceKm(dist, best, returnToStart)
   const current: number[] = []
@@ -99,7 +119,7 @@ function exactBest(dist: number[][], n: number, returnToStart: boolean): number[
   return best
 }
 
-function nearestNeighbour(dist: number[][], n: number): number[] {
+function nearestNeighbour(dist: DistanceTable, n: number): number[] {
   const seq: number[] = []
   const used = new Array<boolean>(n + 1).fill(false)
   let from = 0
@@ -116,8 +136,44 @@ function nearestNeighbour(dist: number[][], n: number): number[] {
   return seq
 }
 
+/**
+ * 2-opt for a directed (road) matrix. Reversing a segment changes the cost of the edges inside it
+ * when the matrix is not symmetric, so the delta counts the inside edges in both directions.
+ * The start (node 0) is never moved. Used only when a road matrix is given.
+ */
+function twoOptDirected(dist: DistanceTable, seq: number[], returnToStart: boolean): number[] {
+  const n = seq.length
+  let improved = true
+  while (improved) {
+    improved = false
+    for (let i = 0; i < n - 1; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const prev = i === 0 ? 0 : seq[i - 1]
+        const first = seq[i]
+        const last = seq[j]
+        const hasNext = j + 1 < n || returnToStart
+        const next = j + 1 < n ? seq[j + 1] : 0
+        let forward = 0
+        let backward = 0
+        for (let k = i; k < j; k++) {
+          forward += dist[seq[k]][seq[k + 1]]
+          backward += dist[seq[k + 1]][seq[k]]
+        }
+        const removed = dist[prev][first] + forward + (hasNext ? dist[last][next] : 0)
+        const added = dist[prev][last] + backward + (hasNext ? dist[first][next] : 0)
+        if (added < removed - EPSILON) {
+          const reversed = seq.slice(i, j + 1).reverse()
+          seq.splice(i, reversed.length, ...reversed)
+          improved = true
+        }
+      }
+    }
+  }
+  return seq
+}
+
 /** 2-opt: reverse a segment while that shortens the route. The start (node 0) is never moved. */
-function twoOpt(dist: number[][], seq: number[], returnToStart: boolean): number[] {
+function twoOpt(dist: DistanceTable, seq: number[], returnToStart: boolean): number[] {
   const n = seq.length
   let improved = true
   while (improved) {
@@ -144,15 +200,17 @@ function twoOpt(dist: number[][], seq: number[], returnToStart: boolean): number
 
 /**
  * Orders already-located points. `points[i]` is visited as node i + 1 in the typed order.
- * Returns indices into `points`.
+ * Returns indices into `points`. When `road` is given, `road.km` (over start + points) replaces
+ * the straight-line estimate for every distance in the search.
  */
 export function optimisePoints(
   start: GeoPoint,
   points: readonly GeoPoint[],
-  returnToStart = false
+  returnToStart = false,
+  road?: RoadMatrix
 ): OrderPointsResult {
   const n = points.length
-  const dist = distanceMatrix(start, points)
+  const dist: DistanceTable = road ? road.km : distanceMatrix(start, points)
   const typed = Array.from({ length: n }, (_, i) => i + 1)
   const typedKm = sequenceKm(dist, typed, returnToStart)
   const typedResult: OrderPointsResult = {
@@ -170,7 +228,8 @@ export function optimisePoints(
     seq = exactBest(dist, n, returnToStart)
     method = 'exact'
   } else {
-    seq = twoOpt(dist, nearestNeighbour(dist, n), returnToStart)
+    const start0 = nearestNeighbour(dist, n)
+    seq = road ? twoOptDirected(dist, start0, returnToStart) : twoOpt(dist, start0, returnToStart)
     method = 'heuristic'
   }
 
@@ -179,15 +238,15 @@ export function optimisePoints(
   return { order: seq.map((node) => node - 1), typedKm, optimisedKm, method }
 }
 
-/** Orders destination names from a named start. Unknown places are reported, never guessed. */
-export function orderStops(input: OrderStopsInput): OrderStopsResult {
-  const returnToStart = input.returnToStart === true
-  const startPoint = locateCity(input.start)
-
+/**
+ * Splits destinations into located and unlocated stops, and gives the coordinates that a road
+ * matrix must cover: the start, then `points` in the same order as `located`.
+ */
+export function locateStops(start: string, destinations: readonly string[]): LocatedStops {
   const located: number[] = []
   const unlocated: number[] = []
   const points: GeoPoint[] = []
-  input.destinations.forEach((name, index) => {
+  destinations.forEach((name, index) => {
     if (name.trim() === '') return
     const point = locateCity(name)
     if (point) {
@@ -197,6 +256,28 @@ export function orderStops(input: OrderStopsInput): OrderStopsResult {
       unlocated.push(index)
     }
   })
+  return { startPoint: locateCity(start), located, unlocated, points }
+}
+
+/** Sum of road hours along a visiting sequence of point indices, with the same start and return rules. */
+function hoursAlong(hours: DistanceTable, order: readonly number[], returnToStart: boolean): number {
+  if (order.length === 0) return 0
+  const nodes = order.map((i) => i + 1)
+  let total = hours[0][nodes[0]]
+  for (let i = 1; i < nodes.length; i++) total += hours[nodes[i - 1]][nodes[i]]
+  if (returnToStart) total += hours[nodes[nodes.length - 1]][0]
+  return total
+}
+
+function isSquare(table: DistanceTable, size: number): boolean {
+  return table.length === size && table.every((row) => row.length === size)
+}
+
+/** Orders destination names from a named start. Unknown places are reported, never guessed. */
+export function orderStops(input: OrderStopsInput): OrderStopsResult {
+  const returnToStart = input.returnToStart === true
+  const stops = locateStops(input.start, input.destinations)
+  const { startPoint, located, unlocated, points } = stops
 
   if (!startPoint) {
     return {
@@ -212,7 +293,14 @@ export function orderStops(input: OrderStopsInput): OrderStopsResult {
     }
   }
 
-  const result = optimisePoints(startPoint, points, returnToStart)
+  if (input.road) {
+    const size = points.length + 1
+    if (!isSquare(input.road.km, size) || !isSquare(input.road.hours, size)) {
+      throw new Error(`Road matrix must be ${size} x ${size}: the start followed by the located stops`)
+    }
+  }
+
+  const result = optimisePoints(startPoint, points, returnToStart, input.road)
   return {
     startLocated: true,
     order: result.order.map((i) => located[i]),
@@ -222,6 +310,8 @@ export function orderStops(input: OrderStopsInput): OrderStopsResult {
     typedKm: result.typedKm,
     optimisedKm: result.optimisedKm,
     savedKm: Math.max(0, result.typedKm - result.optimisedKm),
-    estimatedHours: estimatedHours(result.optimisedKm),
+    estimatedHours: input.road
+      ? hoursAlong(input.road.hours, result.order, returnToStart)
+      : estimatedHours(result.optimisedKm),
   }
 }

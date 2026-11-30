@@ -12,6 +12,7 @@ interface ImportMetaEnv {
   readonly VITE_ALLOW_TEST_RAZORPAY_ON_PRODUCTION?: string
   readonly VITE_SYNC_URL?: string
   readonly VITE_GOOGLE_CLIENT_ID?: string
+  readonly VITE_ROUTING_BASE_URL?: string
 }
 
 interface ImportMeta {

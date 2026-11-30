@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo } from 'react'
+﻿import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLanguageStore } from '../stores/languageStore'
 import { useAuthStore } from '../stores/authStore'
 import { MapPin, Navigation, Clock, IndianRupee, Plus, X, Search, ChevronRight, Map as MapIcon, TrendingUp, Zap, Eye } from 'lucide-react'
@@ -8,11 +8,15 @@ import toast from 'react-hot-toast'
 import { useSubscription } from '../hooks/useSubscription'
 import MapViewWrapper from '../components/MapViewWrapper'
 import { formatDistance, formatDuration, formatCurrency } from '../utils/formatters'
-import { locateCity } from '../lib/routeOptimizer/distance'
-import { orderStops, type OrderStopsResult } from '../lib/routeOptimizer/orderStops'
+import { locateCity, type RoadMatrix } from '../lib/routeOptimizer/distance'
+import { locateStops, orderStops, type OrderStopsResult } from '../lib/routeOptimizer/orderStops'
+import { roadProviderFromEnv } from '../lib/routeOptimizer/roadProvider'
 
 /** Shown beside every km and time figure so the estimate is never mistaken for a live road route. */
 const ROUTE_ESTIMATE_NOTE = 'Estimated road distance (straight line x 1.3); live traffic and exact roads are not used'
+
+/** Shown when the distances came from the owner's routing server (see docs/ROAD-ROUTING.md). */
+const ROUTE_ROAD_NOTE = 'Road distance from your routing server. Live traffic is not used.'
 
 /** The optimised order shown before saving. Cleared as soon as the form changes. */
 interface OptimisedPreview {
@@ -20,6 +24,8 @@ interface OptimisedPreview {
   returnToStart: boolean
   /** Non-blank destinations exactly as typed. Indices match OrderStopsResult. */
   names: string[]
+  /** Which distances the figures use. 'estimate' is the straight-line x 1.3 fallback. */
+  source: 'road' | 'estimate'
   result: OrderStopsResult
 }
 
@@ -50,6 +56,10 @@ export default function RoutesPage() {
   const [showRouteMap, setShowRouteMap] = useState(false)
   const [returnToStart, setReturnToStart] = useState(false)
   const [preview, setPreview] = useState<OptimisedPreview | null>(null)
+  // Road provider is created once per page session. Null when VITE_ROUTING_BASE_URL is not set.
+  const roadProvider = useMemo(() => roadProviderFromEnv(), [])
+  // Bumped whenever the preview is cleared, so a slow road request never shows a stale order.
+  const previewRequest = useRef(0)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -90,25 +100,30 @@ export default function RoutesPage() {
     }
   }
 
-  const closeModal = () => {
-    setIsModalOpen(false)
+  const clearPreview = () => {
+    previewRequest.current++
     setPreview(null)
   }
 
+  const closeModal = () => {
+    setIsModalOpen(false)
+    clearPreview()
+  }
+
   const handleAddDestination = () => {
-    setPreview(null)
+    clearPreview()
     setFormData({ ...formData, destinations: [...formData.destinations, ''] })
   }
 
   const handleRemoveDestination = (index: number) => {
-    setPreview(null)
+    clearPreview()
     const newDestinations = [...formData.destinations]
     newDestinations.splice(index, 1)
     setFormData({ ...formData, destinations: newDestinations })
   }
 
   const handleDestinationChange = (index: number, value: string) => {
-    setPreview(null)
+    clearPreview()
     const newDestinations = [...formData.destinations]
     newDestinations[index] = value
     setFormData({ ...formData, destinations: newDestinations })
@@ -122,15 +137,31 @@ export default function RoutesPage() {
       return
     }
 
+    const request = ++previewRequest.current
     try {
       setOptimizing(true)
-      // Ordering is pure and runs here. Nothing is saved until the user confirms the preview.
+      // Nothing is saved until the user confirms the preview.
       const names = formData.destinations.filter(d => d.trim() !== '')
+      // Road distances are tried first when a routing server is configured. Any failure falls back
+      // to the straight-line estimate, and the preview says which source was used.
+      let road: RoadMatrix | undefined
+      let source: OptimisedPreview['source'] = 'estimate'
+      const stops = locateStops(formData.start_location, names)
+      if (roadProvider && stops.startPoint && stops.points.length > 0) {
+        const roadResult = await roadProvider.matrix([stops.startPoint, ...stops.points])
+        if (roadResult.ok) {
+          road = roadResult.matrix
+          source = 'road'
+        }
+      }
+      // The form changed while the road request was in flight: drop this result.
+      if (request !== previewRequest.current) return
       setPreview({
         start: formData.start_location,
         returnToStart,
         names,
-        result: orderStops({ start: formData.start_location, destinations: names, returnToStart }),
+        source,
+        result: orderStops({ start: formData.start_location, destinations: names, returnToStart, road }),
       })
     } catch (error) {
       logger.error('Optimization failed:', error)
@@ -438,7 +469,7 @@ export default function RoutesPage() {
                     type="text"
                     value={formData.start_location}
                     onChange={(e) => {
-                      setPreview(null)
+                      clearPreview()
                       setFormData({ ...formData, start_location: e.target.value })
                     }}
                     className="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-2 focus:ring-primary-500 outline-none"
@@ -452,7 +483,7 @@ export default function RoutesPage() {
                   type="checkbox"
                   checked={returnToStart}
                   onChange={(e) => {
-                    setPreview(null)
+                    clearPreview()
                     setReturnToStart(e.target.checked)
                   }}
                   className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
@@ -548,7 +579,9 @@ export default function RoutesPage() {
                       <Clock className="w-4 h-4 text-slate-400" />
                       Estimated time: {formatDuration(preview.result.estimatedHours)}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{ROUTE_ESTIMATE_NOTE}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {preview.source === 'road' ? ROUTE_ROAD_NOTE : ROUTE_ESTIMATE_NOTE}
+                    </p>
 
                     {preview.result.unlocated.length > 0 && (
                       <p role="status" className="text-sm text-amber-700 dark:text-amber-300">

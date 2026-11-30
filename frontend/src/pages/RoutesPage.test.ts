@@ -224,3 +224,137 @@ describe('RoutesPage route optimiser', () => {
         expect(button(/Generate Best Route/)?.disabled).toBe(true)
     })
 })
+
+// Road routing: when VITE_ROUTING_BASE_URL is set, distances come from the routing server. Any failure
+// falls back to the straight-line estimate and the preview says which source was used.
+
+const ROAD_LABEL = 'Road distance from your routing server'
+
+/** Mumbai, then Pune and Delhi. The road matrix puts Delhi first; the straight line keeps the typed order. */
+const ROAD_TABLE = {
+    code: 'Ok',
+    distances: [
+        [0, 1000000, 100000],
+        [1000000, 0, 50000],
+        [100000, 50000, 0],
+    ],
+    durations: [
+        [0, 72000, 7200],
+        [72000, 0, 3600],
+        [7200, 3600, 0],
+    ],
+}
+
+function optimisedItems(): string[] {
+    return Array.from((container as HTMLElement).querySelectorAll('ol li')).map((li) => li.textContent || '')
+}
+
+describe('RoutesPage road routing', () => {
+    const fetchMock = vi.fn()
+
+    beforeEach(() => {
+        fetchMock.mockReset()
+        vi.stubGlobal('fetch', fetchMock)
+    })
+
+    afterEach(() => {
+        vi.unstubAllGlobals()
+        vi.unstubAllEnvs()
+    })
+
+    it('uses the road order and labels it when the routing server answers', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', 'https://routing.example.com')
+        fetchMock.mockResolvedValue(new Response(JSON.stringify(ROAD_TABLE), { status: 200 }))
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(String(fetchMock.mock.calls[0][0])).toMatch(/^https:\/\/routing\.example\.com\/table\/v1\/driving\//)
+        expect(optimisedItems()).toEqual(['Delhi', 'Pune'])
+        expect(text()).toContain(ROAD_LABEL)
+        expect(text()).not.toContain(ESTIMATE_LABEL)
+        expect(h.create).not.toHaveBeenCalled()
+    })
+
+    it('falls back silently to the straight-line estimate when the server fails', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', 'https://routing.example.com')
+        fetchMock.mockResolvedValue(new Response('down', { status: 503 }))
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        expect(optimisedItems()).toEqual(['Pune', 'Delhi'])
+        expect(text()).toContain(ESTIMATE_LABEL)
+        expect(text()).not.toContain(ROAD_LABEL)
+        expect(h.toastError).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the estimate when the request is refused by the network', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', 'https://routing.example.com')
+        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        expect(optimisedItems()).toEqual(['Pune', 'Delhi'])
+        expect(text()).toContain(ESTIMATE_LABEL)
+    })
+
+    it('never sends a request when VITE_ROUTING_BASE_URL is not set', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', '')
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        expect(fetchMock).not.toHaveBeenCalled()
+        expect(text()).toContain(ESTIMATE_LABEL)
+    })
+
+    it('never sends a request for an insecure non-localhost URL', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', 'http://routing.example.com')
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        expect(fetchMock).not.toHaveBeenCalled()
+        expect(text()).toContain(ESTIMATE_LABEL)
+    })
+
+    it('shows the loading state while the road request is in flight', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', 'https://routing.example.com')
+        let answer: (r: Response) => void = () => {}
+        fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)))
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        expect(text()).toContain('Optimizing...')
+        expect(text()).not.toContain('Optimised order')
+
+        await act(async () => {
+            answer(new Response(JSON.stringify(ROAD_TABLE), { status: 200 }))
+        })
+        await flush()
+        expect(text()).toContain('Optimised order')
+        expect(text()).toContain(ROAD_LABEL)
+    })
+
+    it('drops a road result that arrives after the form changed', async () => {
+        vi.stubEnv('VITE_ROUTING_BASE_URL', 'https://routing.example.com')
+        let answer: (r: Response) => void = () => {}
+        fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)))
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await click(button(/Generate Best Route/))
+
+        await setValue(inputByPlaceholder('Destination 1'), 'Jaipur')
+        await act(async () => {
+            answer(new Response(JSON.stringify(ROAD_TABLE), { status: 200 }))
+        })
+        await flush()
+
+        expect(text()).not.toContain('Optimised order')
+        expect(button(/Save optimised route/)).toBeUndefined()
+    })
+})
