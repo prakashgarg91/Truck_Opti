@@ -991,6 +991,117 @@ async function main() {
   })
 
   // =========================================================================
+  // H. Assignable trucks read (20261130020000): inputs for the suggested-trucks scorer
+  // =========================================================================
+  const ASSIGNABLE_SQL = `SELECT truck_id, vehicle_type, rc_number, payload_kg::text AS payload_kg, is_available,
+      maintenance_blocked, insurance_expiry::text AS insurance_expiry, fitness_expiry::text AS fitness_expiry,
+      permit_expiry::text AS permit_expiry, puc_expiry::text AS puc_expiry, driver_full_name, reserved_windows
+    FROM public.agency_assignable_trucks()`
+
+  await testCase('H0. agency_assignable_trucks is SECURITY DEFINER with a pinned search_path; anon has no EXECUTE', async () => {
+    const meta = await one(
+      `SELECT p.prosecdef AS definer, p.proconfig AS config FROM pg_proc p
+       WHERE p.oid = 'public.agency_assignable_trucks()'::regprocedure`
+    )
+    expect(meta && meta.definer === true, 'function is not SECURITY DEFINER')
+    expect(
+      (meta.config || []).some((c) => c === 'search_path=public, pg_temp'),
+      `search_path not pinned: ${JSON.stringify(meta.config)}`
+    )
+    const anonCan = (await one(`SELECT has_function_privilege('anon', 'public.agency_assignable_trucks()', 'EXECUTE') AS ok`)).ok
+    const authCan = (await one(`SELECT has_function_privilege('authenticated', 'public.agency_assignable_trucks()', 'EXECUTE') AS ok`)).ok
+    expect(anonCan === false, 'anon can execute agency_assignable_trucks')
+    expect(authCan === true, 'authenticated cannot execute agency_assignable_trucks')
+  })
+
+  await testCase('H1. returns payload, availability, document expiries and the same-agency rows only', async () => {
+    const d = await freshDriver('h1')
+    const v = await freshVehicle('h1', {
+      driver_id: d.driverId,
+      payload_kg: 3000,
+      insurance_expiry: '2031-01-01',
+      fitness_expiry: '2031-01-02',
+      permit_expiry: '2031-01-03',
+      puc_expiry: '2031-01-04',
+    })
+    await actAs(agencyUserA)
+    let row
+    try {
+      row = await one(`${ASSIGNABLE_SQL} WHERE truck_id = $1`, [v])
+    } finally {
+      await actAsService()
+    }
+    expect(row, 'truck with a driver is missing from agency_assignable_trucks()')
+    expect(Number(row.payload_kg) === 3000, `payload_kg: ${row.payload_kg}`)
+    expect(row.is_available === true, `is_available: ${row.is_available}`)
+    expect(row.maintenance_blocked === false, `maintenance_blocked: ${row.maintenance_blocked}`)
+    expect(row.insurance_expiry === '2031-01-01', `insurance: ${row.insurance_expiry}`)
+    expect(row.fitness_expiry === '2031-01-02', `fitness: ${row.fitness_expiry}`)
+    expect(row.permit_expiry === '2031-01-03', `permit: ${row.permit_expiry}`)
+    expect(row.puc_expiry === '2031-01-04', `puc: ${row.puc_expiry}`)
+    expect(row.driver_full_name === 'h1 Driver', `driver: ${row.driver_full_name}`)
+    expect(Array.isArray(row.reserved_windows) && row.reserved_windows.length === 0, 'unreserved truck should have no windows')
+  })
+
+  await testCase('H2. a reserved truck lists its active window; an unreserved truck lists none', async () => {
+    const d = await freshDriver('h2')
+    const reserved = await freshVehicle('h2a', { driver_id: d.driverId })
+    const dFree = await freshDriver('h2c')
+    const free = await freshVehicle('h2b', { driver_id: dFree.driverId })
+    const j = await newJob(d.driverId)
+    await reserveOk(d, reserved, j, W1)
+    await actAs(agencyUserA)
+    let windows
+    let freeWindows
+    try {
+      windows = (await one(`SELECT reserved_windows FROM public.agency_assignable_trucks() WHERE truck_id = $1`, [reserved])).reserved_windows
+      freeWindows = (await one(`SELECT reserved_windows FROM public.agency_assignable_trucks() WHERE truck_id = $1`, [free])).reserved_windows
+    } finally {
+      await actAsService()
+    }
+    expect(Array.isArray(windows) && windows.length === 1, `reserved windows: ${JSON.stringify(windows)}`)
+    expect(
+      Date.parse(windows[0].start) === Date.parse(W1[0]) && Date.parse(windows[0].end) === Date.parse(W1[1]),
+      `window does not match the reservation: ${JSON.stringify(windows[0])}`
+    )
+    expect(Array.isArray(freeWindows) && freeWindows.length === 0, `unreserved windows: ${JSON.stringify(freeWindows)}`)
+  })
+
+  await testCase('H3. cross-agency isolation: agency B sees only its own trucks, never agency A trucks', async () => {
+    const dA = await freshDriver('h3a')
+    const vA = await freshVehicle('h3a', { driver_id: dA.driverId })
+    const userB = await createUser('h3-drv-b')
+    const driverB = await createDriver(userB, 'h3b', 'approved')
+    await createEmploymentRow(agencyB, driverB, { licence_number: `DL-H3B-${seq}`, licence_class: 'HGV', licence_expiry: '2030-01-01', status: 'active' })
+    const vB = await createTruckRow(agencyB, `RC-H3B-${seq}`, { driver_id: driverB })
+    await actAs(agencyUserB)
+    let ids
+    try {
+      ids = (await rows(`SELECT truck_id FROM public.agency_assignable_trucks()`)).map((r) => r.truck_id)
+    } finally {
+      await actAsService()
+    }
+    expect(ids.includes(vB), 'agency B does not see its own truck')
+    expect(!ids.includes(vA), 'agency B can see an agency A truck')
+    expect(ids.length === 1, `agency B row count: ${ids.length}`)
+  })
+
+  await testCase('H4. anon is denied; suspended agency is refused with the approval message', async () => {
+    await actAsAnon()
+    try {
+      await expectError(db.query(`SELECT * FROM public.agency_assignable_trucks()`), 'permission denied')
+    } finally {
+      await actAsService()
+    }
+    await actAs(agencyUserS)
+    try {
+      await expectError(db.query(`SELECT * FROM public.agency_assignable_trucks()`), 'Agency approval is required')
+    } finally {
+      await actAsService()
+    }
+  })
+
+  // =========================================================================
   // Summary
   // =========================================================================
   const passed = results.filter((r) => r.pass).length

@@ -64,6 +64,7 @@ export interface RateCard {
     notes: string | null
 }
 
+/** One truck in the Assign modal, with the inputs the suggested-trucks scorer needs. */
 export interface AgencyDriverAssignmentRow {
     id: string
     vehicle_type: string
@@ -75,6 +76,84 @@ export interface AgencyDriverAssignmentRow {
         phone?: string
         rating?: number
     } | null
+    /** Rated payload in kg. Null when the truck has no recorded payload. */
+    payload_kg?: number | null
+    /** False when the truck is switched off (agency_trucks.is_available). */
+    is_available?: boolean | null
+    /** Effective maintenance block at read time (flag set and not yet until its end). */
+    maintenance_blocked?: boolean | null
+    maintenance_blocked_until?: string | null
+    /** YYYY-MM-DD document expiry dates. Null means not recorded. */
+    insurance_expiry?: string | null
+    fitness_expiry?: string | null
+    permit_expiry?: string | null
+    puc_expiry?: string | null
+    /** Active fleet reservations that have not ended yet. */
+    reserved_windows?: Array<{ start: string; end: string }>
+}
+
+/** One row of public.agency_assignable_trucks() (20261130020000). */
+export interface AssignableTruckRpcRow {
+    truck_id: string
+    vehicle_type: string
+    rc_number: string
+    payload_kg: number | string | null
+    is_available: boolean | null
+    maintenance_blocked: boolean | null
+    maintenance_blocked_until: string | null
+    insurance_expiry: string | null
+    fitness_expiry: string | null
+    permit_expiry: string | null
+    puc_expiry: string | null
+    driver_id: string | null
+    driver_full_name: string | null
+    driver_phone: string | null
+    driver_rating: number | null
+    reserved_windows: unknown
+}
+
+function numberOrNull(value: unknown): number | null {
+    const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN
+    return Number.isFinite(n) ? n : null
+}
+
+function dateOrNull(value: unknown): string | null {
+    return typeof value === 'string' && value.trim() !== '' ? value : null
+}
+
+/** Keeps only well-formed reservation windows; anything else is dropped, never guessed. */
+function windowsFrom(value: unknown): Array<{ start: string; end: string }> {
+    if (!Array.isArray(value)) return []
+    return value.flatMap((w) => {
+        const start = (w as { start?: unknown })?.start
+        const end = (w as { end?: unknown })?.end
+        return typeof start === 'string' && typeof end === 'string' ? [{ start, end }] : []
+    })
+}
+
+/** Maps one agency_assignable_trucks() row to the modal row shape (driver nested as before). */
+export function mapAssignableTruckRow(row: AssignableTruckRpcRow): AgencyDriverAssignmentRow {
+    return {
+        id: row.truck_id,
+        vehicle_type: row.vehicle_type,
+        rc_number: row.rc_number,
+        driver_id: row.driver_id ?? null,
+        drivers: {
+            id: row.driver_id ?? undefined,
+            full_name: row.driver_full_name ?? undefined,
+            phone: row.driver_phone ?? undefined,
+            rating: numberOrNull(row.driver_rating) ?? undefined,
+        },
+        payload_kg: numberOrNull(row.payload_kg),
+        is_available: row.is_available ?? null,
+        maintenance_blocked: row.maintenance_blocked ?? null,
+        maintenance_blocked_until: dateOrNull(row.maintenance_blocked_until),
+        insurance_expiry: dateOrNull(row.insurance_expiry),
+        fitness_expiry: dateOrNull(row.fitness_expiry),
+        permit_expiry: dateOrNull(row.permit_expiry),
+        puc_expiry: dateOrNull(row.puc_expiry),
+        reserved_windows: windowsFrom(row.reserved_windows),
+    }
 }
 
 export interface AgencyPortalProfile {
@@ -458,25 +537,23 @@ export const agencyJobsApi = {
 
     async getAssignableDrivers(): Promise<AgencyDriverAssignmentRow[]> {
         try {
-            const { data, error } = await supabase.functions.invoke<{
-                drivers: AgencyDriverAssignmentRow[]
-            }>('agency-portal-jobs', {
-                method: 'POST',
-                body: { action: 'assignable-drivers' },
-            })
+            // Read through the database (agency scoped, SECURITY DEFINER). The former
+            // agency-portal-jobs 'assignable-drivers' action no longer exists (410).
+            const { data, error } = await supabase.rpc('agency_assignable_trucks')
 
             if (error) {
-                reportFunctionFailure('agency-portal-jobs', error)
-                throw new UserFacingError(resolveFunctionUserMessage(error, 'Failed to load drivers'))
+                reportFunctionFailure('agency_assignable_trucks', error)
+                throw new UserFacingError('Failed to load drivers')
             }
 
-            return data?.drivers ?? []
+            const rows = Array.isArray(data) ? (data as AssignableTruckRpcRow[]) : []
+            return rows.map(mapAssignableTruckRow)
         } catch (e) {
             if (e instanceof UserFacingError) {
                 throw e
             }
 
-            reportFunctionFailure('agency-portal-jobs', e)
+            reportFunctionFailure('agency_assignable_trucks', e)
             throw new UserFacingError('Failed to load drivers')
         }
     },

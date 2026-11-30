@@ -29,6 +29,7 @@ vi.mock('../utils/logger', () => ({
 
 import {
     agencyDashboardApi,
+    mapAssignableTruckRow,
     agencyJobsApi,
     agencyFleetApi,
     agencyBillingApi,
@@ -382,61 +383,132 @@ describe('agencyPortalApi', () => {
     })
 
     describe('agencyJobsApi.getAssignableDrivers', () => {
-        it('returns empty array when no drivers exist', async () => {
-            invokeMock.mockResolvedValue({
-                data: null,
-                error: null,
-            })
-            
-            const result = await agencyJobsApi.getAssignableDrivers()
-            
-            expect(result).toEqual([])
+        const dbRow = (over: Record<string, unknown> = {}) => ({
+            truck_id: 'truck-1',
+            vehicle_type: 'eicher_14ft',
+            rc_number: 'MH123456',
+            payload_kg: '3000',
+            is_available: true,
+            maintenance_blocked: false,
+            maintenance_blocked_until: null,
+            insurance_expiry: '2030-01-01',
+            fitness_expiry: null,
+            permit_expiry: null,
+            puc_expiry: null,
+            driver_id: 'driver_1',
+            driver_full_name: 'John Doe',
+            driver_phone: '9876543210',
+            driver_rating: 4.5,
+            reserved_windows: [{ start: '2030-02-01T00:00:00Z', end: '2030-02-02T00:00:00Z' }],
+            ...over,
         })
 
-        it('returns drivers when data exists', async () => {
-            const mockDrivers = [
+        it('reads the agency_assignable_trucks RPC and maps rows to the modal shape', async () => {
+            rpcMock.mockResolvedValue({ data: [dbRow()], error: null })
+
+            const result = await agencyJobsApi.getAssignableDrivers()
+
+            expect(rpcMock).toHaveBeenCalledWith('agency_assignable_trucks')
+            expect(invokeMock).not.toHaveBeenCalled()
+            expect(result).toEqual([
                 {
-                    id: 'driver_1',
-                    vehicle_type: 'truck',
+                    id: 'truck-1',
+                    vehicle_type: 'eicher_14ft',
                     rc_number: 'MH123456',
                     driver_id: 'driver_1',
-                    drivers: {
-                        full_name: 'John Doe',
-                        phone: '9876543210',
-                        rating: 4.5,
-                    },
+                    drivers: { id: 'driver_1', full_name: 'John Doe', phone: '9876543210', rating: 4.5 },
+                    payload_kg: 3000,
+                    is_available: true,
+                    maintenance_blocked: false,
+                    maintenance_blocked_until: null,
+                    insurance_expiry: '2030-01-01',
+                    fitness_expiry: null,
+                    permit_expiry: null,
+                    puc_expiry: null,
+                    reserved_windows: [{ start: '2030-02-01T00:00:00Z', end: '2030-02-02T00:00:00Z' }],
                 },
-            ]
-            
-            invokeMock.mockResolvedValue({
-                data: { drivers: mockDrivers },
-                error: null,
-            })
-            
-            const result = await agencyJobsApi.getAssignableDrivers()
-            
-            expect(result).toEqual(mockDrivers)
+            ])
         })
 
-        it('handles missing drivers data gracefully', async () => {
-            invokeMock.mockResolvedValue({
-                data: {},
-                error: null,
-            })
-            
+        it('returns empty array when no trucks exist', async () => {
+            rpcMock.mockResolvedValue({ data: [], error: null })
+
             const result = await agencyJobsApi.getAssignableDrivers()
-            
+
             expect(result).toEqual([])
         })
 
-        it('throws UserFacingError on function failure', async () => {
-            invokeMock.mockResolvedValue({
-                data: null,
-                error: { message: 'Function error' },
-            })
-            
+        it('handles a null result as an empty list', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: null })
+
+            const result = await agencyJobsApi.getAssignableDrivers()
+
+            expect(result).toEqual([])
+        })
+
+        it('throws UserFacingError on RPC failure and reports the database function', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Agency approval is required.' } })
+
             await expect(agencyJobsApi.getAssignableDrivers())
                 .rejects.toThrow('Failed to load drivers')
+        })
+    })
+
+    describe('mapAssignableTruckRow', () => {
+        const base = {
+            truck_id: 't1',
+            vehicle_type: 'tata_407',
+            rc_number: 'RC-1',
+            payload_kg: null,
+            is_available: true,
+            maintenance_blocked: false,
+            maintenance_blocked_until: null,
+            insurance_expiry: null,
+            fitness_expiry: null,
+            permit_expiry: null,
+            puc_expiry: null,
+            driver_id: null,
+            driver_full_name: null,
+            driver_phone: null,
+            driver_rating: null,
+            reserved_windows: [],
+        }
+
+        it('keeps a truck with no driver but leaves its driver id empty (the modal filters it out)', () => {
+            const mapped = mapAssignableTruckRow(base)
+            expect(mapped.driver_id).toBeNull()
+            expect(mapped.drivers?.id).toBeUndefined()
+        })
+
+        it('parses numeric-string payloads and treats a non-numeric payload as not recorded', () => {
+            expect(mapAssignableTruckRow({ ...base, payload_kg: '1500.50' }).payload_kg).toBe(1500.5)
+            expect(mapAssignableTruckRow({ ...base, payload_kg: 'n/a' as unknown as string }).payload_kg).toBeNull()
+        })
+
+        it('passes document expiry dates through and keeps the maintenance block window', () => {
+            const mapped = mapAssignableTruckRow({
+                ...base,
+                maintenance_blocked: true,
+                maintenance_blocked_until: '2030-05-01T00:00:00Z',
+                puc_expiry: '2027-01-15',
+                permit_expiry: '2027-02-15',
+            })
+            expect(mapped.maintenance_blocked).toBe(true)
+            expect(mapped.maintenance_blocked_until).toBe('2030-05-01T00:00:00Z')
+            expect(mapped.puc_expiry).toBe('2027-01-15')
+            expect(mapped.permit_expiry).toBe('2027-02-15')
+        })
+
+        it('drops reservation entries that are not well-formed windows instead of guessing', () => {
+            const mapped = mapAssignableTruckRow({
+                ...base,
+                reserved_windows: [{ start: '2030-01-01T00:00:00Z', end: '2030-01-02T00:00:00Z' }, { start: 5 }, null, 'x'],
+            })
+            expect(mapped.reserved_windows).toEqual([{ start: '2030-01-01T00:00:00Z', end: '2030-01-02T00:00:00Z' }])
+        })
+
+        it('treats a non-array reserved_windows value as no reservations', () => {
+            expect(mapAssignableTruckRow({ ...base, reserved_windows: { start: 'x' } }).reserved_windows).toEqual([])
         })
     })
 

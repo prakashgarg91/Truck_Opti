@@ -727,6 +727,37 @@ describe('AgencyJobsPage suggested trucks', () => {
         expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).toBeNull()
     })
 
+    it('a truck reserved over the job window is not suggested, and the reserved reason is shown', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        const reserved: Row = { ...TRUCK_RAVI, reserved_windows: [{ start: JOB_AT, end: '2026-11-05T18:00:00Z' }] }
+        h.getAssignableDrivers.mockResolvedValue([reserved, TRUCK_SUNITA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).toBeNull()
+        expect(q('button[aria-label="Assign Sunita Devi to this job"]')).not.toBeNull()
+        expect(text()).toContain('Already reserved')
+    })
+
+    it('a truck with a recorded payload is scored on that payload, not the printed tonnage', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        const recorded: Row = { ...TRUCK_RAVI, payload_kg: 2000 }
+        h.getAssignableDrivers.mockResolvedValue([recorded])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(text()).toContain('Carries 60% of rated capacity (1,200 kg of 2,000 kg)')
+    })
+
+    it('the caveat lists only what is still not checked', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        const caveat = (q('section[aria-labelledby="suggested-trucks-title"]') as HTMLElement).textContent ?? ''
+        expect(caveat).toContain('PUC and permit expiry')
+        expect(caveat).toContain('live location')
+        expect(caveat).not.toContain('Based on truck type')
+    })
+
     it('shows a loading status while the suggestions are being fetched', async () => {
         h.list.mockResolvedValue([heavy(1200)])
         h.getAssignableDrivers.mockReturnValue(new Promise(() => {}))

@@ -2346,6 +2346,11 @@ isOneToOne: false
                            },
 "agency_tyre_retire":
 { Args: { "p_expected_version": number,"p_tyre_id": string }; Returns: Json
+                           },
+"agency_assignable_trucks":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "truck_id": string,"vehicle_type": string,"rc_number": string,"payload_kg": number,"is_available": boolean,"maintenance_blocked": boolean,"maintenance_blocked_until": string,"insurance_expiry": string,"fitness_expiry": string,"permit_expiry": string,"puc_expiry": string,"driver_id": string,"driver_full_name": string,"driver_phone": string,"driver_rating": number,"reserved_windows": Json
+            }[]
                            }
           }
           Enums: {

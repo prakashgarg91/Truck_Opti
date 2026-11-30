@@ -49,6 +49,12 @@ interface AvailableDriver {
   driver_name: string
   driver_phone: string
   rating: number
+  payload_kg: number | null
+  is_available: boolean | null
+  maintenance_blocked: boolean | null
+  insurance_expiry: string | null
+  fitness_expiry: string | null
+  reserved_windows: Array<{ start: string; end: string }>
 }
 
 interface DriverLocation {
@@ -133,6 +139,12 @@ export default function AgencyJobsPage() {
             vehicleType: d.vehicle_type,
             rcNumber: d.rc_number,
             driverName: d.driver_name,
+            payloadKg: d.payload_kg,
+            isAvailable: d.is_available,
+            maintenanceBlocked: d.maintenance_blocked,
+            insuranceExpiry: d.insurance_expiry,
+            fitnessExpiry: d.fitness_expiry,
+            reservedWindows: d.reserved_windows,
           })
         ),
         { typeLabel: vehicleTypeLabel },
@@ -267,6 +279,12 @@ export default function AgencyJobsPage() {
           driver_name: driver?.full_name ?? 'Unknown',
           driver_phone: driver?.phone ?? '',
           rating: driver?.rating ?? 0,
+          payload_kg: t.payload_kg ?? null,
+          is_available: t.is_available ?? null,
+          maintenance_blocked: t.maintenance_blocked ?? null,
+          insurance_expiry: t.insurance_expiry ?? null,
+          fitness_expiry: t.fitness_expiry ?? null,
+          reserved_windows: t.reserved_windows ?? [],
         }
       }).filter(d => d.id)
 
@@ -676,7 +694,7 @@ export default function AgencyJobsPage() {
                     Suggested trucks
                   </h3>
                   <p className="text-xs text-slate-500 mb-2">
-                    Based on truck type and capacity only. Check that the truck is free on the pickup date and its documents are valid before assigning.
+                    Not checked here: PUC and permit expiry, the truck's live location (distance to pickup is unknown), and jobs assigned directly without a reservation. Confirm these before assigning.
                   </p>
                   {driversLoading ? (
                     <p role="status" className="text-sm text-slate-500">Finding the best trucks...</p>

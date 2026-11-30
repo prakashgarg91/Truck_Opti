@@ -2,8 +2,9 @@ import type { TruckCandidate, TruckOrder } from './scoreTrucks'
 
 /**
  * Rated payload per catalog vehicle code, in kg, taken from the tonnage printed
- * in lib/vehicleLabels.ts (for example "Eicher 14ft (3T)"). A code with no printed
- * tonnage is absent, so its capacity is unknown and the scorer excludes it with a reason.
+ * in lib/vehicleLabels.ts (for example "Eicher 14ft (3T)"). Used ONLY when the truck
+ * has no recorded payload_kg. A code with no printed tonnage is absent, so its
+ * capacity is unknown and the scorer excludes it with a reason.
  */
 export const CATALOG_PAYLOAD_KG: Readonly<Record<string, number>> = {
   tata_407: 1000,
@@ -15,31 +16,62 @@ export const CATALOG_PAYLOAD_KG: Readonly<Record<string, number>> = {
   volvo_40ft: 25000,
 }
 
+export interface AssignableTruckWindow {
+  readonly start: string
+  readonly end: string
+}
+
 export interface AssignableTruckInput {
   readonly truckId: string
   readonly vehicleType: string
   readonly rcNumber: string
   readonly driverName: string
+  /** agency_trucks.payload_kg. Null or absent means not recorded: the printed tonnage is the fallback. */
+  readonly payloadKg?: number | null
+  /** agency_trucks.is_available. Only an explicit false marks the truck inactive. */
+  readonly isAvailable?: boolean | null
+  /** Effective maintenance block (flag set and its until time not passed). */
+  readonly maintenanceBlocked?: boolean | null
+  /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
+  readonly insuranceExpiry?: string | null
+  /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
+  readonly fitnessExpiry?: string | null
+  /** Active fleet reservations for this truck. Absent means none are known. */
+  readonly reservedWindows?: readonly AssignableTruckWindow[] | null
+}
+
+function payloadOrNull(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+function dateOrNull(value: string | null | undefined): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null
 }
 
 /**
- * Builds a scorer candidate from a row of the assignable-drivers list. That list
- * only carries the truck type, RC number and driver, so location, reservations,
- * maintenance and document expiry are not known here and the scorer treats them
- * as not recorded (neutral for distance, never blocking for documents).
+ * Builds a scorer candidate from a row of the assignable-trucks list. Capacity comes from the
+ * recorded payload_kg; only when that is missing does it fall back to the printed tonnage of the
+ * catalog type. Status, maintenance, document expiry and reservation windows are passed through
+ * as recorded. Location and home base are not stored on the truck, so they stay unknown.
  */
 export function candidateFromAssignableTruck(input: AssignableTruckInput): TruckCandidate {
   const type = input.vehicleType.trim() || null
+  const recordedPayload = payloadOrNull(input.payloadKg)
+  const maintenanceBlocked = input.maintenanceBlocked === true
+  const status = input.isAvailable === false ? 'inactive' : maintenanceBlocked ? 'maintenance' : 'available'
   return {
     id: input.truckId,
     label: `${input.driverName} • ${input.rcNumber}`,
     type,
-    status: 'available',
-    capacityKg: type ? (CATALOG_PAYLOAD_KG[type] ?? null) : null,
+    status,
+    maintenanceBlocked,
+    capacityKg: recordedPayload ?? (type ? (CATALOG_PAYLOAD_KG[type] ?? null) : null),
     volumeCbm: null,
     location: null,
     homeBase: null,
-    reservedWindows: [],
+    reservedWindows: (input.reservedWindows ?? []).map((w) => ({ start: w.start, end: w.end })),
+    insuranceExpiry: dateOrNull(input.insuranceExpiry),
+    fitnessExpiry: dateOrNull(input.fitnessExpiry),
   }
 }
 
