@@ -541,13 +541,20 @@ async function mountWithRoutes(): Promise<HTMLElement> {
     return container
 }
 
-function unmountMounted(): void {
+async function unmountMounted(): Promise<void> {
+    // Let in-flight promises and the follow-up timers they schedule settle while the page is
+    // still mounted, so nothing fires after teardown. Then unmount (which clears the offer
+    // countdown interval in the component's effect cleanup) and restore real timers last.
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+    })
     act(() => {
         root?.unmount()
     })
     container?.remove()
     root = null
     container = null
+    vi.useRealTimers()
 }
 
 function resetDashboardMocks(): void {
@@ -574,9 +581,8 @@ describe('DriverDashboardPage loading, empty and status states', () => {
         resetDashboardMocks()
     })
 
-    afterEach(() => {
-        vi.useRealTimers()
-        unmountMounted()
+    afterEach(async () => {
+        await unmountMounted()
     })
 
     it('shows the sr-only loading text and no controls while the profile is pending', async () => {
@@ -679,9 +685,8 @@ describe('DriverDashboardPage withdrawal flow', () => {
         resetDashboardMocks()
     })
 
-    afterEach(() => {
-        vi.useRealTimers()
-        unmountMounted()
+    afterEach(async () => {
+        await unmountMounted()
     })
 
     async function openWithdrawalDialog(view: HTMLElement): Promise<void> {
@@ -838,9 +843,8 @@ describe('DriverDashboardPage trips, today figures, offers and online switch', (
         resetDashboardMocks()
     })
 
-    afterEach(() => {
-        vi.useRealTimers()
-        unmountMounted()
+    afterEach(async () => {
+        await unmountMounted()
     })
 
     it('trip history maps statuses to readable chips and handles a trip without shipment details', async () => {
