@@ -309,3 +309,10 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 - Evidence: staging hosted smoke 135/135 after the migrations; staging functional check as owner (tyre add 200, anon 401, direct table write 403); pilot production checks 25/26 (only the Razorpay webhook, which needs its secret); security advisor shows only the intended "authenticated may execute definer commands" notice.
 - Pilot site redeployed with everything on main (bundle index-CLtGaQNl.js), served at https://app.truckopti.in and pages.dev.
 - Still open: Razorpay test secrets on the pilot (owner), real Tally/Busy/SAP sample files, owner decisions listed in the closing report, Android sign-in with the owner's own Google account on the phone.
+
+## 2026-11-30 checkpoint 3: hosted journey of the new features (staging) and follow-ups
+- scripts/staging/hosted_journey.browser.mjs now also covers fleet, fuel, tyres, job assign, routes, accounting exports and order imports. Full staging run: 56 PASS, 2 FAIL, 3 SKIP (evidence/staging/hosted-journey-new-features.md).
+- FAIL n5.01 (agency owner could not open /routes) is FIXED on main (c0b22135) and the pilot is redeployed (bundle index-BlbbQASX.js). Not re-run on staging yet.
+- FAIL n1.02 is OPEN: the Drivers page (agency-portal-drivers snapshot) lists only drivers already linked to a truck, so an employed driver with no truck cannot be seen there; the truck-level "Assign Driver" on the Fleet page exists and was not re-tested. Needs an owner decision and a read function for employed drivers.
+- SKIPPED, still unproven on hosted data: Suggested trucks + Assign dialog keyboard (needs an accepted unassigned job; would need a SQL seed on staging) and the payroll export (needs a closed payroll period).
+- Staging now holds test rows left by the journey (2 trucks, fuel logs, a retired tyre, a saved route); append-only by design.
