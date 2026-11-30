@@ -210,5 +210,8 @@ describe('AgencyTyresPage load failure and table region', () => {
         expect(region.tabIndex).toBe(0)
         expect(region.classList.contains('overflow-x-auto')).toBe(true)
         expect(region.classList.contains('max-w-full')).toBe(true)
+        // The sr-only "Actions" header is position:absolute. Without a positioned scroll container it escapes
+        // the overflow clip and widens the whole page (measured 446px on a 390px phone).
+        expect(region.classList.contains('relative')).toBe(true)
     })
 })
