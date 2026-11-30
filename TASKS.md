@@ -298,3 +298,8 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 - Supabase pilot Auth: Site URL and redirect URL set to the pages.dev address by a minimal config push (2 properties, nothing else changed).
 - Google Cloud (project TruckOpti, OAuth client client1): pilot origin and Supabase pilot callback ADDED (existing entries untouched).
 - OPEN: Google provider on the pilot needs client ID + a NEW client secret pasted by the owner into the Supabase pilot dashboard (agents do not enter secrets); then first Google sign-in and the admin SQL; mailbox via Cloudflare Email Routing (domain already on Cloudflare: check existing MX/SPF first); DB password reset for backups.
+
+## 2026-11-30 checkpoint: fleet care, accounting exports, truck suggestions (on main, NOT yet on any hosted database)
+- Landed on main: fuel logs + tyre management (migration 20261130010000, db test 28/28, full db battery 48/48, types drift PASS), accounting exports (Tally XML / Busy CSV / generic CSV on Expenses + Payroll), suggested trucks panel on job assignment. Frontend suite 3300+ passing, tsc clean.
+- NOT done: the migration 20261130010000 is not applied to staging or pilot (Supabase CLI login expired; owner must run `npx supabase login`, then agents run `db push` to STAGING first, hosted smoke, then PILOT). The deployed pilot bundle predates these pages, so nothing breaks until it is rebuilt.
+- Unverified: Tally and Busy imports against the real software; suggested trucks ignore reservations/expiry/location (backend fields missing); fuel logs are not linked to expenses (duplicate of agency_fuel_fills); no browser visual review of the new pages.
