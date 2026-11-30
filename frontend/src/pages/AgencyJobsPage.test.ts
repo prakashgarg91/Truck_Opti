@@ -659,3 +659,91 @@ describe('AgencyJobsPage accessibility', () => {
         }
     })
 })
+
+describe('AgencyJobsPage suggested trucks', () => {
+    const TRUCK_SUNITA: Row = {
+        id: 'truck-4',
+        vehicle_type: 'eicher_14ft',
+        rc_number: 'RC-321',
+        driver_id: 'driver-4',
+        drivers: { id: 'driver-4', full_name: 'Sunita Devi', phone: '9000000001', rating: 4.2 },
+    }
+    const heavy = (weight: number) =>
+        row({
+            id: 'job-a',
+            status: 'accepted',
+            shipments: { shipment_id: 'SHIP-REF-1', origin: 'Mumbai', destination: 'Pune', total_weight: weight, estimated_cost: 999 },
+        })
+
+    beforeEach(() => {
+        h.listJobTruckTypes.mockResolvedValue({ 'job-a': 'eicher_14ft' })
+    })
+
+    it('shows the top three suggested trucks with their reasons, ahead of the full list', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_SUNITA, TRUCK_MEENA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(q('section[aria-labelledby="suggested-trucks-title"]')?.textContent).toContain('Suggested trucks')
+        expect(text()).toContain('Carries 40% of rated capacity (1,200 kg of 3,000 kg)')
+        expect(text()).toContain('Only 40% loaded, so this truck is oversized for the load')
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).not.toBeNull()
+        expect(q('button[aria-label="Assign Sunita Devi to this job"]')).not.toBeNull()
+        const suggested = q('section[aria-labelledby="suggested-trucks-title"]') as HTMLElement
+        expect(suggested.querySelectorAll('ol > li').length).toBe(2)
+        expect(suggested.textContent).toContain('1 not suggested')
+    })
+
+    it('a tata 407 that cannot carry the load is listed as not suggested, with the reason', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_MEENA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(text()).toContain('1 not suggested')
+        expect(text()).toContain(
+            'Meena Singh • RC-456: Vehicle type is Tata 407 (1T), the job needs Eicher 14ft (3T); Capacity 1,000 kg is below the 1,200 kg load'
+        )
+        expect(text()).not.toContain('tata_407')
+    })
+
+    it('Assign on a suggestion reuses assignDriver(job, driver), toasts and closes the modal', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_SUNITA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        await click(q('button[aria-label="Assign Sunita Devi to this job"]') as HTMLButtonElement)
+        expect(h.assignDriver).toHaveBeenCalledTimes(1)
+        expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-4')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Driver Sunita Devi assigned!')
+    })
+
+    it('an order heavier than any truck explains the split instead of suggesting a single truck', async () => {
+        h.list.mockResolvedValue([heavy(9000)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_SUNITA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(text()).toContain('No single truck can carry 9,000 kg')
+        expect(text()).toContain('short by 3,000 kg')
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).toBeNull()
+    })
+
+    it('shows a loading status while the suggestions are being fetched', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockReturnValue(new Promise(() => {}))
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(q('[role="status"]')?.textContent).toBe('Finding the best trucks...')
+    })
+
+    it('a failed load shows a role=alert with a Try again button that recovers the suggestions', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockRejectedValueOnce(new Error('edge down')).mockResolvedValueOnce([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(q('[role="alert"]')?.textContent).toContain('Could not load suggestions.')
+        await click(buttons(/Try again/)[0])
+        expect(h.getAssignableDrivers).toHaveBeenCalledTimes(2)
+        expect(q('[role="alert"]')).toBeNull()
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).not.toBeNull()
+    })
+})

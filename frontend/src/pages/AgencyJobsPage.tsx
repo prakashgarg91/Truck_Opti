@@ -19,6 +19,8 @@ import { agencyJobsApi as agencyJobsDirectApi } from '../services/agencySupabase
 import type { AgencyShipmentAuthorization } from '../services/agencySupabaseApi'
 import { agencyPayrollApi, type DriverDirectoryEntry } from '../services/agencyPayrollApi'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { rankTrucks } from '../lib/truckSelection/scoreTrucks'
+import { candidateFromAssignableTruck, orderFromJob } from '../lib/truckSelection/candidates'
 
 type JobFilter = 'all' | 'in_transit' | 'pending' | 'accepted' | 'delivered' | 'cancelled'
 
@@ -103,6 +105,8 @@ export default function AgencyJobsPage() {
   const [selectedJob, setSelectedJob] = useState<AgencyJob | null>(null)
   const [availableDrivers, setAvailableDrivers] = useState<AvailableDriver[]>([])
   const [assigning, setAssigning] = useState(false)
+  const [driversLoading, setDriversLoading] = useState(false)
+  const [driversError, setDriversError] = useState(false)
   const gate = useBillingGate()
   const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
 
@@ -113,6 +117,27 @@ export default function AgencyJobsPage() {
   // Dialogs return focus to the control that opened them.
   const lastOutsideFocus = useRef<HTMLElement | null>(null)
   const dialogOpen = showAssignModal || showTrackModal
+  // Suggested trucks for the job being assigned. Pure scoring; see lib/truckSelection.
+  const suggestion = showAssignModal && selectedJob
+    ? rankTrucks(
+        orderFromJob({
+          weightKg: selectedJob.weight_kg,
+          origin: selectedJob.origin,
+          destination: selectedJob.destination,
+          vehicleType: selectedJob.vehicle_type,
+          offeredAt: selectedJob.offered_at,
+        }),
+        availableDrivers.map((d) =>
+          candidateFromAssignableTruck({
+            truckId: d.truck_id,
+            vehicleType: d.vehicle_type,
+            rcNumber: d.rc_number,
+            driverName: d.driver_name,
+          })
+        ),
+        { typeLabel: vehicleTypeLabel },
+      )
+    : null
   const wasDialogOpen = useRef(false)
   useEffect(() => {
     const remember = (e: FocusEvent) => {
@@ -227,6 +252,8 @@ export default function AgencyJobsPage() {
 
   // Fetch available drivers when modal opens
   const fetchAvailableDrivers = async () => {
+    setDriversLoading(true)
+    setDriversError(false)
     try {
       const trucksData = await agencyJobsApi.getAssignableDrivers()
 
@@ -245,8 +272,11 @@ export default function AgencyJobsPage() {
 
       setAvailableDrivers(drivers)
     } catch (_error) {
+      setAvailableDrivers([])
+      setDriversError(true)
       toast.error('Failed to load drivers')
-      return
+    } finally {
+      setDriversLoading(false)
     }
   }
 
@@ -640,7 +670,79 @@ export default function AgencyJobsPage() {
                   <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />
                 </div>
               )}
-              {availableDrivers.length === 0 ? (
+              {(availableDrivers.length > 0 || driversLoading || driversError) && (
+                <section aria-labelledby="suggested-trucks-title" className="mb-5">
+                  <h3 id="suggested-trucks-title" className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">
+                    Suggested trucks
+                  </h3>
+                  {driversLoading ? (
+                    <p role="status" className="text-sm text-slate-500">Finding the best trucks...</p>
+                  ) : driversError ? (
+                    <div role="alert" className="flex items-center justify-between gap-3 text-sm text-red-600 dark:text-red-400">
+                      <span>Could not load suggestions.</span>
+                      <button
+                        type="button"
+                        onClick={() => fetchAvailableDrivers()}
+                        className={`min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 ${FOCUS_RING}`}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : suggestion && suggestion.ranked.length > 0 ? (
+                    <ol className="space-y-3">
+                      {suggestion.ranked.slice(0, 3).map((s) => {
+                        const driver = availableDrivers.find((d) => d.truck_id === s.truckId)
+                        return (
+                          <li key={s.truckId} className="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-900/20">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-800 dark:text-slate-100">{driver?.driver_name ?? 'Unknown driver'}</p>
+                                <p className="text-xs text-slate-500">{vehicleTypeLabel(driver?.vehicle_type)} • {driver?.rc_number}</p>
+                                <ul className="mt-2 list-disc pl-5 text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
+                                  {s.reasons.map((reason) => (
+                                    <li key={reason}>{reason}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <span className="text-xs text-slate-500">Score {Math.round(s.score)}/100</span>
+                                <button
+                                  type="button"
+                                  aria-label={`Assign ${driver?.driver_name ?? 'this truck'} to this job`}
+                                  onClick={() => { if (driver) handleAssignDriver(driver) }}
+                                  disabled={!driver || assigning || !gate.canDispatch}
+                                  title={gate.dispatchTitle}
+                                  className={`min-h-[44px] px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                >
+                                  Assign
+                                </button>
+                              </div>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      {suggestion?.explanation ?? 'No truck can be suggested for this job.'}
+                    </p>
+                  )}
+                  {suggestion && suggestion.excluded.length > 0 && !driversLoading && !driversError && (
+                    <details className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+                      <summary className="cursor-pointer min-h-[44px] flex items-center">
+                        {suggestion.excluded.length} not suggested
+                      </summary>
+                      <ul className="space-y-1 pl-5 list-disc">
+                        {suggestion.excluded.map((e) => (
+                          <li key={e.truckId}>{e.label}: {e.reasons.join('; ')}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </section>
+              )}
+              <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">All trucks</h3>
+              {driversLoading ? null : availableDrivers.length === 0 ? (
                 <p className="text-center text-slate-500 py-8">
                   No available drivers. Add drivers to your trucks first.
                 </p>
