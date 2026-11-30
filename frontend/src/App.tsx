@@ -166,7 +166,7 @@ function AppContent() {
                 /management/cartons and /settings/company, so those keep the extra role. */}
             <Route path="/dashboard" element={gate(CUSTOMER_ROLES, <Dashboard />)} />
             <Route path="/packing" element={gate(CUSTOMER_ROLES, <PackingPage />)} />
-            <Route path="/routes" element={gate(CUSTOMER_ROLES, <RoutesPage />)} />
+            <Route path="/routes" element={gate([...CUSTOMER_ROLES, 'agency'], <RoutesPage />)} />
             <Route path="/tracking" element={gate(CUSTOMER_ROLES, <TrackingPage />)} />
             <Route path="/booking/new" element={gate(CUSTOMER_ROLES, <NewShipmentPage />)} />
             <Route path="/profile" element={gate([...CUSTOMER_ROLES, 'driver'], <ProfilePage />)} />

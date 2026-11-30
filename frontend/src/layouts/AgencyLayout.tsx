@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Truck, Briefcase,
-  LogOut, Building2, ChevronRight, Users, Bell, User, DollarSign, UserCog, Handshake, PackagePlus, FileText, Receipt, Wallet, MapPin, Banknote, Plug, ClipboardList, CreditCard, MoreHorizontal, Fuel, CircleDot
+  LogOut, Building2, ChevronRight, Users, Bell, User, DollarSign, UserCog, Handshake, PackagePlus, FileText, Receipt, Wallet, MapPin, Banknote, Plug, ClipboardList, CreditCard, MoreHorizontal, Fuel, CircleDot, Route
 } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
@@ -34,6 +34,7 @@ const MORE_NAV = [
   { to: '/agency/fuel', icon: Fuel, label: 'Fuel logs' },
   { to: '/agency/tyres', icon: CircleDot, label: 'Tyres' },
   { to: '/agency/tracking', icon: MapPin, label: 'Tracking' },
+  { to: '/routes', icon: Route, label: 'Route planner' },
   { to: '/agency/payroll', icon: Banknote, label: 'Payroll' },
   { to: '/agency/erp', icon: Plug, label: 'ERP' },
   { to: '/subscription', icon: CreditCard, label: 'Subscription' },
