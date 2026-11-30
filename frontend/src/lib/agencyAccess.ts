@@ -37,7 +37,7 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/dashboard': { read: ALL, act: ALL },
   '/agency/profile': { read: ALL, act: 'owner' },
   '/agency/fleet': { read: ALL, act: ['fleet_manager'] },
-  '/agency/drivers': { read: ALL, act: ['fleet_manager'] },
+  '/agency/drivers': { read: ['dispatcher', 'fleet_manager', 'finance'], act: ['fleet_manager'] }, // mirrors PORTAL_READ_SCOPES.drivers: viewers cannot read driver phone numbers
   '/agency/jobs': { read: ALL, act: ['dispatcher'] },
   '/agency/billing': { read: ['finance'], act: ['finance'] },
   '/agency/rates': { read: ['finance'], act: ['finance'] },

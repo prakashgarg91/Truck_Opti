@@ -14,10 +14,15 @@ describe('agency staff route access (mirrors the SQL scope lists)', () => {
 
   it('every staff scope reads the shared operational pages', () => {
     for (const scope of ['dispatcher', 'fleet_manager', 'finance', 'viewer']) {
-      for (const path of ['/agency/dashboard', '/agency/fleet', '/agency/drivers', '/agency/jobs', '/agency/consignments', '/agency/invoices', '/agency/expenses', '/agency/tracking']) {
+      for (const path of ['/agency/dashboard', '/agency/fleet', '/agency/jobs', '/agency/consignments', '/agency/invoices', '/agency/expenses', '/agency/tracking']) {
         expect(canReadRoute(path, staff(scope))).toBe(true)
       }
     }
+  })
+
+  it('drivers list: viewer cannot read it (server portal scope), every other scope can', () => {
+    expect(canReadRoute('/agency/drivers', staff('viewer'))).toBe(false)
+    for (const scope of ['dispatcher', 'fleet_manager', 'finance']) expect(canReadRoute('/agency/drivers', staff(scope))).toBe(true)
   })
 
   it('dispatcher: acts on jobs, orders, plans, consignments, ERP, not on fleet or invoices', () => {
