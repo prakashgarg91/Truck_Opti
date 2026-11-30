@@ -2,11 +2,11 @@
 
 Status: draft, not legal advice, not yet published. Effective date: [OWNER: effective date]
 
-Operator: [OWNER: legal name of the platform company]
-GSTIN: [OWNER: GSTIN]
-Registered address: [OWNER: address]
+Operator: Truck Opti (Proprietor: Prakash Gupta) (given by the owner 2026-11-30)
+GSTIN: none. The operator is not registered under GST at present, so no GST is charged (see section 1 and Admin > Billing settings).
+Registered address: K Block, Jahangir Puri, Delhi-110033
 Support email: prakashgarg91@gmail.com
-Governing law and courts: [OWNER: jurisdiction, e.g. courts of a named city in India]
+Governing law and courts: [OWNER: confirm; suggested: Indian law and the courts of Delhi, matching the address above]
 
 ## 1. Plans and prices
 
@@ -14,9 +14,9 @@ Prices are per agency, per month, before GST. GST is added only while the seller
 
 | Plan | Monthly (excl. GST) | Yearly (excl. GST) | Trucks | Staff | Drivers | Orders per month |
 |---|---|---|---|---|---|---|
-| Starter | Rs 499 | Rs 4,990 | 3 | 2 | 6 | [OWNER: confirm] |
-| Growth | Rs 1,999 | Rs 19,990 | 20 | 10 | 40 | [OWNER: confirm] |
-| Professional | Rs 4,999 | Rs 49,990 | 50 | 25 | 100 | [OWNER: confirm] |
+| Starter | Rs 499 | Rs 4,990 | 6 | 3 | 12 | 200 |
+| Growth | Rs 1,999 | Rs 19,990 | 20 | 10 | 40 | 500 |
+| Professional | Rs 4,999 | Rs 49,990 | 50 | 25 | 100 | 2,000 |
 | Enterprise | On request | On request | Agreed in writing | | | |
 
 - Yearly price is 10 times the monthly price.
