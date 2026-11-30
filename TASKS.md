@@ -316,3 +316,10 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 - FAIL n1.02 is OPEN: the Drivers page (agency-portal-drivers snapshot) lists only drivers already linked to a truck, so an employed driver with no truck cannot be seen there; the truck-level "Assign Driver" on the Fleet page exists and was not re-tested. Needs an owner decision and a read function for employed drivers.
 - SKIPPED, still unproven on hosted data: Suggested trucks + Assign dialog keyboard (needs an accepted unassigned job; would need a SQL seed on staging) and the payroll export (needs a closed payroll period).
 - Staging now holds test rows left by the journey (2 trucks, fuel logs, a retired tyre, a saved route); append-only by design.
+
+## 2026-11-30 checkpoint 4: Drivers page for employed drivers; hosted proof of Suggested trucks and Assign dialog
+- Landed: agency_employed_drivers() (migration 20261130030000, db suite 49/49, frontend 3461 tests) applied to STAGING and PILOT through the connector and recorded in schema_migrations (both now at 84 migrations). Drivers page lists every employed driver; drivers with no truck get "No truck yet" and an Assign truck button.
+- Proven on hosted staging data (evidence/staging/hosted-journey-new-features-2.md): Suggested trucks ranks the fitting free truck first and excludes undersized, reserved-window and expired-insurance trucks with reasons; the Assign dialog traps Tab, Escape closes it and focus returns to the trigger.
+- UNPROVEN: payroll "Export for accounting" in the same browser session right after closing a period. The hosted run saw the period chip stay "Open" and no menu until a reload; the page code refetches periods and lines after close, so this is probably read-after-write timing on staging, not reproduced locally. Expenses and invoices exports pass.
+- Rough edge: agency owners opening /routes land in the customer-style shell (Sale orders menu), not the agency menu. Works, not pretty; same as /management/trucks.
+- Staging test rows are listed in the evidence file (append-only by design).
