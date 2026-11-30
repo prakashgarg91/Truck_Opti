@@ -524,3 +524,115 @@ describe('AgencyInvoicesPage consignment link', () => {
         expect(h.issueInvoice.mock.calls[0][0].consignmentId ?? null).toBeNull()
     })
 })
+
+describe('AgencyInvoicesPage accounting export', () => {
+    const OTHER = { id: 'c-2', client_name: 'Other Client', status: 'active' }
+    const downloads: { name: string; blob: Blob | null }[] = []
+    let blobs: Blob[] = []
+    const exportRoot = () => q('[data-testid="invoices-export"]')
+    const trigger = () => exportRoot()?.querySelector('button') as HTMLButtonElement
+    const readBlob = (blob: Blob) =>
+        new Promise<string>((resolve) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result))
+            reader.readAsText(blob)
+        })
+
+    beforeEach(() => {
+        blobs = []
+        downloads.length = 0
+        Object.assign(URL, {
+            createObjectURL: vi.fn((blob: Blob) => {
+                blobs.push(blob)
+                return 'blob:test'
+            }),
+            revokeObjectURL: vi.fn(),
+        })
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            downloads.push({ name: this.download, blob: blobs[blobs.length - 1] ?? null })
+        })
+    })
+
+    afterEach(() => {
+        vi.restoreAllMocks()
+        const urlApi = URL as unknown as Record<string, unknown>
+        delete urlApi.createObjectURL
+        delete urlApi.revokeObjectURL
+    })
+
+    it('shows the export menu enabled next to Export CSV when invoices exist', async () => {
+        await mountPage()
+        expect(exportRoot()).not.toBeNull()
+        expect(trigger().disabled).toBe(false)
+        expect(trigger().textContent).toContain('Export for accounting')
+        expect(q('[data-testid="invoices-export-skipped"]')).toBeNull()
+    })
+
+    it('disables the menu with a reason when there are no invoices', async () => {
+        h.listInvoices.mockResolvedValue([])
+        await mountPage()
+        expect(trigger().disabled).toBe(true)
+        expect(q('[data-testid="invoices-export-reason"]')?.textContent).toBe('No invoices to export.')
+    })
+
+    it('disables the menu and counts cancelled invoices when none is exportable', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ status: 'cancelled' })])
+        await mountPage()
+        expect(trigger().disabled).toBe(true)
+        expect(q('[data-testid="invoices-export-reason"]')?.textContent).toBe('No issued invoices to export.')
+        expect(q('[data-testid="invoices-export-skipped"]')?.textContent).toContain('1 cancelled')
+    })
+
+    it('leaves cancelled invoices out of the file and says how many were left out', async () => {
+        h.listClients.mockResolvedValue([CLIENT, OTHER])
+        h.listInvoices.mockResolvedValue([
+            invoice({ id: 'i-1', client_id: 'c-1', invoice_number: 'INV/1' }),
+            invoice({ id: 'i-2', client_id: 'c-2', invoice_number: 'INV/2', status: 'cancelled', total_paise: 99900 }),
+        ])
+        await mountPage()
+        expect(q('[data-testid="invoices-export-skipped"]')?.textContent).toContain('1 cancelled')
+        await click(trigger())
+        await click(q('[data-testid="invoices-export-generic"]') as HTMLButtonElement)
+        const csv = await readBlob(downloads[0].blob!)
+        expect(csv).toContain('invoice-i-1')
+        expect(csv).not.toContain('invoice-i-2')
+    })
+
+    it('downloads a balanced Sales Tally XML with the client, income and IGST ledgers', async () => {
+        await mountPage()
+        await click(trigger())
+        await setValue(exportRoot()!.querySelector('input')!, 'Sri Balaji Transport')
+        await click(q('[data-testid="invoices-export-tally"]') as HTMLButtonElement)
+        expect(downloads).toHaveLength(1)
+        expect(downloads[0].name).toMatch(/^tally-vouchers-2026-11-10-to-2026-11-10\.xml$/)
+        const xml = await readBlob(downloads[0].blob!)
+        expect(xml).toContain('<SVCURRENTCOMPANY>Sri Balaji Transport</SVCURRENTCOMPANY>')
+        expect(xml).toContain('<VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>')
+        expect(xml).toContain('<LEDGERNAME>Freight income</LEDGERNAME>')
+        expect(xml).toContain('<LEDGERNAME>Output IGST</LEDGERNAME>')
+        expect(h.toastSuccess).toHaveBeenCalledWith(expect.stringContaining('.xml'))
+    })
+
+    it('keeps the Tally format disabled until a company name is entered and downloads the Busy CSV without one', async () => {
+        await mountPage()
+        await click(trigger())
+        expect((q('[data-testid="invoices-export-tally"]') as HTMLButtonElement).disabled).toBe(true)
+        await click(q('[data-testid="invoices-export-busy"]') as HTMLButtonElement)
+        expect(downloads).toHaveLength(1)
+        expect(downloads[0].name).toMatch(/^busy-vouchers-2026-11-10-to-2026-11-10\.csv$/)
+        const busy = await readBlob(downloads[0].blob!)
+        expect(busy.split('\r\n')[0]).toBe('Date,Voucher Type,Voucher No,Ledger Name,Debit,Credit,Narration')
+        expect(busy).toContain('Sales')
+    })
+
+    it('reports a failed export to the user and downloads nothing', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ total_paise: 118001 })])
+        await mountPage()
+        await click(trigger())
+        await setValue(exportRoot()!.querySelector('input')!, 'Co')
+        await click(q('[data-testid="invoices-export-generic"]') as HTMLButtonElement)
+        expect(downloads).toHaveLength(0)
+        expect(h.toastError).toHaveBeenCalledWith(expect.stringContaining('do not add up'))
+    })
+})
+

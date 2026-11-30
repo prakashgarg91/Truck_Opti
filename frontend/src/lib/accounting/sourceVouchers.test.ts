@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expenseVouchers, payrollVouchers } from './sourceVouchers'
+import { countSkippedInvoices, expenseVouchers, invoiceVouchers, payrollVouchers, type InvoiceSource } from './sourceVouchers'
 import { AccountingExportError, validateVouchers, voucherProblems, type Voucher } from './voucherModel'
 
 const EXPENSES = [
@@ -102,5 +102,97 @@ describe('voucher fixtures stay valid', () => {
   it('flags a voucher with one line only', () => {
     const v: Voucher = { reference: 'x', type: 'Payment', date: '2026-11-01', narration: '', lines: [{ ledger: 'Cash', side: 'credit', amountPaise: 5 }] }
     expect(voucherProblems(v)[0]).toContain('at least one debit and one credit')
+  })
+})
+
+describe('invoiceVouchers', () => {
+  const base: InvoiceSource = {
+    id: 'i-1', invoiceNumber: 'INV/2026-27/000001', issuedOn: '2026-11-10', clientName: 'Sri Balaji Transport',
+    status: 'issued', subtotalPaise: 100000, cgstPaise: 0, sgstPaise: 0, igstPaise: 18000, roundOffPaise: 0, totalPaise: 118000,
+  }
+  const sums = (lines: { side: string; amountPaise: number }[], side: string) =>
+    lines.filter((l) => l.side === side).reduce((n, l) => n + l.amountPaise, 0)
+
+  it('books an interstate invoice as Dr client, Cr freight income and Cr IGST, balanced', () => {
+    const [v] = invoiceVouchers([base])
+    expect(v.type).toBe('Sales')
+    expect(v.reference).toBe('invoice-i-1')
+    expect(v.date).toBe('2026-11-10')
+    expect(v.narration).toBe('Freight invoice INV/2026-27/000001 - Sri Balaji Transport')
+    expect(v.lines).toEqual([
+      { ledger: 'Sri Balaji Transport', side: 'debit', amountPaise: 118000 },
+      { ledger: 'Freight income', side: 'credit', amountPaise: 100000 },
+      { ledger: 'Output IGST', side: 'credit', amountPaise: 18000 },
+    ])
+    expect(() => validateVouchers([v])).not.toThrow()
+  })
+
+  it('handles zero tax for a non-GST-registered agency: no tax lines, still balanced', () => {
+    const [v] = invoiceVouchers([{ ...base, igstPaise: 0, totalPaise: 100000 }])
+    expect(v.lines.map((l) => l.ledger)).toEqual(['Sri Balaji Transport', 'Freight income'])
+    expect(sums(v.lines, 'debit')).toBe(sums(v.lines, 'credit'))
+    expect(() => validateVouchers([v])).not.toThrow()
+  })
+
+  it('books intrastate CGST and SGST separately with mixed GST across invoices', () => {
+    const intra = { ...base, id: 'i-2', subtotalPaise: 100000, cgstPaise: 9000, sgstPaise: 9000, igstPaise: 0, totalPaise: 118000 }
+    const vouchers = invoiceVouchers([base, intra])
+    expect(vouchers).toHaveLength(2)
+    expect(vouchers[1].lines).toEqual([
+      { ledger: 'Sri Balaji Transport', side: 'debit', amountPaise: 118000 },
+      { ledger: 'Freight income', side: 'credit', amountPaise: 100000 },
+      { ledger: 'Output CGST', side: 'credit', amountPaise: 9000 },
+      { ledger: 'Output SGST', side: 'credit', amountPaise: 9000 },
+    ])
+    expect(() => validateVouchers(vouchers)).not.toThrow()
+  })
+
+  it('skips cancelled invoices and counts them', () => {
+    const cancelled = { ...base, id: 'i-3', status: 'cancelled' as const }
+    expect(invoiceVouchers([base, cancelled]).map((v) => v.reference)).toEqual(['invoice-i-1'])
+    expect(countSkippedInvoices([base, cancelled, { ...cancelled, id: 'i-4' }])).toEqual({ cancelled: 2, draft: 0, zeroValue: 0 })
+  })
+
+  it('skips drafts and zero-value invoices and counts them separately', () => {
+    const draft = { ...base, id: 'd-1', status: 'draft' as const }
+    const zero = { ...base, id: 'z-1', subtotalPaise: 0, igstPaise: 0, totalPaise: 0 }
+    expect(invoiceVouchers([draft, zero])).toEqual([])
+    expect(countSkippedInvoices([base, draft, zero])).toEqual({ cancelled: 0, draft: 1, zeroValue: 1 })
+  })
+
+  it('books a positive round-off as extra income to the round-off ledger', () => {
+    // 12345 taxable + 18% IGST 2222 = 14567; the server rounds up to 14600 (+33 paise).
+    const [v] = invoiceVouchers([{ ...base, subtotalPaise: 12345, igstPaise: 2222, roundOffPaise: 33, totalPaise: 14600 }])
+    expect(v.lines).toEqual([
+      { ledger: 'Sri Balaji Transport', side: 'debit', amountPaise: 14600 },
+      { ledger: 'Freight income', side: 'credit', amountPaise: 12345 },
+      { ledger: 'Output IGST', side: 'credit', amountPaise: 2222 },
+      { ledger: 'Round off', side: 'credit', amountPaise: 33 },
+    ])
+    expect(() => validateVouchers([v])).not.toThrow()
+  })
+
+  it('books a negative round-off as a debit to the round-off ledger in whole paise', () => {
+    // 12330 taxable + 18% IGST 2219 = 14549; rounded down to 14500 (-49 paise).
+    const [v] = invoiceVouchers([{ ...base, subtotalPaise: 12330, igstPaise: 2219, roundOffPaise: -49, totalPaise: 14500 }])
+    expect(v.lines).toContainEqual({ ledger: 'Round off', side: 'debit', amountPaise: 49 })
+    expect(sums(v.lines, 'debit')).toBe(14549)
+    expect(sums(v.lines, 'credit')).toBe(14549)
+    expect(() => validateVouchers([v])).not.toThrow()
+  })
+
+  it('refuses to export an invoice whose parts do not add up to its total', () => {
+    expect(() => invoiceVouchers([{ ...base, totalPaise: 118001 }])).toThrow(AccountingExportError)
+    expect(() => invoiceVouchers([{ ...base, totalPaise: 118001 }])).toThrow('INV/2026-27/000001 parts do not add up')
+  })
+
+  it('uses a fallback client ledger when the client name is blank', () => {
+    const [v] = invoiceVouchers([{ ...base, clientName: '   ' }])
+    expect(v.lines[0].ledger).toBe('Unnamed client')
+  })
+
+  it('returns nothing for empty input', () => {
+    expect(invoiceVouchers([])).toEqual([])
+    expect(countSkippedInvoices([])).toEqual({ cancelled: 0, draft: 0, zeroValue: 0 })
   })
 })

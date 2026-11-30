@@ -12,6 +12,13 @@ export interface LedgerNames {
   driverAdvances: string
   driverDeductions: string
   driverShortfall: string
+  /** Freight income: credited with the taxable value of each invoice. */
+  salesIncome: string
+  outputCgst: string
+  outputSgst: string
+  outputIgst: string
+  /** Absorbs the whole-rupee round-off on an invoice (either side). */
+  roundOff: string
 }
 
 export const DEFAULT_LEDGER_NAMES: LedgerNames = {
@@ -30,6 +37,11 @@ export const DEFAULT_LEDGER_NAMES: LedgerNames = {
   driverAdvances: 'Driver advances',
   driverDeductions: 'Driver deductions',
   driverShortfall: 'Driver shortfall receivable',
+  salesIncome: 'Freight income',
+  outputCgst: 'Output CGST',
+  outputSgst: 'Output SGST',
+  outputIgst: 'Output IGST',
+  roundOff: 'Round off',
 }
 
 export function expenseLedgerName(names: LedgerNames, category: string): string {

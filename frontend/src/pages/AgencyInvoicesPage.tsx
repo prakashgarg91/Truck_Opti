@@ -20,6 +20,8 @@ import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/B
 import { allocatePayment, buildUpiLink, computeInvoice, type GstRatePct } from '../lib/freightInvoice'
 import { STATE_CODE_PATTERN, formatInr, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
 import { csvCell, paiseToPlain } from '../lib/payrollCsv'
+import { buildAccountingFile, countSkippedInvoices, invoiceVouchers, type InvoiceSource } from '../lib/accounting'
+import AccountingExportMenu from '../components/accounting/AccountingExportMenu'
 
 // TO-148 Freight Invoices (RECORD-ONLY). The platform never holds freight
 // money: the agency collects into its own account and records receipts here.
@@ -232,6 +234,43 @@ export default function AgencyInvoicesPage() {
       .sort((a, b) => b.paise - a.paise)
   }, [invoices, clientName])
   const outstandingTotal = outstandingRows.reduce((sum, r) => sum + r.paise, 0)
+
+  // Accounting export: the same loaded rows the list shows (the list has no filters).
+  const invoiceSources = useMemo<InvoiceSource[]>(
+    () =>
+      invoices.map((inv) => ({
+        id: inv.id,
+        invoiceNumber: inv.invoice_number,
+        issuedOn: inv.created_at.slice(0, 10),
+        clientName: clientName.get(inv.client_id) ?? '',
+        status: inv.status,
+        subtotalPaise: inv.subtotal_paise,
+        cgstPaise: inv.cgst_paise,
+        sgstPaise: inv.sgst_paise,
+        igstPaise: inv.igst_paise,
+        roundOffPaise: inv.round_off_paise,
+        totalPaise: inv.total_paise,
+      })),
+    [invoices, clientName]
+  )
+  const invoiceSkips = useMemo(() => countSkippedInvoices(invoiceSources), [invoiceSources])
+  const skippedTotal = invoiceSkips.cancelled + invoiceSkips.draft + invoiceSkips.zeroValue
+  // File-name period: the first and last issue date among the invoices that are exported.
+  const exportPeriod = useMemo(() => {
+    const dates = invoiceSources
+      .filter((inv) => inv.status !== 'cancelled' && inv.status !== 'draft')
+      .map((inv) => inv.issuedOn)
+      .sort()
+    return { from: dates[0] ?? todayLocal(), to: dates[dates.length - 1] ?? todayLocal() }
+  }, [invoiceSources])
+  const exportableCount = invoices.length - skippedTotal
+  const skippedNote = [
+    invoiceSkips.cancelled > 0 ? `${invoiceSkips.cancelled} cancelled` : null,
+    invoiceSkips.draft > 0 ? `${invoiceSkips.draft} draft` : null,
+    invoiceSkips.zeroValue > 0 ? `${invoiceSkips.zeroValue} with no value` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(', ')
 
   // ---- Form parsing and live preview -------------------------------------
   const parsedLines = useMemo(
@@ -798,14 +837,29 @@ export default function AgencyInvoicesPage() {
       <section aria-labelledby="invoice-list-title" className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3" data-testid="invoice-list">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="invoice-list-title" className="text-base font-bold text-slate-900">Invoices</h2>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={invoices.length === 0}
-            className={`flex items-center gap-1 ${SECONDARY_BTN}`}
-          >
-            <Download size={16} aria-hidden="true" /> Export CSV
-          </button>
+          <div className="flex flex-wrap items-start gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={invoices.length === 0}
+              className={`flex items-center gap-1 ${SECONDARY_BTN}`}
+            >
+              <Download size={16} aria-hidden="true" /> Export CSV
+            </button>
+            <AccountingExportMenu
+              testId="invoices-export"
+              loading={loading}
+              emptyReason={exportableCount > 0 ? null : invoices.length === 0 ? 'No invoices to export.' : 'No issued invoices to export.'}
+              build={(format, companyName) =>
+                buildAccountingFile(format, invoiceVouchers(invoiceSources), { companyName, ...exportPeriod })
+              }
+            />
+            {skippedNote !== '' && (
+              <p className="basis-full text-xs text-slate-600" data-testid="invoices-export-skipped">
+                Left out of the accounting export: {skippedNote}.
+              </p>
+            )}
+          </div>
         </div>
         {invoices.length > 0 && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3" data-testid="outstanding-by-client">
