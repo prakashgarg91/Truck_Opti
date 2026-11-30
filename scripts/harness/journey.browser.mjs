@@ -220,7 +220,7 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
   }
 
   // 8: staff invitation, real happy path -----------------------------------------------------------------
-  // The seed has exactly 1 active staff (dispatcher); the trial plan allows 2 seats (active members + pending invitations).
+  // The seed has exactly 1 active staff (dispatcher); the trial plan allows 3 seats (active members + pending invitations; Starter was 2 until 2026-11-29).
   let inviteLink = ''
   await step('8a invite the finance user by email on the Team page and copy the /invite/<token> link', owner, async () => {
     await go(op, '/agency/team')
@@ -257,6 +257,18 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     await go(fp, '/agency/invoices')
     await see(fp.getByRole('heading', { name: 'Freight invoices' }), TIMEOUT)
     return 'Freight invoices page rendered for the finance member'
+  })
+  await step('8c2 a third seat is still inside the plan limit: inviting a second viewer succeeds', owner, async () => {
+    await go(op, '/agency/team')
+    await see(op.getByRole('heading', { name: /Team/ }), TIMEOUT)
+    await op.getByRole('button', { name: 'Invite team member' }).click()
+    await op.locator('#invite-email').fill('seat-filler@truckopti.test')
+    await op.locator('#invite-scope').selectOption('viewer')
+    await op.getByRole('button', { name: 'Create invitation' }).click()
+    await see(op.getByTestId('team-share-code'), TIMEOUT)
+    const n = await scalar(`SELECT count(*)::int AS n FROM public.agency_invitations WHERE agency_id = $1 AND status = 'pending' AND lower(invited_email) = 'seat-filler@truckopti.test'`, [seed.agencyId])
+    if (n.n !== 1) throw new Error(`expected 1 pending seat-filler invitation, found ${n.n}`)
+    return 'third seat used (1 active dispatcher + finance + 1 pending viewer)'
   })
   await step('8d a further invite beyond the plan limit (viewer) shows the SB001 prompt', owner, async () => {
     await go(op, '/agency/team')
