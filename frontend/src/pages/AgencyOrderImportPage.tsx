@@ -14,7 +14,14 @@ import {
   type OrderBatchRow,
   type OrderRow,
 } from '../services/agencyOrdersApi'
-import { ORDER_CSV_TEMPLATE, hashOrderFile, orderRowsToCsv, parseOrderCsv, type ParseResult, type RowStatus } from '../lib/orderImport'
+import { ORDER_CSV_TEMPLATE, hashOrderFile, orderRowsToCsv, type RowStatus } from '../lib/orderImport'
+import {
+  ERP_FORMAT_LABELS,
+  detectErpFormat,
+  parseImportSource,
+  type ErpFormatId,
+  type ImportSourceResult,
+} from '../lib/orderImport/erpPresets'
 import {
   BLOCKER_MESSAGES,
   MAX_IMPORT_FILE_BYTES,
@@ -79,6 +86,11 @@ function readFileText(file: File): Promise<string> {
 
 type FileState = { name: string; text: string; hash: string }
 
+/** 'auto' sniffs the file; the other values force a format chosen by the user. */
+type FormatChoice = 'auto' | ErpFormatId
+
+const FORMAT_IDS = Object.keys(ERP_FORMAT_LABELS) as ErpFormatId[]
+
 /** Client-side filter for the order history: case-insensitive match on the client's order reference. */
 function matchesOrderRef(order: { client_order_ref: string }, query: string): boolean {
   const q = query.trim().toLowerCase()
@@ -95,6 +107,8 @@ export default function AgencyOrderImportPage() {
   const [error, setError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
   const [agreementId, setAgreementId] = useState('')
+  const [formatChoice, setFormatChoice] = useState<FormatChoice>('auto')
+  const [defaultPickup, setDefaultPickup] = useState('')
 
   const [file, setFile] = useState<FileState | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -158,9 +172,18 @@ export default function AgencyOrderImportPage() {
   const agreement = useMemo(() => agreements.find((a) => a.id === agreementId) ?? null, [agreements, agreementId])
   const agreementSites = useMemo(() => agreement?.sites ?? [], [agreement])
 
-  const parsed: ParseResult | null = useMemo(
-    () => (file && agreement ? parseOrderCsv(file.text, buildKnownSites(agreementSites)) : null),
-    [file, agreement, agreementSites]
+  const knownSites = useMemo(() => buildKnownSites(agreementSites), [agreementSites])
+  const detected = useMemo(() => (file ? detectErpFormat(file.text) : null), [file])
+  // Unrecognised files fall back to the order template, which reports its own missing columns.
+  const activeFormat: ErpFormatId =
+    formatChoice !== 'auto' ? formatChoice : detected && detected !== 'unknown' ? detected : 'order_csv'
+
+  const parsed: ImportSourceResult | null = useMemo(
+    () =>
+      file && agreement
+        ? parseImportSource(file.text, activeFormat, knownSites, { defaultPickupSite: defaultPickup })
+        : null,
+    [file, agreement, activeFormat, knownSites, defaultPickup]
   )
   const lines = useMemo(() => (parsed ? buildImportLines(parsed.rows, agreementSites) : []), [parsed, agreementSites])
 
@@ -188,6 +211,13 @@ export default function AgencyOrderImportPage() {
     setBatches([])
     setOrders([])
     setAgreementId(event.target.value)
+  }
+
+  const handleFormatChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    setFormatChoice(event.target.value as FormatChoice)
+    // Same file, different lines: start a fresh import intent.
+    setOutcome(null)
+    importKey.current = null
   }
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -373,7 +403,7 @@ export default function AgencyOrderImportPage() {
             name="import-file"
             ref={fileInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.tsv,.txt,.xml,text/csv,text/tab-separated-values,text/plain,text/xml,application/xml"
             disabled={!agreement || submitting || reading}
             onChange={handleFile}
             aria-describedby="import-file-hint"
@@ -405,15 +435,75 @@ export default function AgencyOrderImportPage() {
             </button>
           </div>
 
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p data-testid="order-import-detected" className="text-sm font-medium text-slate-800">
+                {detected === null || detected === 'unknown'
+                  ? 'Not recognised as an ERP export, so it is read as the order template.'
+                  : `Detected: ${ERP_FORMAT_LABELS[detected]}`}
+              </p>
+              <label htmlFor="import-format" className="mt-2 block text-sm font-medium text-slate-800">File format</label>
+              <select
+                id="import-format"
+                name="import-format"
+                value={formatChoice}
+                onChange={handleFormatChange}
+                disabled={submitting}
+                className={`mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
+              >
+                <option value="auto">Detect automatically</option>
+                {FORMAT_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {ERP_FORMAT_LABELS[id]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {activeFormat !== 'order_csv' && (
+              <div>
+                <label htmlFor="import-default-pickup" className="block text-sm font-medium text-slate-800">Pickup site for these rows</label>
+                <select
+                  id="import-default-pickup"
+                  name="import-default-pickup"
+                  value={defaultPickup}
+                  onChange={(event) => setDefaultPickup(event.target.value)}
+                  disabled={submitting}
+                  aria-describedby="import-default-pickup-hint"
+                  className={`mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
+                >
+                  <option value="">Choose a pickup site</option>
+                  {knownSites.pickup.map((label) => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <p id="import-default-pickup-hint" className="mt-1 text-xs text-slate-600">
+                  Used unless the file&apos;s plant matches one of this client&apos;s pickup sites.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {parsed.notes.map((note) => (
+            <p key={note} role="note" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+              {note}
+            </p>
+          ))}
+
           {parsed.headerErrors.length > 0 ? (
             <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-              <p className="font-semibold">This file cannot be read as an order file.</p>
+              <p className="font-semibold">This file cannot be read as {activeFormat === 'order_csv' ? 'an order file' : `a ${ERP_FORMAT_LABELS[activeFormat]}`}.</p>
               <ul className="mt-1 list-disc pl-5">
                 {parsed.headerErrors.map((m) => (
                   <li key={m}>{m}</li>
                 ))}
               </ul>
-              <p className="mt-1">Download the template and use its column names.</p>
+              <p className="mt-1">
+                {activeFormat === 'order_csv'
+                  ? 'Download the template and use its column names.'
+                  : 'Check that the file is the export named above, or choose another format.'}
+              </p>
             </div>
           ) : parsed.summary.rows === 0 ? (
             <p data-testid="order-import-empty-file" className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -451,8 +541,8 @@ export default function AgencyOrderImportPage() {
               )}
 
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Row review">
-                {visibleRows.map((row) => (
-                  <li key={row.rowNumber} data-testid={`order-import-row-${row.rowNumber}`} className="flex flex-col gap-1 px-3 py-3 sm:flex-row sm:items-start sm:gap-3">
+                {visibleRows.map((row, index) => (
+                  <li key={`${row.rowNumber}-${index}`} data-testid={`order-import-row-${row.rowNumber}`} className="flex flex-col gap-1 px-3 py-3 sm:flex-row sm:items-start sm:gap-3">
                     <div className="flex items-center gap-2 sm:w-40 sm:shrink-0">
                       <span className="text-xs font-semibold text-slate-700">Row {row.rowNumber}</span>
                       <RowBadge status={row.status} />
@@ -468,8 +558,8 @@ export default function AgencyOrderImportPage() {
                       ) : null}
                       {row.messages.length > 0 && (
                         <ul className={`${row.status === 'error' ? 'text-red-800' : 'text-amber-900'} text-xs`}>
-                          {row.messages.map((m) => (
-                            <li key={m}>{m}</li>
+                          {row.messages.map((m, i) => (
+                            <li key={`${i}-${m}`}>{m}</li>
                           ))}
                         </ul>
                       )}

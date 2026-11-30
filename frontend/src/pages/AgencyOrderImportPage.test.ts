@@ -340,3 +340,61 @@ describe('AgencyOrderImportPage accessibility', () => {
         expect(q('#import-file')?.getAttribute('aria-describedby')).toBe('import-file-hint')
     })
 })
+
+// ERP exports (SAP, Busy, Tally): auto-detection, manual override, pickup
+// default and the same import API as the order template.
+const TALLY_DAY_BOOK = `<ENVELOPE><BODY><DATA><TALLYMESSAGE><VOUCHER><VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><VOUCHERNUMBER>SO-101</VOUCHERNUMBER><DATE>20261112</DATE><PARTYLEDGERNAME>Retail Park North</PARTYLEDGERNAME><ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>Steel rod</STOCKITEMNAME><BILLEDQTY>40 Nos</BILLEDQTY></ALLINVENTORYENTRIES.LIST><ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>Cement</STOCKITEMNAME><BILLEDQTY>2.5 Tons</BILLEDQTY></ALLINVENTORYENTRIES.LIST></VOUCHER></TALLYMESSAGE></DATA></BODY></ENVELOPE>`
+const SAP_LIST = ['Delivery\tItem\tName\tMaterial\tDelivery quantity\tSales unit', '80012345\t000010\tRetail Park North\tMAT-1\t2\tPC'].join('\n')
+
+describe('AgencyOrderImportPage ERP exports', () => {
+    it('detects a Tally day book, names it and previews its lines', async () => {
+        await mountPage()
+        await choose(q('#import-agreement') as HTMLSelectElement, 'ag-1')
+        await upload(TALLY_DAY_BOOK, 'day-book.xml')
+
+        expect(q('[data-testid="order-import-detected"]')?.textContent).toBe('Detected: Tally day book')
+        expect(q('[data-testid="order-import-summary"]')?.textContent).toContain('Warnings')
+        expect(q('label[for="import-format"]')).not.toBeNull()
+        expect(q('label[for="import-default-pickup"]')).not.toBeNull()
+    })
+
+    it('asks for a pickup site, then imports the Tally lines through the same API', async () => {
+        h.importOrders.mockResolvedValue({ ok: true, state: 'created', batchId: 'b-2', ordersCreated: 1, linesCreated: 2 })
+        await mountPage()
+        await choose(q('#import-agreement') as HTMLSelectElement, 'ag-1')
+        await upload(TALLY_DAY_BOOK, 'day-book.xml')
+
+        expect(text()).toContain('Pickup site is missing.')
+        expect(button(/^Import 0 lines/)?.disabled).toBe(true)
+
+        await choose(q('#import-default-pickup') as HTMLSelectElement, 'Central Warehouse')
+        expect(button(/^Import 2 lines/)?.disabled).toBe(false)
+        await click(button(/^Import 2 lines/)!)
+
+        expect(h.importOrders).toHaveBeenCalledTimes(1)
+        const lines = h.importOrders.mock.calls[0][0].lines
+        expect(lines).toHaveLength(2)
+        expect(lines[0]).toMatchObject({ client_order_ref: 'SO-101', line_no: 1, unit: 'piece', pickup_site: 'Central Warehouse', drop_site: 'Retail Park North', pickup_from: '2026-11-12' })
+        expect(lines[1]).toMatchObject({ line_no: 2, unit: 'tonne', quantity: 2.5, weight_per_unit_kg: 1000 })
+    })
+
+    it('a manual format choice re-reads the file with that format rules', async () => {
+        await mountPage()
+        await choose(q('#import-agreement') as HTMLSelectElement, 'ag-1')
+        await upload(SAP_LIST, 'deliveries.txt')
+        expect(q('[data-testid="order-import-detected"]')?.textContent).toBe('Detected: SAP delivery list')
+
+        await choose(q('#import-format') as HTMLSelectElement, 'busy_sale_order')
+        const alert = q('[role="alert"]')
+        expect(alert?.textContent).toContain('cannot be read as a Busy sales register')
+        expect(alert?.textContent).toContain("Column 'Vch No' is missing.")
+    })
+
+    it('reports a corrupt XML file as a read problem without crashing the page', async () => {
+        await mountPage()
+        await choose(q('#import-agreement') as HTMLSelectElement, 'ag-1')
+        await upload('<ENVELOPE><VOUCHER>', 'broken.xml')
+        expect(q('[role="alert"]')?.textContent).toContain('not valid Tally XML')
+        expect(q('[data-testid="order-import-summary"]')).toBeNull()
+    })
+})

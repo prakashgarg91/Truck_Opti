@@ -109,7 +109,7 @@ export const ORDER_CSV_TEMPLATE = [
   'SO-2001,2,SKU-FRAGILE-KIT,Fragile service kit,6,carton,4.5,kg,60,40,30,cm,Central Warehouse,Mall Exit 4,2026-11-12,2026-11-13,2026-11-14,2026-11-16,no,yes',
 ].join('\n')
 
-interface RawRecord {
+export interface RawRecord {
   /** Physical line in the file where this record starts (1-based). */
   startLine: number
   cells: string[]
@@ -120,7 +120,7 @@ interface RawRecord {
  * newlines and doubled quotes inside quoted fields, and records the physical
  * start line of each record so row numbers stay true to the file.
  */
-function tokenizeCsv(text: string): RawRecord[] {
+export function tokenizeCsv(text: string, delimiter = ','): RawRecord[] {
   const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   const records: RawRecord[] = []
   let cells: string[] = []
@@ -164,7 +164,7 @@ function tokenizeCsv(text: string): RawRecord[] {
       inQuotes = true
       recordStarted = true
       i += 1
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       cells.push(field)
       field = ''
       recordStarted = true
