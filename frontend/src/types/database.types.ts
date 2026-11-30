@@ -2351,6 +2351,11 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "truck_id": string,"vehicle_type": string,"rc_number": string,"payload_kg": number,"is_available": boolean,"maintenance_blocked": boolean,"maintenance_blocked_until": string,"insurance_expiry": string,"fitness_expiry": string,"permit_expiry": string,"puc_expiry": string,"driver_id": string,"driver_full_name": string,"driver_phone": string,"driver_rating": number,"reserved_windows": Json
             }[]
+                           },
+"agency_employed_drivers":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "driver_id": string,"full_name": string,"phone": string,"home_city": string,"vehicle_type": string,"rating": number,"total_trips": number,"truck_id": string,"truck_rc_number": string,"employed_since": string
+            }[]
                            }
           }
           Enums: {

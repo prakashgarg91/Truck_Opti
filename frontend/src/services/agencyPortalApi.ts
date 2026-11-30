@@ -189,6 +189,20 @@ export interface AgencyAssignedDriver {
     truck_id: string | null
 }
 
+/** One active employed driver of the caller's agency (agency_employed_drivers RPC). truck_* is null when the driver has no truck. */
+export interface EmployedDriver {
+    driver_id: string
+    full_name: string
+    phone: string
+    home_city: string | null
+    vehicle_type: string
+    rating: number | null
+    total_trips: number | null
+    truck_id: string | null
+    truck_rc_number: string | null
+    employed_since: string
+}
+
 export interface AgencyFleetTruckSummary {
     id: string
     vehicle_type: string
@@ -895,6 +909,22 @@ export const agencyDriversApi = {
             reportFunctionFailure('agency-portal-drivers', e)
             throw new UserFacingError('Failed to load drivers')
         }
+    },
+
+    /**
+     * Every ACTIVE employed driver of the caller's agency, with or without a truck
+     * (agency_employed_drivers RPC). Scope and agency are resolved server-side; a
+     * refusal (viewer, suspended agency, no agency) arrives as a typed denial message.
+     */
+    async listEmployedDrivers(): Promise<EmployedDriver[]> {
+        const { data, error } = await supabase.rpc('agency_employed_drivers')
+
+        if (error) {
+            reportFunctionFailure('agency_employed_drivers', error)
+            throw new UserFacingError(resolveCommandUserMessage(error, 'Failed to load drivers'))
+        }
+
+        return (data ?? []) as EmployedDriver[]
     },
 
     async assignTruckToDriver(truckId: string, driverId: string): Promise<void> {

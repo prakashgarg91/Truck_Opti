@@ -4,7 +4,13 @@ import {
   Users, Truck, Star, RefreshCw, AlertTriangle,
   Phone, MapPin, CheckCircle2, XCircle, Wallet, ShieldAlert, FileText
 } from 'lucide-react'
-import { agencyDriversApi, isAgencyDenial, type DriverEmployment } from '../services/agencyPortalApi'
+import {
+  agencyDriversApi,
+  isAgencyDenial,
+  type AgencyAssignedDriver,
+  type DriverEmployment,
+  type EmployedDriver,
+} from '../services/agencyPortalApi'
 import { useAuthStore } from '../stores/authStore'
 import DriverInvitationsPanel from '../components/DriverInvitationsPanel'
 import toast from 'react-hot-toast'
@@ -20,10 +26,10 @@ interface AssignedDriver {
   home_city: string | null
   rating: number | null
   total_trips: number | null
-  status: string
   is_online: boolean
   active_job_id: string | null
   truck_id: string | null
+  truck_rc_number: string | null
 }
 
 interface AgencyTruck {
@@ -68,6 +74,8 @@ export default function AgencyDriversPage() {
       || driver.phone.toLowerCase().includes(needle)
       || (driver.home_city ?? '').toLowerCase().includes(needle))
   )
+  const freeTrucks = trucks.filter(t => !drivers.some(d => d.truck_id === t.id))
+  const noTruckCount = drivers.filter(d => !d.truck_id).length
   const [saving, setSaving] = useState(false)
   // One idempotency key per open pay dialog: created when the dialog opens,
   // kept across failed retries (so a retry is safe), cleared when the dialog
@@ -80,12 +88,36 @@ export default function AgencyDriversPage() {
     setLoadError(false)
     setDenied(null)
     try {
-      const snapshot = await agencyDriversApi.getSnapshot()
+      // The roster is every ACTIVE employed driver (agency_employed_drivers RPC), so a
+      // driver without a truck is listed. The snapshot supplies the trucks and the live
+      // presence (online / on trip), which the RPC does not carry.
+      const [snapshotResult, rosterResult] = await Promise.allSettled([
+        agencyDriversApi.getSnapshot(),
+        agencyDriversApi.listEmployedDrivers(),
+      ])
+      if (rosterResult.status === 'rejected' && isAgencyDenial(rosterResult.reason)) {
+        setDenied(toUserFacingErrorMessage(rosterResult.reason, 'Your agency account cannot manage driver records yet.'))
+        setDrivers([])
+        setTrucks([])
+        setEmployments([])
+        return
+      }
+      if (rosterResult.status === 'rejected' || snapshotResult.status === 'rejected') {
+        logger.error('[AgencyDriversPage] fetchData', rosterResult.status === 'rejected' ? rosterResult.reason : snapshotResult)
+        toast.error('Failed to load drivers')
+        setLoadError(true)
+        setDrivers([])
+        setTrucks([])
+        setEmployments([])
+        return
+      }
+      const snapshot = snapshotResult.value
+      const presence = new Map<string, AgencyAssignedDriver>(snapshot.drivers.map(d => [d.id, d]))
       setTrucks(snapshot.trucks as AgencyTruck[])
-      setDrivers(snapshot.drivers as AssignedDriver[])
+      setDrivers(rosterResult.value.map(e => toRosterDriver(e, presence.get(e.driver_id))))
       // TO-144-D1: RLS-scoped employment records. A controlled agency denial
       // (approval/profile) renders the denied state; any other failure is the
-      // retryable error state — the assigned-driver list above still shows.
+      // retryable error state — the roster above still shows.
       try {
         const records = await agencyDriversApi.listEmployments()
         setEmployments(records ?? [])
@@ -166,7 +198,8 @@ export default function AgencyDriversPage() {
     try {
       await agencyDriversApi.unassignTruck(truckId)
       toast.success(`${driverName} unassigned from truck`)
-      setDrivers(prev => prev.filter(d => d.truck_id !== truckId))
+      // The driver stays on the roster (still employed) and moves to the "No truck yet" state.
+      fetchData()
     } catch (_error) {
       toast.error('Failed to unassign')
     }
@@ -242,24 +275,37 @@ export default function AgencyDriversPage() {
       )}
       {/* Assign Truck Modal */}
       {assignModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 w-full max-w-sm shadow-xl">
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 mb-1">Assign Truck</h3>
+        <div
+          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+          onKeyDown={e => { if (e.key === 'Escape') setAssignModal(null) }}
+        >
+          <div role="dialog" aria-modal="true" aria-labelledby="assign-truck-title" className="bg-white dark:bg-slate-800 rounded-2xl p-6 w-full max-w-sm shadow-xl">
+            <h3 id="assign-truck-title" className="font-bold text-slate-800 dark:text-slate-100 mb-1">Assign truck</h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
               Assigning a truck to <strong>{assignModal.driverName}</strong>
             </p>
-            <select
-              value={selectedTruckId}
-              onChange={e => setSelectedTruckId(e.target.value)}
-              className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 mb-4"
-            >
-              <option value="">— Select a truck —</option>
-              {trucks.map(t => (
-                <option key={t.id} value={t.id}>
-                  {vehicleTypeLabel(t.vehicle_type)} · {t.rc_number}
-                </option>
-              ))}
-            </select>
+            {freeTrucks.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-4" data-testid="assign-no-free-trucks">
+                No unassigned trucks. Add a truck on the Fleet page first.
+              </p>
+            ) : (
+              <>
+                <label htmlFor="assign-truck-select" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Truck</label>
+                <select
+                  id="assign-truck-select"
+                  value={selectedTruckId}
+                  onChange={e => setSelectedTruckId(e.target.value)}
+                  className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 mb-4"
+                >
+                  <option value="">— Select a truck —</option>
+                  {freeTrucks.map(t => (
+                    <option key={t.id} value={t.id}>
+                      {vehicleTypeLabel(t.vehicle_type)} · {t.rc_number}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
             <div className="flex gap-3">
               <button
                 onClick={() => setAssignModal(null)}
@@ -341,7 +387,7 @@ export default function AgencyDriversPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Drivers</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {drivers.length} assigned, {trucks.filter(t => !drivers.find(d => d.truck_id === t.id)).length} trucks available
+            {drivers.length} employed, {noTruckCount} with no truck yet
           </p>
         </div>
       </div>
@@ -376,17 +422,17 @@ export default function AgencyDriversPage() {
         </div>
       )}
 
-      {/* Assigned Drivers */}
+      {/* Employed drivers (with or without a truck) */}
       {drivers.length > 0 && visibleDrivers.length === 0 && (
         <p className="text-center text-sm text-slate-500 dark:text-slate-400 py-6" data-testid="drivers-no-matches">
           No drivers match these filters.
         </p>
       )}
       {drivers.length === 0 ? (
-        <div className="text-center py-12">
+        <div className="text-center py-12" data-testid="drivers-empty">
           <Users size={48} className="text-slate-300 mx-auto mb-4" />
-          <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">No drivers assigned yet</p>
-          <p className="text-slate-400 text-xs mt-1">Assigned drivers will appear here once onboarding and truck linking are complete.</p>
+          <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">No employed drivers yet</p>
+          <p className="text-slate-400 text-xs mt-1">Drivers appear here once they accept an invitation and their employment is active.</p>
         </div>
       ) : (
         visibleDrivers.map(driver => (
@@ -422,6 +468,18 @@ export default function AgencyDriversPage() {
                     <span className="text-blue-600 dark:text-blue-400 font-medium">On Trip</span>
                   ) : (
                     <span className="text-green-600 dark:text-green-400">Available</span>
+                  )}
+                </div>
+                <div className="mt-2 text-xs">
+                  {driver.truck_id ? (
+                    <span className="text-slate-600 dark:text-slate-300" data-testid="driver-truck">Truck · {driver.truck_rc_number ?? 'assigned'}</span>
+                  ) : (
+                    <span
+                      data-testid="driver-no-truck"
+                      className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 font-medium"
+                    >
+                      No truck yet
+                    </span>
                   )}
                 </div>
               </div>
@@ -461,11 +519,12 @@ export default function AgencyDriversPage() {
                 <button
                   disabled={!canManageFleet}
                   title={canManageFleet ? undefined : access.deniedTitle}
-                  onClick={() => setAssignModal({ driverId: driver.id, driverName: driver.full_name })}
+                  aria-label={`Assign truck to ${driver.full_name}`}
+                  onClick={() => { setSelectedTruckId(''); setAssignModal({ driverId: driver.id, driverName: driver.full_name }) }}
                   className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 rounded-xl text-xs font-medium disabled:opacity-60"
                 >
                   <CheckCircle2 size={12} />
-                  Assign Truck
+                  Assign truck
                 </button>
               )}
             </div>
@@ -554,6 +613,23 @@ export default function AgencyDriversPage() {
       </div>
     </div>
   )
+}
+
+/** Roster row: profile and truck from the employed-drivers RPC, presence from the snapshot when it knows the driver. */
+function toRosterDriver(employed: EmployedDriver, presence: AgencyAssignedDriver | undefined): AssignedDriver {
+  return {
+    id: employed.driver_id,
+    full_name: employed.full_name,
+    phone: employed.phone,
+    vehicle_type: employed.vehicle_type,
+    home_city: employed.home_city,
+    rating: employed.rating,
+    total_trips: employed.total_trips,
+    is_online: presence?.is_online ?? false,
+    active_job_id: presence?.active_job_id ?? null,
+    truck_id: employed.truck_id,
+    truck_rc_number: employed.truck_rc_number,
+  }
 }
 
 function expiryStatus(dateStr: string | null): 'ok' | 'soon' | 'expired' {

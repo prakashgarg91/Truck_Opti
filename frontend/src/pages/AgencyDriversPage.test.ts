@@ -11,7 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
     getSnapshot: vi.fn(),
     listEmployments: vi.fn(),
+    listEmployedDrivers: vi.fn(),
     isAgencyDenial: vi.fn(() => false),
+    hasScope: vi.fn<(scopes: readonly string[]) => boolean>(() => true),
+    assignTruckToDriver: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
@@ -20,15 +23,16 @@ vi.mock('../services/agencyPortalApi', () => ({
     agencyDriversApi: {
         getSnapshot: h.getSnapshot,
         listEmployments: h.listEmployments,
+        listEmployedDrivers: h.listEmployedDrivers,
         endEmployment: vi.fn(),
-        assignTruckToDriver: vi.fn(),
+        assignTruckToDriver: h.assignTruckToDriver,
         unassignTruck: vi.fn(),
     },
     isAgencyDenial: h.isAgencyDenial,
 }))
 
 vi.mock('../hooks/useAgencyAccess', () => ({
-    useAgencyAccess: () => ({ hasScope: () => true, deniedTitle: 'Not allowed' }),
+    useAgencyAccess: () => ({ hasScope: (scopes: string[]) => h.hasScope(scopes), deniedTitle: 'Not allowed' }),
 }))
 
 vi.mock('../stores/authStore', () => ({
@@ -69,6 +73,23 @@ const TRUCKS = [
     { id: 't2', vehicle_type: 'tata_ace', rc_number: 'TN01QQ0001' },
     { id: 't3', vehicle_type: 'mystery_code', rc_number: 'GJ01XX0002' },
 ]
+
+/** Employed-drivers RPC row for a roster fixture (truck columns mirror the snapshot trucks). */
+function employedRow(d: ReturnType<typeof driver>) {
+    const truck = TRUCKS.find(t => t.id === d.truck_id)
+    return {
+        driver_id: d.id,
+        full_name: d.full_name,
+        phone: d.phone,
+        home_city: d.home_city,
+        vehicle_type: d.vehicle_type,
+        rating: d.rating,
+        total_trips: d.total_trips,
+        truck_id: d.truck_id,
+        truck_rc_number: truck?.rc_number ?? null,
+        employed_since: '2026-01-01T00:00:00Z',
+    }
+}
 
 let container: HTMLElement | null = null
 let root: Root | null = null
@@ -124,6 +145,9 @@ describe('AgencyDriversPage roster labels, search and status filter', () => {
         vi.clearAllMocks()
         h.getSnapshot.mockResolvedValue({ trucks: TRUCKS, drivers: DRIVERS })
         h.listEmployments.mockResolvedValue([])
+        h.listEmployedDrivers.mockResolvedValue(DRIVERS.map(employedRow))
+        h.isAgencyDenial.mockReturnValue(false)
+        h.hasScope.mockReturnValue(true)
     })
 
     afterEach(() => {
@@ -196,5 +220,109 @@ describe('AgencyDriversPage roster labels, search and status filter', () => {
         const button = container?.querySelector('[data-testid="employment-card"] button') as HTMLButtonElement
         expect(button.getAttribute('aria-label')).toBe('End employment record')
         expect(container?.innerHTML || '').not.toContain('emp-uuid')
+    })
+})
+
+describe('AgencyDriversPage employed roster: no-truck state, assign action, role and load states', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getSnapshot.mockResolvedValue({ trucks: TRUCKS, drivers: DRIVERS })
+        h.listEmployments.mockResolvedValue([])
+        h.listEmployedDrivers.mockResolvedValue(DRIVERS.map(employedRow))
+        h.isAgencyDenial.mockReturnValue(false)
+        h.hasScope.mockReturnValue(true)
+        h.assignTruckToDriver.mockResolvedValue(undefined)
+    })
+
+    afterEach(() => {
+        act(() => { root?.unmount() })
+        container?.remove()
+        container = null
+        root = null
+    })
+
+    it('an employed driver with no truck is listed with a No truck yet state and an Assign truck action', async () => {
+        h.listEmployedDrivers.mockResolvedValue([
+            employedRow(driver({ id: 'dn', full_name: 'Nina No-Truck', phone: '9844444444', home_city: 'Nagpur' })),
+            ...DRIVERS.map(employedRow),
+        ])
+        h.getSnapshot.mockResolvedValue({ trucks: TRUCKS, drivers: [] })
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="driver-no-truck"]') !== null, 'no-truck badge')
+        expect(driverNames()).toContain('Nina No-Truck')
+        const action = container?.querySelector('button[aria-label="Assign truck to Nina No-Truck"]') as HTMLButtonElement | null
+        expect(action).not.toBeNull()
+        expect(action?.textContent?.trim()).toBe('Assign truck')
+        expect(action?.disabled).toBe(false)
+    })
+
+    it('a driver who already has a truck shows the truck and no No truck yet badge', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="driver-truck"]') !== null, 'truck line')
+        expect(queryOne('[data-testid="driver-truck"]')?.textContent).toContain('TN01QQ0001')
+        // Ravi and Sunita have no truck, Amit has one.
+        expect(container?.querySelectorAll('[data-testid="driver-no-truck"]').length).toBe(2)
+    })
+
+    it('Assign truck opens a dialog that offers only unassigned trucks, and Escape closes it', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('button[aria-label="Assign truck to Ravi Kumar"]') !== null, 'assign action')
+        const action = queryOne('button[aria-label="Assign truck to Ravi Kumar"]') as HTMLButtonElement
+        await act(async () => { action.click() })
+        const dialog = queryOne('[role="dialog"][aria-labelledby="assign-truck-title"]')
+        expect(dialog).not.toBeNull()
+        const options = Array.from(container?.querySelectorAll('#assign-truck-select option') ?? []).map(o => o.textContent || '')
+        // t2 is already on Amit Shah's truck, so only t1 and t3 are offered.
+        expect(options.some(o => o.includes('KA05EK1111'))).toBe(true)
+        expect(options.some(o => o.includes('GJ01XX0002'))).toBe(true)
+        expect(options.some(o => o.includes('TN01QQ0001'))).toBe(false)
+        await act(async () => {
+            dialog?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        })
+        expect(queryOne('[role="dialog"][aria-labelledby="assign-truck-title"]')).toBeNull()
+    })
+
+    it('assigning a truck calls the existing assign-truck command with the chosen truck and driver', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('button[aria-label="Assign truck to Ravi Kumar"]') !== null, 'assign action')
+        await act(async () => { (queryOne('button[aria-label="Assign truck to Ravi Kumar"]') as HTMLButtonElement).click() })
+        const select = queryOne('#assign-truck-select') as HTMLSelectElement
+        setSelect(select, 't1')
+        const submit = Array.from(container?.querySelectorAll('[role="dialog"] button') ?? [])
+            .find(b => b.textContent?.trim() === 'Assign') as HTMLButtonElement
+        await act(async () => { submit.click() })
+        expect(h.assignTruckToDriver).toHaveBeenCalledWith('t1', 'd1')
+    })
+
+    it('a viewer (no fleet scope) sees the Assign truck action disabled', async () => {
+        h.hasScope.mockReturnValue(false)
+        h.listEmployedDrivers.mockResolvedValue([employedRow(driver({ id: 'dn', full_name: 'Nina No-Truck' }))])
+        await mountPage()
+        await waitFor(() => queryOne('button[aria-label="Assign truck to Nina No-Truck"]') !== null, 'assign action')
+        const action = queryOne('button[aria-label="Assign truck to Nina No-Truck"]') as HTMLButtonElement
+        expect(action.disabled).toBe(true)
+    })
+
+    it('an empty employed roster shows the empty state', async () => {
+        h.listEmployedDrivers.mockResolvedValue([])
+        h.getSnapshot.mockResolvedValue({ trucks: [], drivers: [] })
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="drivers-empty"]') !== null, 'empty state')
+        expect(container?.textContent).toContain('No employed drivers yet')
+    })
+
+    it('a controlled agency denial on the roster renders the denied state, not the error state', async () => {
+        h.listEmployedDrivers.mockRejectedValue(new Error('Your access scope does not allow this action.'))
+        h.isAgencyDenial.mockReturnValue(true)
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="drivers-denied"]') !== null, 'denied state')
+        expect(queryOne('[data-testid="drivers-error"]')).toBeNull()
+    })
+
+    it('a roster load failure renders the retryable error state', async () => {
+        h.listEmployedDrivers.mockRejectedValue(new Error('network down'))
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="drivers-error"]') !== null, 'error state')
+        expect(queryOne('[data-testid="drivers-denied"]')).toBeNull()
     })
 })
