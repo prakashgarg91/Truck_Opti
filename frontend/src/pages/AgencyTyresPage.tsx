@@ -40,6 +40,8 @@ const DANGER_BUTTON = `min-h-[44px] rounded-xl border border-red-300 px-4 text-s
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 space-y-3'
 
 const DENIAL_MESSAGES = new Set(['Agency approval is required.', 'Your access scope does not allow this action.', 'Sign-in is required.'])
+// Shown for any read failure that is not a real refusal, so a network or server error never reads as a role problem.
+const LOAD_FAILED = 'Could not load tyres. Check your connection and try again.'
 
 const STATUS_STYLE: Record<TyreRow['status'], { label: string; tone: string }> = {
   stock: { label: 'In stock', tone: 'bg-slate-100 text-slate-800 border-slate-300' },
@@ -117,9 +119,9 @@ export default function AgencyTyresPage() {
       setDenied(false)
     } catch (err) {
       logger.error('[AgencyTyresPage] load failed:', err)
-      const message = toUserFacingErrorMessage(err, 'Failed to load tyres')
+      const message = toUserFacingErrorMessage(err, LOAD_FAILED)
       if (DENIAL_MESSAGES.has(message)) setDenied(true)
-      else setError(message)
+      else setError(LOAD_FAILED)
     } finally {
       setLoading(false)
     }
@@ -280,7 +282,7 @@ export default function AgencyTyresPage() {
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <span>{error}</span>
           <button type="button" onClick={() => { setLoading(true); load() }} className={`min-h-[44px] rounded-xl border border-red-300 px-4 font-semibold ${FOCUS_RING}`}>
-            Retry
+            Try again
           </button>
         </div>
       )}
@@ -292,7 +294,7 @@ export default function AgencyTyresPage() {
             No tyres recorded yet. Add the first tyre below.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div role="region" tabIndex={0} aria-labelledby="tyre-list-heading" className="w-full max-w-full overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <caption className="sr-only">Tyres with status, truck, position and life in km</caption>
               <thead>

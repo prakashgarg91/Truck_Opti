@@ -189,7 +189,7 @@ export default function AgencyLayout() {
             </div>
             <div>
               <p className="font-bold text-slate-800 dark:text-slate-100 leading-none">Agency Portal</p>
-              <p className="text-xs text-slate-400 mt-1 truncate max-w-[140px]">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate max-w-[140px]">
                 {companyLabel}
               </p>
             </div>
@@ -215,7 +215,7 @@ export default function AgencyLayout() {
 
         {/* Nav */}
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 mb-3">Menu</p>
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-3 mb-3">Menu</p>
           {[...nav, ...moreNav].map(({ to, icon: Icon, label }) => (
             <NavLink
               key={to}
@@ -267,7 +267,7 @@ export default function AgencyLayout() {
             <p className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-none">
               Agency Portal
             </p>
-            <p className="text-xs text-slate-400 truncate max-w-[140px]">
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
               {companyLabel}
             </p>
           </div>
@@ -347,7 +347,7 @@ export default function AgencyLayout() {
             onKeyDown={onSheetKeyDown}
             className="md:hidden fixed inset-x-0 bottom-16 z-50 max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-slate-200 bg-white p-2 shadow-2xl dark:border-slate-700 dark:bg-slate-800"
           >
-            <p className="px-4 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-400">More</p>
+            <p className="px-4 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">More</p>
             <nav aria-label="More pages">
               {moreNav.map(({ to, icon: Icon, label }) => (
                 <NavLink
@@ -381,7 +381,7 @@ export default function AgencyLayout() {
               className={({ isActive }) =>
                 `flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${isActive
                   ? 'text-indigo-600 dark:text-indigo-400'
-                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                  : 'text-slate-500 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-300'
                 }`
               }
             >
@@ -399,7 +399,7 @@ export default function AgencyLayout() {
               aria-controls={MORE_SHEET_ID}
               className={`flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${moreOpen || moreActive
                 ? 'text-indigo-600 dark:text-indigo-400'
-                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                : 'text-slate-500 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-300'
               }`}
             >
               <MoreHorizontal size={22} aria-hidden="true" />

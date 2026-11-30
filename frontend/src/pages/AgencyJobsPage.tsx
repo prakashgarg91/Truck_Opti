@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   Briefcase, CheckCircle2, XCircle, AlertTriangle,
   RefreshCw, MapPin, Truck, UserPlus, X, UserCheck
@@ -122,6 +123,8 @@ export default function AgencyJobsPage() {
   const [driverLocation, setDriverLocation] = useState<DriverLocation | null>(null)
   // Dialogs return focus to the control that opened them.
   const lastOutsideFocus = useRef<HTMLElement | null>(null)
+  const assignDialogRef = useRef<HTMLDivElement | null>(null)
+  const assignTriggerRef = useRef<HTMLElement | null>(null)
   const dialogOpen = showAssignModal || showTrackModal
   // Suggested trucks for the job being assigned. Pure scoring; see lib/truckSelection.
   const suggestion = showAssignModal && selectedJob
@@ -299,10 +302,57 @@ export default function AgencyJobsPage() {
   }
 
   const openAssignModal = async (job: AgencyJob) => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body) assignTriggerRef.current = active
     setSelectedJob(job)
     setLimitInfo(null)
     setShowAssignModal(true)
     await fetchAvailableDrivers()
+  }
+
+  const closeAssignModal = () => {
+    setShowAssignModal(false)
+    setSelectedJob(null)
+  }
+
+  // Move focus into the Assign Driver dialog on open and back to its trigger on close.
+  const wasAssignOpen = useRef(false)
+  useEffect(() => {
+    if (showAssignModal && !wasAssignOpen.current) assignDialogRef.current?.focus()
+    if (!showAssignModal && wasAssignOpen.current) {
+      const trigger = assignTriggerRef.current
+      if (trigger?.isConnected) trigger.focus()
+    }
+    wasAssignOpen.current = showAssignModal
+  }, [showAssignModal])
+
+  // Escape closes; Tab cycles inside the dialog so focus cannot leak to the page behind it.
+  const onAssignDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeAssignModal()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const focusable = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    )
+    if (focusable.length === 0) {
+      event.preventDefault()
+      return
+    }
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    const active = document.activeElement
+    if (event.shiftKey && (active === first || active === event.currentTarget)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first.focus()
+    }
   }
 
   const handleAssignDriver = async (driver: AvailableDriver) => {
@@ -671,11 +721,19 @@ export default function AgencyJobsPage() {
       {/* Assign Driver Modal */}
       {showAssignModal && (
         <div className="fixed inset-0 bg-black/50 flex items-end z-50">
-          <div role="dialog" aria-modal="true" aria-labelledby="assign-driver-title" className="bg-white dark:bg-slate-800 rounded-t-3xl w-full max-h-[80vh] overflow-hidden">
+          <div
+            ref={assignDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="assign-driver-title"
+            onKeyDown={onAssignDialogKeyDown}
+            className="bg-white dark:bg-slate-800 rounded-t-3xl w-full max-h-[80vh] overflow-hidden focus:outline-none"
+          >
             <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
               <h2 id="assign-driver-title" className="text-lg font-bold text-slate-800 dark:text-slate-100">Assign Driver</h2>
               <button aria-label="Close assign driver dialog"
-                onClick={() => { setShowAssignModal(false); setSelectedJob(null) }}
+                onClick={closeAssignModal}
                 className={`min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl ${FOCUS_RING}`}
               >
                 <X size={20} aria-hidden="true" />

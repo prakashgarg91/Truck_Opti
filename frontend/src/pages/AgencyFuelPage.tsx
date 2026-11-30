@@ -29,6 +29,8 @@ const PRIMARY_BUTTON = `min-h-[44px] rounded-xl bg-indigo-600 px-4 text-sm font-
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 space-y-3'
 
 const DENIAL_MESSAGES = new Set(['Agency approval is required.', 'Your access scope does not allow this action.', 'Sign-in is required.'])
+// Shown for any read failure that is not a real refusal, so a network or server error never reads as a role problem.
+const LOAD_FAILED = 'Could not load fuel logs. Check your connection and try again.'
 
 const PAYMENT_LABEL: Record<(typeof PAYMENT_MODES)[number], string> = {
   cash: 'Cash',
@@ -99,9 +101,9 @@ export default function AgencyFuelPage() {
       setDenied(false)
     } catch (err) {
       logger.error('[AgencyFuelPage] load failed:', err)
-      const message = toUserFacingErrorMessage(err, 'Failed to load fuel logs')
+      const message = toUserFacingErrorMessage(err, LOAD_FAILED)
       if (DENIAL_MESSAGES.has(message)) setDenied(true)
-      else setError(message)
+      else setError(LOAD_FAILED)
     } finally {
       setLoading(false)
     }
@@ -144,7 +146,8 @@ export default function AgencyFuelPage() {
       const result = await agencyFleetCareApi.recordFuelLog({ ...parsed.value, idempotencyKey: idemKey })
       if (result.ok) {
         toast.success(result.replay ? 'That fuel log was already saved.' : 'Fuel log saved.')
-        setForm(EMPTY_FORM)
+        // Keep the truck: a fleet usually logs several fills for one vehicle in a row. Other fields reset.
+        setForm({ ...EMPTY_FORM, truckId: form.truckId })
         setIdemKey(newKey())
         await load()
       } else {
@@ -200,7 +203,7 @@ export default function AgencyFuelPage() {
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <span>{error}</span>
           <button type="button" onClick={() => { setLoading(true); load() }} className={`min-h-[44px] rounded-xl border border-red-300 px-4 font-semibold ${FOCUS_RING}`}>
-            Retry
+            Try again
           </button>
         </div>
       )}
@@ -321,8 +324,8 @@ export default function AgencyFuelPage() {
             No fuel logs yet. Add the first fill above.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
+          <div role="region" tabIndex={0} aria-labelledby="fuel-history-heading" className="w-full max-w-full overflow-x-auto">
+            <table className="min-w-full whitespace-nowrap text-left text-sm">
               <caption className="sr-only">Fuel fills, most recent first</caption>
               <thead>
                 <tr className="border-b border-slate-200 text-slate-600">
