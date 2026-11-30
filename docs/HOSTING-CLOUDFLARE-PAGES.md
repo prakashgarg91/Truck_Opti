@@ -156,3 +156,6 @@ STILL TO DO BY THE OWNER: in the Supabase pilot dashboard, Authentication > Prov
 
 ### Support mailbox and pilot redeploy (2026-11-30)
 Cloudflare Email Routing is enabled for truckopti.in: `support@truckopti.in` forwards to the owner's Gmail (rule active, destination verified). Email Routing added only MX (3), SPF TXT and a DKIM TXT record; the two proxied CNAMEs for the live site were not changed (site still answers 301 -> www). The pilot was rebuilt cleanly with `VITE_SUPPORT_EMAIL=support@truckopti.in` and redeployed (bundle `index-Cp0mGM_E.js`). Not yet tested: sending a real mail to support@ and seeing it arrive (do this once from another address).
+
+### Pilot Google sign-in and first admin (2026-11-30)
+Google provider is enabled on the pilot Supabase project (client `client1`, one active client secret; the owner pasted it). First Google sign-in on https://truckopti-pilot.pages.dev succeeded and `/admin` loads. The owner's account (prakashgarg91@gmail.com) was granted `role = 'admin'` in `public.users` with a one-row update. Still open: real test mail to support@truckopti.in from another address; pilot DB password reset for the backup rehearsal.
