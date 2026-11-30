@@ -22,6 +22,7 @@ import { agencyLoadPlansApi } from './agencyLoadPlansApi'
 import { agencyConsignmentsApi } from './agencyConsignmentsApi'
 import { agencyInvoicesApi } from './agencyInvoicesApi'
 import { agencyExpensesApi } from './agencyExpensesApi'
+import { agencyFleetCareApi } from './agencyFleetCareApi'
 import { agencyPayrollApi } from './agencyPayrollApi'
 import { agencyErpApi } from './agencyErpApi'
 import { SubscriptionLimitError } from '../lib/subscriptionGuard'
@@ -37,6 +38,14 @@ const EXPENSE_INPUT = { truckId: 't-1', category: 'toll' as const, amountPaise: 
 const FUEL_INPUT = { truckId: 't-1', odometerKm: 10, litres: 5, fullTank: true, amountPaise: 100, filledOn: '2026-11-01', idempotencyKey: 'k7' }
 const ITEM_INPUT = { truckId: 't-1', name: 'Oil', intervalKm: 100, intervalDays: null, lastServiceKm: null, lastServiceOn: null, expectedVersion: null }
 const SERVICE_INPUT = { itemId: 'i-1', serviceKm: 10, serviceOn: '2026-11-01', expectedVersion: 1, costPaise: 0, idempotencyKey: 'k10' }
+const FUEL_LOG_INPUT = {
+    truckId: 't-1', filledOn: '2026-11-10', litres: 40, pricePerLitre: 98, totalAmount: 3920, odometerKm: 1000,
+    station: null, paymentMode: null, receiptRef: null, idempotencyKey: 'k13',
+}
+const TYRE_ADD_INPUT = { serialNo: 'SN-1', brand: 'MRF', size: '295/80R22.5', purchaseDate: '2026-10-01', cost: 12500, idempotencyKey: 'k14' }
+const TYRE_EVENT_INPUT = {
+    tyreId: 'tyre-1', event: 'fit' as const, truckId: 't-1', position: 'FL', odometerKm: 1000, eventOn: '2026-11-10', notes: null, idempotencyKey: 'k15',
+}
 const PERIOD_INPUT = { periodStart: '2026-11-01', periodEnd: '2026-11-30', idempotencyKey: 'k8' }
 const RATE_INPUT = { driverId: 'd-1', basePaise: 1, perKmPaise: 1, perTonnePaise: 1, expectedVersion: 0 }
 const ADJUST_INPUT = { periodId: 'p-1', driverId: 'd-1', kind: 'advance' as const, amountPaise: 100, reason: 'Diesel advance' }
@@ -56,6 +65,10 @@ const calls: ReadonlyArray<[string, () => Promise<unknown>]> = [
     ['agency_fuel_fill_record', () => agencyExpensesApi.recordFuelFill(FUEL_INPUT)],
     ['agency_maintenance_item_upsert', () => agencyExpensesApi.upsertMaintenanceItem(ITEM_INPUT)],
     ['agency_maintenance_service_done', () => agencyExpensesApi.markServiceDone(SERVICE_INPUT)],
+    ['agency_fuel_log_record', () => agencyFleetCareApi.recordFuelLog(FUEL_LOG_INPUT)],
+    ['agency_tyre_add', () => agencyFleetCareApi.addTyre(TYRE_ADD_INPUT)],
+    ['agency_tyre_event_record', () => agencyFleetCareApi.recordTyreEvent(TYRE_EVENT_INPUT)],
+    ['agency_tyre_retire', () => agencyFleetCareApi.retireTyre({ tyreId: 'tyre-1', expectedVersion: 1 })],
     ['agency_payroll_open_period', () => agencyPayrollApi.openPeriod(PERIOD_INPUT)],
     ['agency_payroll_close_period', () => agencyPayrollApi.closePeriod(PERIOD_INPUT)],
     ['agency_driver_rate_set', () => agencyPayrollApi.setRate(RATE_INPUT)],

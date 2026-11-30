@@ -1858,6 +1858,87 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"agency_fuel_logs": {
+                  Row: {
+                    "agency_id": string,"created_at": string,"created_by": string | null,"filled_on": string,"id": string,"idempotency_key": string,"litres": number,"odometer_km": number,"payment_mode": string | null,"price_per_litre": number,"receipt_ref": string | null,"station": string | null,"total_amount": number,"truck_id": string
+                  }
+                  Insert: {
+                    "agency_id": string,"created_at"?: string,"created_by"?: string | null,"filled_on": string,"id"?: string,"idempotency_key": string,"litres": number,"odometer_km": number,"payment_mode"?: string | null,"price_per_litre": number,"receipt_ref"?: string | null,"station"?: string | null,"total_amount": number,"truck_id": string
+                  }
+                  Update: {
+                    "agency_id"?: string,"created_at"?: string,"created_by"?: string | null,"filled_on"?: string,"id"?: string,"idempotency_key"?: string,"litres"?: number,"odometer_km"?: number,"payment_mode"?: string | null,"price_per_litre"?: number,"receipt_ref"?: string | null,"station"?: string | null,"total_amount"?: number,"truck_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_fuel_logs_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_fuel_logs_truck_agency_fkey"
+      columns: ["truck_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_trucks"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_tyre_events": {
+                  Row: {
+                    "agency_id": string,"created_at": string,"created_by": string | null,"event": string,"event_on": string,"id": string,"idempotency_key": string,"notes": string | null,"odometer_km": number | null,"position": string | null,"truck_id": string | null,"tyre_id": string
+                  }
+                  Insert: {
+                    "agency_id": string,"created_at"?: string,"created_by"?: string | null,"event": string,"event_on": string,"id"?: string,"idempotency_key": string,"notes"?: string | null,"odometer_km"?: number | null,"position"?: string | null,"truck_id"?: string | null,"tyre_id": string
+                  }
+                  Update: {
+                    "agency_id"?: string,"created_at"?: string,"created_by"?: string | null,"event"?: string,"event_on"?: string,"id"?: string,"idempotency_key"?: string,"notes"?: string | null,"odometer_km"?: number | null,"position"?: string | null,"truck_id"?: string | null,"tyre_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_tyre_events_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_tyre_events_truck_agency_fkey"
+      columns: ["truck_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_trucks"
+      referencedColumns: ["id", "agency_id"]
+    },{
+      foreignKeyName: "agency_tyre_events_tyre_agency_fkey"
+      columns: ["tyre_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_tyres"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_tyres": {
+                  Row: {
+                    "agency_id": string,"brand": string,"cost": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"position": string | null,"purchase_date": string,"serial_no": string,"size": string,"status": string,"truck_id": string | null,"updated_at": string,"version": number
+                  }
+                  Insert: {
+                    "agency_id": string,"brand": string,"cost"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"position"?: string | null,"purchase_date": string,"serial_no": string,"size": string,"status"?: string,"truck_id"?: string | null,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "agency_id"?: string,"brand"?: string,"cost"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"position"?: string | null,"purchase_date"?: string,"serial_no"?: string,"size"?: string,"status"?: string,"truck_id"?: string | null,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_tyres_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_tyres_truck_agency_fkey"
+      columns: ["truck_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_trucks"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2253,6 +2334,18 @@ isOneToOne: false
                            },
 "platform_gst_registered":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"agency_fuel_log_record":
+{ Args: { "p_filled_on": string,"p_idempotency_key": string,"p_litres": number,"p_odometer_km": number,"p_payment_mode": string,"p_price_per_litre": number,"p_receipt_ref": string,"p_station": string,"p_total_amount": number,"p_truck_id": string }; Returns: Json
+                           },
+"agency_tyre_add":
+{ Args: { "p_brand": string,"p_cost": number,"p_idempotency_key": string,"p_purchase_date": string,"p_serial_no": string,"p_size": string }; Returns: Json
+                           },
+"agency_tyre_event_record":
+{ Args: { "p_event": string,"p_event_on": string,"p_idempotency_key": string,"p_notes": string,"p_odometer_km": number,"p_position": string,"p_truck_id": string,"p_tyre_id": string }; Returns: Json
+                           },
+"agency_tyre_retire":
+{ Args: { "p_expected_version": number,"p_tyre_id": string }; Returns: Json
                            }
           }
           Enums: {
