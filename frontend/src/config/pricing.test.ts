@@ -11,15 +11,16 @@ const tier = (id: string) => {
 
 describe('PRICING_TIERS match the approved plan facts', () => {
     it.each([
-        ['starter', 499, 4990, 3, 2],
-        ['growth', 1999, 19990, 20, 10],
-        ['professional', 4999, 49990, 50, 25],
-    ])('%s: monthly, yearly, trucks and staff', (id, monthly, yearly, trucks, users) => {
+        ['starter', 499, 4990, 6, 3, 200],
+        ['growth', 1999, 19990, 20, 10, 500],
+        ['professional', 4999, 49990, 50, 25, 2000],
+    ])('%s: monthly, yearly, trucks, staff and shipments/month', (id, monthly, yearly, trucks, users, shipments) => {
         const t = tier(id)
         expect(t.monthlyPrice).toBe(monthly)
         expect(t.yearlyPrice).toBe(yearly)
         expect(t.limits.trucksManaged).toBe(trucks)
         expect(t.limits.users).toBe(users)
+        expect(t.limits.shipmentsPerMonth).toBe(shipments)
     })
 
     it('yearly price is exactly 10 times monthly for every listed plan', () => {

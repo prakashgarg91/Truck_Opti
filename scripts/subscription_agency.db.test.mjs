@@ -67,7 +67,9 @@ const REPO_ROOT = resolve(here, '..')
 const PGLITE_BASE = join(REPO_ROOT, 'frontend', 'node_modules', '@electric-sql', 'pglite')
 const MIGRATIONS_DIR = join(REPO_ROOT, 'supabase', 'migrations')
 const MIGRATION_FILE = '20261026000000_agency_subscriptions.sql'
+const PLAN_LIMITS_FILE = '20261129000000_starter_limits.sql'
 const MIGRATION_PRESENT = existsSync(join(MIGRATIONS_DIR, MIGRATION_FILE))
+const PLAN_LIMITS_PRESENT = existsSync(join(MIGRATIONS_DIR, PLAN_LIMITS_FILE))
 
 if (!existsSync(PGLITE_BASE)) {
   console.error('FAIL: PGlite not found at ' + PGLITE_BASE + ' — run `npm ci` in frontend/ first.')
@@ -161,6 +163,8 @@ let migrationError = ''
 let legacyError = ''
 let fixturesReady = false
 let fixtureError = ''
+let planLimitsApplied = false
+let planLimitsError = ''
 
 async function gatedCase(name, fn) {
   await testCase(name, async () => {
@@ -169,6 +173,10 @@ async function gatedCase(name, fn) {
     }
     if (!migrationApplied) throw new Error(`red: migration ${MIGRATION_FILE} failed to apply: ${migrationError}`)
     if (legacyError) throw new Error(`red: legacy pre-migration fixtures failed: ${legacyError}`)
+    if (!PLAN_LIMITS_PRESENT) {
+      throw new Error(`red: migration ${PLAN_LIMITS_FILE} is missing, so the Starter limits are still the seed values (3/2/6/50)`)
+    }
+    if (!planLimitsApplied) throw new Error(`red: migration ${PLAN_LIMITS_FILE} failed to apply: ${planLimitsError}`)
     if (!fixturesReady) throw new Error(`red: post-migration fixtures failed: ${fixtureError}`)
     await fn()
   })
@@ -661,9 +669,9 @@ async function runCases() {
     return Object.fromEntries(rows.map((r) => [r.name, r]))
   }
 
-  await gatedCase('S01.15 Starter drivers_limit is 2 x trucks_limit (6)', async () => {
+  await gatedCase('S01.15 Starter drivers_limit is 2 x trucks_limit (12, since 2026-11-29)', async () => {
     const p = (await planRows()).Starter
-    expect(p && p.drivers_limit === 6, `Starter drivers_limit=${p && p.drivers_limit}`)
+    expect(p && p.drivers_limit === 12, `Starter drivers_limit=${p && p.drivers_limit}`)
   })
 
   await gatedCase('S01.16 Growth drivers_limit is 2 x trucks_limit (40)', async () => {
@@ -1073,11 +1081,11 @@ async function runCases() {
     expect(r.status === 'trial' && r.plan === 'Starter' && r.agency_id === fx.agencyB && r.ends_14d === true, JSON.stringify(r))
   })
 
-  await gatedCase('S01.74 entitlement after the trial: plan starter, limits trucks 3, staff 2, drivers 6, orders 50, can_write true', async () => {
+  await gatedCase('S01.74 entitlement after the trial: plan starter, limits trucks 6, staff 3, drivers 12, orders 200 (2026-11-29), can_write true', async () => {
     const v = (await callAs(fx.ownerB, ENT_SQL)).value
     const l = v.limits || {}
     expect(v.status === 'trial' && v.plan_tier === 'starter' && v.can_write === true, JSON.stringify(v))
-    expect(l.trucks === 3 && l.staff === 2 && l.drivers === 6 && l.orders_month === 50, `limits=${JSON.stringify(l)}`)
+    expect(l.trucks === 6 && l.staff === 3 && l.drivers === 12 && l.orders_month === 200, `limits=${JSON.stringify(l)}`)
   })
 
   await gatedCase('S01.75 a second trial call by the same owner replies trial_already_claimed', async () => {
@@ -1392,6 +1400,17 @@ async function main() {
       migrationApplied = true
     } catch (error) {
       migrationError = firstLine(error)
+    }
+  }
+
+  // The 2026-11-29 Starter limit raise (one idempotent UPDATE of subscription_plans) is applied right after
+  // 026 so the plan cases below pin the CURRENT Starter limits: 6 trucks / 3 staff / 12 drivers / 200 orders.
+  if (migrationApplied && PLAN_LIMITS_PRESENT) {
+    try {
+      await applyFiles([PLAN_LIMITS_FILE])
+      planLimitsApplied = true
+    } catch (error) {
+      planLimitsError = firstLine(error)
     }
   }
 

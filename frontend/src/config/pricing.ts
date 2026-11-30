@@ -136,9 +136,9 @@ export const PRICING_TIERS: PricingTier[] = [
       'English UI',
     ],
     limits: {
-      users: 2,
-      trucksManaged: 3,
-      shipmentsPerMonth: 50,
+      users: 3,
+      trucksManaged: 6,
+      shipmentsPerMonth: 200, // matches subscription_plans (2026-11-29 Starter raise)
       packingOptimizations: 100,
       routeOptimizations: 20,
       storageGB: 1,
@@ -146,7 +146,7 @@ export const PRICING_TIERS: PricingTier[] = [
       smsOtpPerMonth: 100,
       supportLevel: 'email',
     },
-    targetAudience: 'Small transporters, single-truck owners',
+    targetAudience: 'Small transport agencies with up to 6 trucks',
   },
   {
     id: 'growth',

@@ -7,7 +7,7 @@ Seed fixes: `price_yearly` = 10x monthly (499000 / 1999000 / 4999000 paise; seed
 - Backfill via `transport_agencies.user_id`. Several agencies: oldest approved. None: row kept, `agency_id` NULL, never entitles. Both logged in `subscription_backfill_conflicts`.
 - Partial unique index `subscriptions_one_live_per_agency (agency_id) WHERE status IN ('trial','active','past_due','grace')`.
 - Machine: trial -> active | expired; active -> past_due (renewal `payment.failed`; banner only) -> grace (7 days) -> expired; paid order -> active; refund -> cancelled.
-- Plans: add `drivers_limit` = 2 x `trucks_limit`; orders/month = `shipments_monthly`; owner seat uncounted.
+- Plans: add `drivers_limit` = 2 x `trucks_limit`; orders/month = `shipments_monthly`; owner seat uncounted. 2026-11-29 owner-approved Starter raise (architect review: 3 trucks / 2 staff wall every real prospect with 5-10 trucks in week one): Starter = 6 trucks, 3 staff (`users_limit`), 12 drivers, 200 orders/month, price unchanged at Rs 499 monthly / Rs 4,990 yearly; Growth and Professional unchanged, and the 14-day trial keeps using Starter limits so it inherits the raise (`20261129000000_starter_limits.sql`).
 - `agency_subscription_entitlement()`: no args, any member scope, returns `{ok,agency_id,status,plan_tier,period_end,grace_end,trial_end,can_write,can_dispatch,limits{trucks,staff,drivers,orders_month},usage{...}}`. `agency_subscription_state(p_agency_id)` is service_role only. Old user-keyed RPCs become wrappers.
 - Why: entitlement must follow the tenant boundary; an argument-free RPC cannot target another agency.
 

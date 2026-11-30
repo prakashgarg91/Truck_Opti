@@ -537,6 +537,7 @@ async function main() {
     await seedSite(A.id, S.agr, 'ship_to', 'Pune Depot')
     S.disp = await createUser('j2-dispatcher')
     S.fin = await createUser('j2-finance')
+    S.ops = await createUser('j2-operations')
     S.drivers = []
     for (let i = 0; i < S.plan.drivers + 1; i += 1) S.drivers.push(await createDriver(`J2d${i}`))
     S.trucks = []
@@ -572,16 +573,21 @@ async function main() {
     const r = expectOk(await invite(A.owner, S.fin.email, 'finance', 'j2-inv-2'), 'invite finance')
     S.finToken = r.token
   })
-  await jc('J2', 'a third invitation is refused SB001 (staff limit reached by pending seats)', async () => {
-    const r = await invite(A.owner, 'third-seat@example.com', 'viewer', 'j2-inv-3')
-    expectSB(r, 'SB001', 'third invite')
+  await jc('J2', 'the owner invites a viewer (seat 3, the raised Starter staff limit)', async () => {
+    const r = expectOk(await invite(A.owner, S.ops.email, 'viewer', 'j2-inv-3'), 'invite viewer')
+    S.opsToken = r.token
+  })
+  await jc('J2', 'a fourth invitation is refused SB001 (staff limit reached by pending seats)', async () => {
+    const r = await invite(A.owner, 'fourth-seat@example.com', 'viewer', 'j2-inv-4')
+    expectSB(r, 'SB001', 'fourth invite')
     expect(r.detail.resource === 'staff' && r.detail.limit === S.plan.staff && r.detail.used === S.plan.staff, JSON.stringify(r.detail))
   })
-  await jc('J2', 'both invitees accept and become active members with their scope', async () => {
+  await jc('J2', 'all three invitees accept and become active members with their scope', async () => {
     expectOk(await accept(S.disp.id, S.dispToken), 'accept dispatcher')
     expectOk(await accept(S.fin.id, S.finToken), 'accept finance')
+    expectOk(await accept(S.ops.id, S.opsToken), 'accept viewer')
     const rows = (await su(`SELECT user_id, scope FROM public.agency_memberships WHERE agency_id = $1 AND status = 'active' ORDER BY scope`, [A.id])).rows
-    expect(rows.length === 2 && rows[0].scope === 'dispatcher' && rows[1].scope === 'finance', JSON.stringify(rows))
+    expect(rows.length === 3 && rows[0].scope === 'dispatcher' && rows[1].scope === 'finance' && rows[2].scope === 'viewer', JSON.stringify(rows))
   })
   await jc('J2', 'accepting an already-accepted invitation is a replay and does not trip the limit', async () => {
     const r = expectOk(await accept(S.disp.id, S.dispToken), 'accept again')
