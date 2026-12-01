@@ -161,7 +161,7 @@ describe('truckCostReport', () => {
     expect(report.totals).toMatchObject({ litres: 170, fuelCost: 17000, totalCost: 17000, kmRun: 600, costPerKm: 28.33 })
   })
 
-  it('converts expense paise to rupees and never counts the fuel category twice', () => {
+  it('converts expense paise to rupees and keeps fuel expenses out of other expenses', () => {
     const report = truckCostReport({
       ...RANGE,
       trucks: [truck('T1', 'MH12AB1234')],
@@ -171,17 +171,72 @@ describe('truckCostReport', () => {
       expenses: [
         expense({ truck_id: 'T1', spent_on: '2026-11-11', category: 'toll', amount_paise: 25050 }),
         expense({ truck_id: 'T1', spent_on: '2026-11-12', category: 'maintenance', amount_paise: 10100 }),
-        // Fuel is already reported from the fuel logs.
-        expense({ truck_id: 'T1', spent_on: '2026-11-13', category: 'fuel', amount_paise: 999999 }),
+        // Fuel expense: goes to the fuel column, not other expenses.
+        expense({ truck_id: 'T1', spent_on: '2026-11-13', category: 'fuel', amount_paise: 50000 }),
         // No truck, so it belongs to no row.
         expense({ truck_id: null, spent_on: '2026-11-14', amount_paise: 50000 }),
       ],
     })
     expect(report.rows[0].otherExpensesCost).toBe(351.5)
-    expect(report.rows[0].totalCost).toBe(1351.5)
+    expect(report.rows[0].fuelCost).toBe(1500)
+    expect(report.rows[0].totalCost).toBe(1851.5)
   })
 
-  it('counts a tyre purchase once per truck it was fitted on in the range', () => {
+  it('adds fuel expense entries to the fuel cost without changing litres, and only inside the range', () => {
+    const report = truckCostReport({
+      ...RANGE,
+      trucks: [truck('T1', 'MH12AB1234')],
+      fuelLogs: [log({ truck_id: 'T1', filled_on: '2026-11-10', litres: 40, total_amount: 4000, odometer_km: 1000 })],
+      tyres: [],
+      tyreEvents: [],
+      expenses: [
+        expense({ truck_id: 'T1', spent_on: '2026-11-13', category: 'fuel', amount_paise: 150050 }),
+        // Outside the range: excluded.
+        expense({ truck_id: 'T1', spent_on: '2026-12-01', category: 'fuel', amount_paise: 99900 }),
+      ],
+    })
+    // Fuel logs and fuel expense entries have no shared reference, so both are summed (no dedupe).
+    expect(report.rows[0]).toMatchObject({ litres: 40, fuelCost: 5500.5, otherExpensesCost: 0, totalCost: 5500.5 })
+    expect(report.totals.fuelCost).toBe(5500.5)
+  })
+
+  it('attributes a moved tyre purchase once, to the truck of its first fit in the range', () => {
+    const report = truckCostReport({
+      ...RANGE,
+      trucks: [truck('T1', 'MH12AB1234'), truck('T2', 'MH14CD5678')],
+      fuelLogs: [],
+      tyres: [tyre('TY1', 15000)],
+      tyreEvents: [
+        // Listed out of order on purpose: T1 is the first fit by date.
+        fit('TY1', 'T2', '2026-11-20'),
+        fit('TY1', 'T1', '2026-11-05'),
+      ],
+      expenses: [],
+    })
+    expect(report.rows.find((r) => r.truckId === 'T1')!.tyrePurchaseCost).toBe(15000)
+    expect(report.rows.find((r) => r.truckId === 'T2')!.tyrePurchaseCost).toBe(0)
+    expect(report.totals.tyrePurchaseCost).toBe(15000)
+  })
+
+  it('puts a tyre bought in the range and never fitted in it into the Unfitted row', () => {
+    const report = truckCostReport({
+      ...RANGE,
+      trucks: [truck('T1', 'MH12AB1234')],
+      fuelLogs: [],
+      tyres: [
+        { ...tyre('TY2', 9000), purchase_date: '2026-11-15' },
+        // Bought before the range and never fitted in it: not a purchase of this period.
+        tyre('TY3', 7000),
+      ],
+      tyreEvents: [],
+      expenses: [],
+    })
+    expect(report.rows.map((r) => r.rcNumber)).toEqual(['MH12AB1234', 'Unfitted'])
+    expect(report.rows[1]).toMatchObject({ tyrePurchaseCost: 9000, totalCost: 9000, kmRun: 0, costPerKm: null })
+    expect(report.totals.tyrePurchaseCost).toBe(9000)
+  })
+
+  it('counts a tyre once even when it is fitted, removed and refitted in the range', () => {
     const report = truckCostReport({
       ...RANGE,
       trucks: [truck('T1', 'MH12AB1234')],
@@ -234,7 +289,7 @@ describe('truckCostReportCsv', () => {
   it('renders a header, one line per truck and a TOTAL line', () => {
     const csv = truckCostReportCsv(truckCostReport({ ...RANGE, trucks: [], fuelLogs: [], tyres: [], tyreEvents: [], expenses: [] }))
     expect(csv).toBe(
-      'Truck,Litres,Fuel cost (INR),Other expenses (INR),Tyre purchases (INR),Total cost (INR),Km run,Cost per km (INR)\r\n' +
+      'Truck,Litres,Fuel cost (logs + expense entries) (INR),Other expenses (INR),Tyre purchases (attributed to first truck fitted) (INR),Total cost (INR),Km run,Cost per km (INR)\r\n' +
         'TOTAL,0.00,0.00,0.00,0.00,0.00,0,\r\n'
     )
   })

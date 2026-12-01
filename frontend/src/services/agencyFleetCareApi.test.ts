@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 const rpcMock = vi.hoisted(() => vi.fn())
 const fromMock = vi.hoisted(() => vi.fn())
@@ -45,6 +45,50 @@ const eventInput = {
     notes: null,
     idempotencyKey: 'evt-1',
 }
+
+type PagedBuilder = { select: Mock; gte: Mock; lte: Mock; order: Mock; range: Mock }
+
+/**
+ * Chainable stand-in for a supabase read: select, filters and order return the builder, and
+ * range(from, to) resolves the slice of rows it asks for, like the server does. Records every
+ * filter and page request so tests can prove the pagination walked the whole table.
+ */
+function pagedBuilder(rows: unknown[], error: { message: string } | null = null) {
+    const calls = { filters: [] as unknown[][], ranges: [] as [number, number][] }
+    const builder: PagedBuilder = {
+        select: vi.fn(),
+        gte: vi.fn(),
+        lte: vi.fn(),
+        order: vi.fn(),
+        range: vi.fn(),
+    }
+    builder.select.mockImplementation(() => builder)
+    builder.order.mockImplementation(() => builder)
+    builder.gte.mockImplementation((...args: unknown[]) => {
+        calls.filters.push(['gte', ...args])
+        return builder
+    })
+    builder.lte.mockImplementation((...args: unknown[]) => {
+        calls.filters.push(['lte', ...args])
+        return builder
+    })
+    builder.range.mockImplementation((from: number, to: number) => {
+        calls.ranges.push([from, to])
+        return Promise.resolve({ data: error ? null : rows.slice(from, to + 1), error })
+    })
+    return { builder, calls }
+}
+
+const fuelRows = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+        id: `l-${i}`,
+        truck_id: 't-1',
+        filled_on: '2026-11-01',
+        odometer_km: String(i),
+        litres: '1',
+        price_per_litre: '1',
+        total_amount: '1',
+    }))
 
 describe('agencyFleetCareApi', () => {
     beforeEach(() => {
@@ -201,21 +245,68 @@ describe('agencyFleetCareApi', () => {
 
     describe('reads', () => {
         it('lists fuel logs ordered by odometer and converts numeric strings', async () => {
-            const order = vi.fn().mockResolvedValue({
-                data: [{ id: 'l-1', truck_id: 't-1', odometer_km: '1000', litres: '40.5', price_per_litre: '98', total_amount: '3969' }],
-                error: null,
-            })
-            const select = vi.fn(() => ({ order }))
-            fromMock.mockReturnValue({ select })
+            const { builder } = pagedBuilder([{ id: 'l-1', truck_id: 't-1', odometer_km: '1000', litres: '40.5', price_per_litre: '98', total_amount: '3969' }])
+            fromMock.mockReturnValue(builder)
             const rows = await agencyFleetCareApi.listFuelLogs()
             expect(fromMock).toHaveBeenCalledWith('agency_fuel_logs')
-            expect(order).toHaveBeenCalledWith('odometer_km', { ascending: true })
+            expect(builder.order).toHaveBeenNthCalledWith(1, 'odometer_km', { ascending: true })
+            expect(builder.order).toHaveBeenNthCalledWith(2, 'id', { ascending: true })
             expect(rows[0]).toMatchObject({ odometer_km: 1000, litres: 40.5, price_per_litre: 98, total_amount: 3969 })
         })
 
+        it('keeps the no-argument call unfiltered by date and reads every page', async () => {
+            const { builder, calls } = pagedBuilder(fuelRows(2500))
+            fromMock.mockReturnValue(builder)
+            const rows = await agencyFleetCareApi.listFuelLogs()
+            expect(calls.filters).toEqual([])
+            expect(calls.ranges).toEqual([
+                [0, 999],
+                [1000, 1999],
+                [2000, 2999],
+            ])
+            expect(rows).toHaveLength(2500)
+            expect(new Set(rows.map((r) => r.id)).size).toBe(2500)
+        })
+
+        it('filters fuel logs by filled_on when a date range is given', async () => {
+            const { builder, calls } = pagedBuilder(fuelRows(3))
+            fromMock.mockReturnValue(builder)
+            await agencyFleetCareApi.listFuelLogs({ from: '2026-10-01', to: '2026-11-30' })
+            expect(calls.filters).toEqual([
+                ['gte', 'filled_on', '2026-10-01'],
+                ['lte', 'filled_on', '2026-11-30'],
+            ])
+        })
+
+        it('reads one more page after a full page of 1,000 and stops on the short page', async () => {
+            const { builder, calls } = pagedBuilder(fuelRows(1000))
+            fromMock.mockReturnValue(builder)
+            const rows = await agencyFleetCareApi.listFuelLogs({ from: '2026-10-01', to: '2026-11-30' })
+            expect(calls.ranges).toEqual([
+                [0, 999],
+                [1000, 1999],
+            ])
+            expect(rows).toHaveLength(1000)
+        })
+
+        it('pages tyres and tyre events past the 1,000-row cap', async () => {
+            const tyres = pagedBuilder(Array.from({ length: 1200 }, (_, i) => ({ id: `ty-${i}`, serial_no: `S${i}`, cost: '10', version: '1' })))
+            fromMock.mockReturnValue(tyres.builder)
+            expect(await agencyFleetCareApi.listTyres()).toHaveLength(1200)
+            expect(tyres.calls.ranges).toEqual([
+                [0, 999],
+                [1000, 1999],
+            ])
+
+            const events = pagedBuilder(Array.from({ length: 1001 }, (_, i) => ({ id: `e-${i}`, odometer_km: null })))
+            fromMock.mockReturnValue(events.builder)
+            expect(await agencyFleetCareApi.listTyreEvents()).toHaveLength(1001)
+            expect(events.calls.ranges.length).toBe(2)
+        })
+
         it('fails with a plain message when a list cannot be read', async () => {
-            const order = vi.fn().mockResolvedValue({ data: null, error: { message: 'permission denied' } })
-            fromMock.mockReturnValue({ select: vi.fn(() => ({ order })) })
+            const { builder } = pagedBuilder([], { message: 'permission denied' })
+            fromMock.mockReturnValue(builder)
             await expect(agencyFleetCareApi.listTyres()).rejects.toThrow('Failed to load tyres')
         })
     })

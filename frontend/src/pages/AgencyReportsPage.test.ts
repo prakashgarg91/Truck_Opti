@@ -244,6 +244,52 @@ describe('AgencyReportsPage', () => {
         expect(h.listExpenses).toHaveBeenCalledTimes(1)
     })
 
+    it('asks the fuel list only for the selected period', async () => {
+        await mountPage()
+        await applyPeriod('2026-10-01', '2026-11-30')
+        expect(h.listFuelLogs).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-11-30' })
+    })
+
+    it('keeps the last loaded period and disables every CSV when a wider period fails to load', async () => {
+        await mountPage()
+        await applyPeriod('2026-10-01', '2026-11-30')
+        expect((q('[data-testid="reports-csv-truckCost"]') as HTMLButtonElement).disabled).toBe(false)
+
+        // Extend the period; the expenses request for the wider range fails.
+        h.listExpenses.mockRejectedValueOnce(new UserFacingError('Failed to load expenses'))
+        await applyPeriod('2026-06-01', '2026-11-30')
+        expect(q('[role="alert"]')?.textContent).toContain('Could not load reports')
+        expect((q('[data-testid="reports-csv-truckCost"]') as HTMLButtonElement).disabled).toBe(true)
+        await clickTab(/Fuel efficiency/)
+        expect((q('[data-testid="reports-csv-fuel"]') as HTMLButtonElement).disabled).toBe(true)
+        await clickTab(/Expense summary/)
+        expect((q('[data-testid="reports-csv-expenseSummary"]') as HTMLButtonElement).disabled).toBe(true)
+        await clickTab(/Truck cost/)
+        expect((q('[data-testid="reports-csv-truckCost"]') as HTMLButtonElement).disabled).toBe(true)
+        // The shown tables still describe the period they were loaded for, not the one that failed.
+        expect(text()).toContain('2026-10-01 to 2026-11-30')
+        expect(text()).not.toContain('2026-06-01 to 2026-11-30')
+    })
+
+    it('exports the newly selected period only after the retry loads every list', async () => {
+        await mountPage()
+        await applyPeriod('2026-10-01', '2026-11-30')
+        h.listExpenses.mockRejectedValueOnce(new UserFacingError('Failed to load expenses'))
+        await applyPeriod('2026-06-01', '2026-11-30')
+        expect(q('[role="alert"]')?.textContent).toContain('Could not load reports')
+
+        await click(button(/try again/i))
+        expect(q('[role="alert"]')).toBeNull()
+        expect((q('[data-testid="reports-csv-truckCost"]') as HTMLButtonElement).disabled).toBe(false)
+        const stub = stubDownload()
+        try {
+            await click(q('[data-testid="reports-csv-truckCost"]'))
+            expect(stub.getAnchor()?.getAttribute('download')).toBe('truck-cost-2026-06-01-to-2026-11-30.csv')
+        } finally {
+            stub.restore()
+        }
+    })
+
     it('downloads the tyres CSV through a blob with the report contents', async () => {
         await mountPage()
         await clickTab(/Tyres/)

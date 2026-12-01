@@ -61,6 +61,26 @@ function isoMinusDays(iso: string, days: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
 }
 
+type Period = { from: string; to: string }
+type Lists = {
+  trucks: TruckRow[]
+  fuelLogs: FuelLogRow[]
+  tyres: TyreRow[]
+  tyreEvents: TyreEventRow[]
+  expenses: ExpenseRow[]
+}
+/** The lists that were loaded for one period. Only ever replaced as a whole. */
+type Snapshot = Lists & { range: Period }
+const NO_LISTS: Lists = { trucks: [], fuelLogs: [], tyres: [], tyreEvents: [], expenses: [] }
+
+const PERIOD_NOT_READY = 'Downloads turn on once the selected period has loaded.'
+
+/** The default period: the last DEFAULT_RANGE_DAYS days up to today (India). */
+function initialPeriod(): Period {
+  const t = todayIso()
+  return { from: isoMinusDays(t, DEFAULT_RANGE_DAYS - 1), to: t }
+}
+
 /** Saves report text as a CSV download through the same mechanism the accounting export uses. */
 function downloadCsv(filename: string, content: string): void {
   downloadAccountingFile({ filename, mimeType: 'text/csv;charset=utf-8', content })
@@ -119,55 +139,49 @@ export default function AgencyReportsPage() {
   }, [])
 
   const today = useMemo(() => todayIso(), [])
-  const [from, setFrom] = useState(() => isoMinusDays(todayIso(), DEFAULT_RANGE_DAYS - 1))
-  const [to, setTo] = useState(() => todayIso())
-  // The period the loaded lists really cover. Edited dates only count after Apply, so reports and
-  // CSV file names use this.
-  const [appliedRange, setAppliedRange] = useState(() => {
-    const t = todayIso()
-    return { from: isoMinusDays(t, DEFAULT_RANGE_DAYS - 1), to: t }
-  })
-
-  const [trucks, setTrucks] = useState<TruckRow[]>([])
-  const [fuelLogs, setFuelLogs] = useState<FuelLogRow[]>([])
-  const [tyres, setTyres] = useState<TyreRow[]>([])
-  const [tyreEvents, setTyreEvents] = useState<TyreEventRow[]>([])
-  const [expenses, setExpenses] = useState<ExpenseRow[]>([])
+  const [from, setFrom] = useState(() => initialPeriod().from)
+  const [to, setTo] = useState(() => initialPeriod().to)
+  // The period the user last asked for with Apply (or the mount default).
+  const [requested, setRequested] = useState<Period>(initialPeriod)
+  // The lists and the period they were loaded for, published together. A failed or superseded
+  // request never touches this, so a table never shows one period's data under another period.
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
   const [tab, setTab] = useState<Tab>('truckCost')
   const [periodError, setPeriodError] = useState<string | null>(null)
+  // Only the newest request may publish a snapshot or clear the loading state.
+  const requestSeq = useRef(0)
 
-  const load = useCallback(async (rangeFrom: string, rangeTo: string) => {
+  const load = useCallback(async (period: Period) => {
+    const seq = ++requestSeq.current
     try {
       setError(null)
-      const [t, logs, tyr, evts, exp] = await Promise.all([
+      const [trucks, fuelLogs, tyres, tyreEvents, expenses] = await Promise.all([
         agencyFleetCareApi.listTrucks(),
-        agencyFleetCareApi.listFuelLogs(),
+        agencyFleetCareApi.listFuelLogs(period),
         agencyFleetCareApi.listTyres(),
         agencyFleetCareApi.listTyreEvents(),
-        agencyExpensesApi.listExpenses(rangeFrom, rangeTo),
+        agencyExpensesApi.listExpenses(period.from, period.to),
       ])
-      setTrucks(t)
-      setFuelLogs(logs)
-      setTyres(tyr)
-      setTyreEvents(evts)
-      setExpenses(exp)
+      if (seq !== requestSeq.current) return
+      setSnapshot({ range: period, trucks, fuelLogs, tyres, tyreEvents, expenses })
       setDenied(false)
     } catch (err) {
+      if (seq !== requestSeq.current) return
       logger.error('[AgencyReportsPage] load failed:', err)
       const message = toUserFacingErrorMessage(err, LOAD_FAILED)
       if (DENIAL_MESSAGES.has(message)) setDenied(true)
       else setError(LOAD_FAILED)
     } finally {
-      setLoading(false)
+      if (seq === requestSeq.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    load(from, to)
-    // The period reloads through Apply; from/to here are only the mount defaults.
+    load(requested)
+    // The period reloads through Apply; `requested` here is only the mount default.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
 
@@ -177,10 +191,22 @@ export default function AgencyReportsPage() {
       return
     }
     setPeriodError(null)
-    setAppliedRange({ from, to })
+    const next: Period = { from, to }
+    setRequested(next)
     setLoading(true)
-    load(from, to)
+    load(next)
   }
+
+  // The period the shown lists belong to. While a newer period is failing, this stays on the last
+  // period that loaded, and every CSV stays disabled (see csvReady).
+  const appliedRange: Period = snapshot?.range ?? requested
+  const { trucks, fuelLogs, tyres, tyreEvents, expenses } = snapshot ?? NO_LISTS
+  const csvReady =
+    snapshot !== null &&
+    !loading &&
+    error === null &&
+    snapshot.range.from === requested.from &&
+    snapshot.range.to === requested.to
 
   const rangeFuelLogs = useMemo(
     () => fuelLogs.filter((l) => l.filled_on >= appliedRange.from && l.filled_on <= appliedRange.to),
@@ -250,7 +276,7 @@ export default function AgencyReportsPage() {
             type="button"
             onClick={() => {
               setLoading(true)
-              load(appliedRange.from, appliedRange.to)
+              load(requested)
             }}
             className={`min-h-[44px] rounded-xl border border-red-300 px-4 font-semibold ${FOCUS_RING}`}
           >
@@ -311,8 +337,8 @@ export default function AgencyReportsPage() {
               </div>
               <DownloadCsvButton
                 testId="reports-csv-truckCost"
-                disabled={costReport.rows.length === 0}
-                reason="No trucks to report yet."
+                disabled={!csvReady || costReport.rows.length === 0}
+                reason={csvReady ? 'No trucks to report yet.' : PERIOD_NOT_READY}
                 onClick={() => downloadCsv(`truck-cost-${rangeFileStem}.csv`, truckCostReportCsv(costReport))}
               />
             </div>
@@ -326,9 +352,9 @@ export default function AgencyReportsPage() {
                     <tr className="border-b border-slate-200 text-slate-600">
                       <th scope="col" className="py-2 pr-4 font-semibold">Truck</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Litres</th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Fuel cost</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Fuel cost (logs + expense entries)</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Other expenses</th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Tyre purchases</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Tyre purchases (attributed to first truck fitted)</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Total cost</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Km run</th>
                       <th scope="col" className="py-2 text-right font-semibold">Cost per km</th>
@@ -377,8 +403,8 @@ export default function AgencyReportsPage() {
               </div>
               <DownloadCsvButton
                 testId="reports-csv-fuel"
-                disabled={efficiencyReport.rows.length === 0}
-                reason="No fuel was filled in this period."
+                disabled={!csvReady || efficiencyReport.rows.length === 0}
+                reason={csvReady ? 'No fuel was filled in this period.' : PERIOD_NOT_READY}
                 onClick={() => downloadCsv(`fuel-efficiency-${rangeFileStem}.csv`, fuelEfficiencyReportCsv(efficiencyReport))}
               />
             </div>
@@ -438,8 +464,8 @@ export default function AgencyReportsPage() {
               </div>
               <DownloadCsvButton
                 testId="reports-csv-tyres"
-                disabled={tyresReport.rows.length === 0}
-                reason="No tyres recorded yet."
+                disabled={!csvReady || tyresReport.rows.length === 0}
+                reason={csvReady ? 'No tyres recorded yet.' : PERIOD_NOT_READY}
                 onClick={() => downloadCsv('tyres.csv', tyreReportCsv(tyresReport))}
               />
             </div>
@@ -524,8 +550,8 @@ export default function AgencyReportsPage() {
               </div>
               <DownloadCsvButton
                 testId="reports-csv-expenseSummary"
-                disabled={summaryReport.totalPaise === 0}
-                reason="No expenses or fuel in this period."
+                disabled={!csvReady || summaryReport.totalPaise === 0}
+                reason={csvReady ? 'No expenses or fuel in this period.' : PERIOD_NOT_READY}
                 onClick={() => downloadCsv(`expense-summary-${rangeFileStem}.csv`, expenseSummaryCsv(summaryReport))}
               />
             </div>

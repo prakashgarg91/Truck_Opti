@@ -47,28 +47,55 @@ const num = (v: unknown): number => (finite(v) ? v : 0)
 /** Inclusive ISO-day range check. A missing or malformed day simply never matches. */
 const inRange = (day: unknown, from: string, to: string): boolean => typeof day === 'string' && day >= from && day <= to
 
+/** Row id and label of the row that holds tyre purchases never fitted inside the range. */
+const UNFITTED_ROW_ID = '__unfitted__'
+const UNFITTED_LABEL = 'Unfitted'
+
 /**
  * One cost row per truck over [from, to], trucks with no activity included as zero rows, ordered
- * by RC number.
+ * by RC number, plus an 'Unfitted' row when a tyre bought inside the range was never fitted inside it.
  *
- * Fuel comes from fuel logs filled in the range (litres and rupees). "Other expenses" are the
- * truck's expense rows of every category except fuel, converted from paise to rupees; fuel is
- * skipped there so it is never counted twice. A tyre's purchase cost lands on every truck it was
- * fitted on with a fit event dated inside the range, once per truck. Km run is the spread of the
- * truck's fuel-log odometer readings in the range (0 with fewer than two usable readings).
+ * Fuel comes from fuel logs filled in the range (litres and rupees), plus fuel expense rows of the
+ * truck (category 'fuel', paise to rupees) in the range. Those expense rows add money only, never
+ * litres, since their litres are unknown. Fuel logs (agency_fuel_logs) carry no reference to an
+ * expense row, and expense rows carry no receipt reference, so no safe match exists: Fuel logs and
+ * Expenses-fuel are separate entry paths and both are summed, without dedupe.
+ * "Other expenses" are the truck's expense rows of every category except fuel, converted from paise
+ * to rupees. A tyre's purchase cost is attributed once: to the truck of its first fit event dated in
+ * the range (events ordered by date, then creation time), or to the Unfitted row when the tyre was
+ * bought inside the range and never fitted inside it. Km run is the spread of the truck's fuel-log
+ * odometer readings in the range (0 with fewer than two usable readings).
  */
 export function truckCostReport(input: TruckCostReportInput): TruckCostReport {
   const { from, to } = input
 
-  const tyreCostById = new Map<string, number>()
-  for (const tyre of input.tyres ?? []) tyreCostById.set(tyre.id, num(tyre.cost))
+  // First fit in range per tyre. Sorting makes the choice independent of the input order.
+  const fitEvents = (input.tyreEvents ?? [])
+    .filter((e) => e.event === 'fit' && e.truck_id !== null && inRange(e.event_on, from, to))
+    .sort(
+      (a, b) =>
+        a.event_on.localeCompare(b.event_on) || String(a.created_at).localeCompare(String(b.created_at)) || a.id.localeCompare(b.id)
+    )
+  const firstFitTruck = new Map<string, string>()
+  for (const e of fitEvents) {
+    if (!firstFitTruck.has(e.tyre_id) && e.truck_id !== null) firstFitTruck.set(e.tyre_id, e.truck_id)
+  }
 
-  const fittedTyres = new Map<string, Set<string>>()
-  for (const e of input.tyreEvents ?? []) {
-    if (e.event !== 'fit' || e.truck_id === null || !inRange(e.event_on, from, to)) continue
-    const set = fittedTyres.get(e.truck_id) ?? new Set<string>()
-    set.add(e.tyre_id)
-    fittedTyres.set(e.truck_id, set)
+  const tyrePurchaseByTruck = new Map<string, number>()
+  let unfittedPurchaseCost = 0
+  let unfittedTyres = 0
+  const seenTyres = new Set<string>()
+  for (const tyre of input.tyres ?? []) {
+    if (seenTyres.has(tyre.id)) continue
+    seenTyres.add(tyre.id)
+    const cost = num(tyre.cost)
+    const truckId = firstFitTruck.get(tyre.id)
+    if (truckId !== undefined) {
+      tyrePurchaseByTruck.set(truckId, (tyrePurchaseByTruck.get(truckId) ?? 0) + cost)
+    } else if (inRange(tyre.purchase_date, from, to)) {
+      unfittedPurchaseCost += cost
+      unfittedTyres += 1
+    }
   }
 
   const rows: TruckCostReportRow[] = []
@@ -92,20 +119,21 @@ export function truckCostReport(input: TruckCostReportInput): TruckCostReport {
     }
 
     let otherPaise = 0
+    let fuelExpensePaise = 0
     for (const expense of input.expenses ?? []) {
-      if (expense.truck_id !== truck.id || !inRange(expense.spent_on, from, to) || expense.category === 'fuel') continue
-      otherPaise += num(expense.amount_paise)
+      if (expense.truck_id !== truck.id || !inRange(expense.spent_on, from, to)) continue
+      if (expense.category === 'fuel') fuelExpensePaise += num(expense.amount_paise)
+      else otherPaise += num(expense.amount_paise)
     }
 
-    let tyrePurchaseCost = 0
-    for (const tyreId of fittedTyres.get(truck.id) ?? []) tyrePurchaseCost += tyreCostById.get(tyreId) ?? 0
+    const tyrePurchaseCost = tyrePurchaseByTruck.get(truck.id) ?? 0
 
     const kmRun = minKm !== null && maxKm !== null ? round2(maxKm - minKm) : 0
     const row: TruckCostReportRow = {
       truckId: truck.id,
       rcNumber: truck.rc_number,
       litres: round2(litres),
-      fuelCost: round2(fuelCost),
+      fuelCost: round2(fuelCost + fuelExpensePaise / 100),
       otherExpensesCost: round2(otherPaise / 100),
       tyrePurchaseCost: round2(tyrePurchaseCost),
       totalCost: 0,
@@ -117,6 +145,20 @@ export function truckCostReport(input: TruckCostReportInput): TruckCostReport {
     rows.push(row)
   }
   rows.sort((a, b) => a.rcNumber.localeCompare(b.rcNumber) || a.truckId.localeCompare(b.truckId))
+
+  if (unfittedTyres > 0) {
+    rows.push({
+      truckId: UNFITTED_ROW_ID,
+      rcNumber: UNFITTED_LABEL,
+      litres: 0,
+      fuelCost: 0,
+      otherExpensesCost: 0,
+      tyrePurchaseCost: round2(unfittedPurchaseCost),
+      totalCost: round2(unfittedPurchaseCost),
+      kmRun: 0,
+      costPerKm: null,
+    })
+  }
 
   const sum = (pick: (r: TruckCostReportRow) => number): number => rows.reduce((acc, r) => acc + pick(r), 0)
   const totals: TruckCostTotals = {
@@ -136,9 +178,9 @@ export function truckCostReport(input: TruckCostReportInput): TruckCostReport {
 const CSV_HEADER = [
   'Truck',
   'Litres',
-  'Fuel cost (INR)',
+  'Fuel cost (logs + expense entries) (INR)',
   'Other expenses (INR)',
-  'Tyre purchases (INR)',
+  'Tyre purchases (attributed to first truck fitted) (INR)',
   'Total cost (INR)',
   'Km run',
   'Cost per km (INR)',

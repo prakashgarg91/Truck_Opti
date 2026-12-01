@@ -280,16 +280,61 @@ async function readOrdered<T>(
     })
 }
 
+/** Rows the backend returns per response. A page shorter than this is the last one. */
+const PAGE_SIZE = 1000
+
+/** The slice of a supabase query builder that paged reads use. */
+type PagedQuery = {
+    gte: (column: string, value: string) => PagedQuery
+    lte: (column: string, value: string) => PagedQuery
+    order: (column: string, opts: { ascending: boolean }) => PagedQuery
+    range: (from: number, to: number) => Promise<{ data: unknown; error: unknown }>
+}
+
+/** Inclusive calendar-day range, YYYY-MM-DD on both ends. */
+export type DayRange = { from: string; to: string }
+
+/**
+ * Reads every row of a table in PAGE_SIZE slices with .range(), so the backend's per-response cap
+ * cannot silently truncate a list. `configure` adds filters before ordering. The sort always ends
+ * with id, so rows that share a sort key cannot repeat or drop between pages.
+ */
+async function readAllPages<T>(
+    table: string,
+    columns: string,
+    fallback: string,
+    orderBy: { column: string; ascending: boolean }[],
+    configure?: (query: PagedQuery) => PagedQuery
+): Promise<T[]> {
+    const client = supabase as unknown as { from: (name: string) => { select: (cols: string) => unknown } }
+    const rows: T[] = []
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+        let query = client.from(table).select(columns) as PagedQuery
+        if (configure) query = configure(query)
+        for (const o of [...orderBy, { column: 'id', ascending: true }]) query = query.order(o.column, { ascending: o.ascending })
+        const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
+        if (error) throw new UserFacingError(fallback)
+        const page = (data ?? []) as T[]
+        rows.push(...page)
+        if (page.length < PAGE_SIZE) return rows
+    }
+}
+
 export const agencyFleetCareApi = {
     listTrucks: () =>
         readOrdered<TruckRow>('agency_trucks', 'id,rc_number,vehicle_type', 'Failed to load trucks', { column: 'rc_number', ascending: true }),
 
-    listFuelLogs: () =>
-        readOrdered<FuelLogRow>(
+    /**
+     * Fuel logs ordered by odometer. With a range, only fills whose filled_on is inside it are read
+     * (inclusive). Without one, every fill is read.
+     */
+    listFuelLogs: (range?: DayRange) =>
+        readAllPages<FuelLogRow>(
             'agency_fuel_logs',
             'id,truck_id,filled_on,litres,price_per_litre,total_amount,odometer_km,station,payment_mode,receipt_ref,created_at',
             'Failed to load fuel logs',
-            { column: 'odometer_km', ascending: true }
+            [{ column: 'odometer_km', ascending: true }],
+            range ? (query) => query.gte('filled_on', range.from).lte('filled_on', range.to) : undefined
         ).then((rows) =>
             rows.map((r) => ({
                 ...r,
@@ -301,20 +346,22 @@ export const agencyFleetCareApi = {
         ),
 
     listTyres: () =>
-        readOrdered<TyreRow>(
+        readAllPages<TyreRow>(
             'agency_tyres',
             'id,serial_no,brand,size,purchase_date,cost,status,truck_id,position,version,created_at',
             'Failed to load tyres',
-            { column: 'serial_no', ascending: true }
+            [{ column: 'serial_no', ascending: true }]
         ).then((rows) => rows.map((r) => ({ ...r, cost: toNumber(r.cost), version: toNumber(r.version) }))),
 
     listTyreEvents: () =>
-        readOrdered<TyreEventRow>(
+        readAllPages<TyreEventRow>(
             'agency_tyre_events',
             'id,tyre_id,truck_id,event,position,odometer_km,event_on,notes,created_at',
             'Failed to load tyre history',
-            { column: 'event_on', ascending: true },
-            { column: 'created_at', ascending: true }
+            [
+                { column: 'event_on', ascending: true },
+                { column: 'created_at', ascending: true },
+            ]
         ).then((rows) => rows.map((r) => ({ ...r, odometer_km: r.odometer_km === null ? null : toNumber(r.odometer_km) }))),
 
     async recordFuelLog(input: FuelLogInput): Promise<FuelLogResult> {
