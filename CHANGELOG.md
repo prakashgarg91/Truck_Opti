@@ -6,6 +6,10 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/) style. The
 
 Scope note (facts only): the database work in the 2026-09 to 2026-11 entries was proven on the local PGlite tier only. Hosted rollout, `supabase db push`, real-money payment execution and production deploy remain owner-gated, as recorded in `TASKS.md` under "Known owner gates".
 
+## What is new (2026-12-01)
+
+- New guide for agency owners and staff: `docs/USER-GUIDE-AGENCY-FLEET.md`. It explains fuel logs, tyres, order import from SAP, Busy and Tally, suggested trucks, the Drivers page, the route planner, accounting exports, the Android app and who can do what. Documentation only; no app code changed.
+
 ## 2026-11-19
 
 ### Added
