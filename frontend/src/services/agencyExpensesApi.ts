@@ -229,9 +229,39 @@ async function readOrdered<T>(
     return (data ?? []) as T[]
 }
 
-// Methods are called on the query object (never detached) so `this` is kept.
-const inRange = (column: string, from: string, to: string) => (q: Chain) => q.gte!(column, from).lte!(column, to)
+const PAGE_SIZE = 1000
+type PagedChain = {
+    gte: (c: string, v: string) => PagedChain
+    lte: (c: string, v: string) => PagedChain
+    order: (col: string, opts: { ascending: boolean }) => PagedChain
+    range: (from: number, to: number) => Promise<{ data: unknown; error: unknown }>
+}
 
+/**
+ * Reads every row in PAGE_SIZE slices so the backend's per-response cap cannot silently truncate a
+ * long period. The sort ends with id so rows that share a date cannot repeat or drop between pages.
+ */
+async function readAllPages<T>(
+    table: string,
+    columns: string,
+    fallback: string,
+    orderBy: { column: string; ascending: boolean },
+    filter: (query: PagedChain) => PagedChain
+): Promise<T[]> {
+    const client = supabase as unknown as { from: (name: string) => { select: (cols: string) => unknown } }
+    const rows: T[] = []
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+        let query = filter(client.from(table).select(columns) as PagedChain)
+        query = query.order(orderBy.column, { ascending: orderBy.ascending }).order('id', { ascending: true })
+        const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
+        if (error) throw new UserFacingError(portalDenialMessage(error) ?? fallback)
+        const page = (data ?? []) as T[]
+        rows.push(...page)
+        if (page.length < PAGE_SIZE) return rows
+    }
+}
+
+// Methods are called on the query object (never detached) so `this` is kept.
 const toNumber = (v: unknown): number => (typeof v === 'number' ? v : Number(v))
 
 export const agencyExpensesApi = {
@@ -239,12 +269,12 @@ export const agencyExpensesApi = {
         readOrdered<TruckRow>('agency_trucks', 'id,rc_number,vehicle_type', 'Failed to load trucks', { column: 'rc_number', ascending: true }),
 
     listExpenses: (from: string, to: string) =>
-        readOrdered<ExpenseRow>(
+        readAllPages<ExpenseRow>(
             'agency_expenses',
             'id,truck_id,category,amount_paise,spent_on,note,created_at',
             'Failed to load expenses',
             { column: 'spent_on', ascending: false },
-            inRange('spent_on', from, to)
+            (q) => q.gte('spent_on', from).lte('spent_on', to)
         ).then((rows) => rows.map((r) => ({ ...r, amount_paise: toNumber(r.amount_paise) }))),
 
     listFuelFills: () =>

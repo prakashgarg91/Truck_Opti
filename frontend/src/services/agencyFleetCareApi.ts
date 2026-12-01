@@ -313,7 +313,7 @@ async function readAllPages<T>(
         if (configure) query = configure(query)
         for (const o of [...orderBy, { column: 'id', ascending: true }]) query = query.order(o.column, { ascending: o.ascending })
         const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
-        if (error) throw new UserFacingError(fallback)
+        if (error) throw new UserFacingError(portalDenialMessage(error) ?? fallback)
         const page = (data ?? []) as T[]
         rows.push(...page)
         if (page.length < PAGE_SIZE) return rows

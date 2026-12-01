@@ -269,13 +269,46 @@ describe('agencyExpensesApi', () => {
             expect(order).toHaveBeenCalledWith('rc_number', { ascending: true })
         })
 
+        // The expense list is read in pages of 1,000: select -> gte -> lte -> order -> order(id) -> range.
+        function mockPagedChain(pages: unknown[][], error: unknown = null) {
+            const range = vi.fn()
+            pages.forEach((rows, i) => range.mockResolvedValueOnce({ data: rows, error: i === pages.length - 1 ? error : null }))
+            const chain: Record<string, unknown> = {}
+            const order = vi.fn(() => chain)
+            const lte = vi.fn(() => chain)
+            const gte = vi.fn(() => chain)
+            Object.assign(chain, { gte, lte, order, range })
+            fromMock.mockReturnValue({ select: vi.fn(() => chain) })
+            return { gte, lte, order, range }
+        }
+
         it('filters expenses by the period and coerces amounts to numbers', async () => {
-            const { gte, lte } = mockChain([{ id: 'e-1', amount_paise: '12050' }])
+            const { gte, lte, order, range } = mockPagedChain([[{ id: 'e-1', amount_paise: '12050' }]])
             const rows = await agencyExpensesApi.listExpenses('2026-11-01', '2026-11-30')
             expect(fromMock).toHaveBeenCalledWith('agency_expenses')
             expect(gte).toHaveBeenCalledWith('spent_on', '2026-11-01')
             expect(lte).toHaveBeenCalledWith('spent_on', '2026-11-30')
+            expect(order).toHaveBeenCalledWith('spent_on', { ascending: false })
+            expect(order).toHaveBeenCalledWith('id', { ascending: true })
+            expect(range).toHaveBeenCalledWith(0, 999)
             expect(rows[0].amount_paise).toBe(12050)
+        })
+
+        it('reads every page when a period holds more than 1,000 expenses', async () => {
+            const full = Array.from({ length: 1000 }, (_, i) => ({ id: `e-${i}`, amount_paise: 100 }))
+            const { range } = mockPagedChain([full, full, [{ id: 'e-last', amount_paise: '5' }]])
+            const rows = await agencyExpensesApi.listExpenses('2026-01-01', '2026-12-31')
+            expect(rows).toHaveLength(2001)
+            expect(range).toHaveBeenNthCalledWith(1, 0, 999)
+            expect(range).toHaveBeenNthCalledWith(2, 1000, 1999)
+            expect(range).toHaveBeenNthCalledWith(3, 2000, 2999)
+        })
+
+        it('keeps a permission refusal from a page read and hides other raw errors', async () => {
+            mockPagedChain([[]], { message: 'Agency approval is required.' })
+            await expect(agencyExpensesApi.listExpenses('2026-11-01', '2026-11-30')).rejects.toThrow('Agency approval is required.')
+            mockPagedChain([[]], { message: 'raw detail' })
+            await expect(agencyExpensesApi.listExpenses('2026-11-01', '2026-11-30')).rejects.toThrow('Failed to load expenses')
         })
 
         it('coerces fuel fill numerics and maintenance km', async () => {
