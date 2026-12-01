@@ -13,13 +13,16 @@ const h = vi.hoisted(() => ({
     tables: new Map<string, TableResult>(),
 }))
 
-// Every read is select(...) then optional gte/lte then order(...), resolving to the table's result.
+// A read is select(...), optional gte/lte, one or more order(...), and either awaited directly or ended with
+// range(from, to) (the paged reader). Both ways resolve to the table's result.
 function readChain(result: TableResult) {
     const chain: Record<string, unknown> = {}
     chain.select = () => chain
     chain.gte = () => chain
     chain.lte = () => chain
-    chain.order = () => Promise.resolve(result)
+    chain.order = () => chain
+    chain.range = () => Promise.resolve(result)
+    chain.then = (resolve: (v: TableResult) => unknown, reject: (e: unknown) => unknown) => Promise.resolve(result).then(resolve, reject)
     return chain
 }
 
