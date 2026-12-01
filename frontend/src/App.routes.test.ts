@@ -207,6 +207,7 @@ const PROTECTED: ProtectedRoute[] = [
     { pattern: '/agency/fuel', url: '/agency/fuel', role: 'agency', page: 'AgencyFuelPage' },
     { pattern: '/agency/tyres', url: '/agency/tyres', role: 'agency', page: 'AgencyTyresPage' },
     { pattern: '/agency/tracking', url: '/agency/tracking', role: 'agency', page: 'AgencyTrackingPage' },
+    { pattern: '/agency/routes', url: '/agency/routes', role: 'agency', page: 'RoutesPage' },
     { pattern: '/agency/payroll', url: '/agency/payroll', role: 'agency', page: 'AgencyPayrollPage' },
     { pattern: '/agency/erp', url: '/agency/erp', role: 'agency', page: 'AgencyErpPage' },
     { pattern: '/agency/orders/plan', url: '/agency/orders/plan', role: 'agency', page: 'AgencyLoadPlanPage' },

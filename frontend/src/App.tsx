@@ -234,6 +234,7 @@ function AppContent() {
             <Route path="/agency/fuel" element={<AgencyFuelPage />} />
             <Route path="/agency/tyres" element={<AgencyTyresPage />} />
             <Route path="/agency/tracking" element={<AgencyTrackingPage />} />
+            <Route path="/agency/routes" element={<RoutesPage />} />
             <Route path="/agency/payroll" element={<AgencyPayrollPage />} />
             <Route path="/agency/erp" element={<AgencyErpPage />} />
             <Route path="/agency/orders/plan" element={<AgencyLoadPlanPage />} />

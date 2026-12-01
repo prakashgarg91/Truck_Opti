@@ -34,7 +34,7 @@ const MORE_NAV = [
   { to: '/agency/fuel', icon: Fuel, label: 'Fuel logs' },
   { to: '/agency/tyres', icon: CircleDot, label: 'Tyres' },
   { to: '/agency/tracking', icon: MapPin, label: 'Tracking' },
-  { to: '/routes', icon: Route, label: 'Route planner' },
+  { to: '/agency/routes', icon: Route, label: 'Route planner' },
   { to: '/agency/payroll', icon: Banknote, label: 'Payroll' },
   { to: '/agency/erp', icon: Plug, label: 'ERP' },
   { to: '/subscription', icon: CreditCard, label: 'Subscription' },
