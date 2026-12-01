@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { UserFacingError, portalDenialMessage, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
+import { UserFacingError, portalDenialFromStatus, portalDenialMessage, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from './agencyJobAssignCopy'
 
@@ -519,7 +519,7 @@ export const agencyJobsApi = {
 
             if (error) {
                 reportFunctionFailure('agency-portal-jobs', error)
-                throw new UserFacingError('Failed to load jobs')
+                throw new UserFacingError(portalDenialFromStatus(error) ?? 'Failed to load jobs')
             }
 
             return data?.jobs || []

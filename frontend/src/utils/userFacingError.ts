@@ -61,6 +61,18 @@ function getFunctionResponseStatus(error: unknown): number | null {
 }
 
 /**
+ * A portal Edge Function answers a refusal with HTTP 401 (signed out) or 403 (not allowed: agency not
+ * approved, or the staff scope may not read it). Maps those two statuses to the known denial messages so
+ * a page can show the denied panel; any other failure returns null and keeps the caller's own message.
+ */
+export function portalDenialFromStatus(error: unknown): string | null {
+  const status = getFunctionResponseStatus(error)
+  if (status === 401) return 'Sign-in is required.'
+  if (status === 403) return 'Your access scope does not allow this action.'
+  return null
+}
+
+/**
  * Resolves the user-facing message for an Edge Function failure using only the
  * approved typed status codes above. Raw `error.message` values and response
  * payload strings are never trusted; `fallbackMessage` must be a stable,

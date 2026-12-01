@@ -202,6 +202,18 @@ describe('agencyPortalApi', () => {
             await expect(agencyJobsApi.list())
                 .rejects.toThrow('Failed to load jobs')
         })
+
+        it('keeps a refusal (HTTP 403 or 401) as a denial message, so pages show the denied panel', async () => {
+            invokeMock.mockResolvedValueOnce({ data: null, error: { message: 'non-2xx', context: new Response(null, { status: 403 }) } })
+            await expect(agencyJobsApi.list()).rejects.toThrow('Your access scope does not allow this action.')
+            invokeMock.mockResolvedValueOnce({ data: null, error: { message: 'non-2xx', context: new Response(null, { status: 401 }) } })
+            await expect(agencyJobsApi.list()).rejects.toThrow('Sign-in is required.')
+        })
+
+        it('hides every other failure status behind the generic message', async () => {
+            invokeMock.mockResolvedValue({ data: null, error: { message: 'boom', context: new Response('secret detail', { status: 500 }) } })
+            await expect(agencyJobsApi.list()).rejects.toThrow('Failed to load jobs')
+        })
     })
 
     describe('agencyJobsApi.updateStatus', () => {
