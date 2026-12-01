@@ -12,6 +12,7 @@ import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { agencyJobsApi } from '../services/agencyPortalApi'
+import { JOB_ALREADY_ASSIGNED_MESSAGE } from '../services/agencyJobAssignCopy'
 // TO-143-D1 alias trap: agencyJobsApi is exported by BOTH agencyPortalApi.ts
 // (Edge function client, above) and agencySupabaseApi.ts (direct RLS client).
 // Consent-gated job creation MUST go through the DIRECT client or the call
@@ -177,7 +178,7 @@ export default function AgencyJobsPage() {
   // through its own Assign click; nothing is auto-assigned.
   const [showSuggestAll, setShowSuggestAll] = useState(false)
   const [suggestData, setSuggestData] = useState<SuggestAllData | null>(null)
-  const [suggestRowStatus, setSuggestRowStatus] = useState<Record<string, 'assigned' | 'failed' | 'stale'>>({})
+  const [suggestRowStatus, setSuggestRowStatus] = useState<Record<string, 'assigned' | 'failed' | 'stale' | 'already_assigned'>>({})
   const [suggestAssigningJobId, setSuggestAssigningJobId] = useState<string | null>(null)
   const suggestDialogRef = useRef<HTMLDivElement | null>(null)
   const suggestTriggerRef = useRef<HTMLElement | null>(null)
@@ -539,10 +540,15 @@ export default function AgencyJobsPage() {
         setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'stale' }))
         return
       }
-      await agencyJobsApi.assignDriver(jobId, driver.id)
+      // expectUnassigned: the database refuses (job unchanged) if another dispatcher assigned it in the meantime.
+      await agencyJobsApi.assignDriver(jobId, driver.id, { expectUnassigned: true })
       setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'assigned' }))
       fetchAgency()
     } catch (err) {
+      if (err instanceof Error && err.message === JOB_ALREADY_ASSIGNED_MESSAGE) {
+        setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'already_assigned' }))
+        return
+      }
       logger.error('Assign error:', err)
       setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'failed' }))
     } finally {
@@ -1126,9 +1132,14 @@ export default function AgencyJobsPage() {
                                 {status === 'failed' && (
                                   <p role="alert" className="text-red-600 dark:text-red-400">Failed to assign driver</p>
                                 )}
-                                {status === 'stale' ? (
+                                {status === 'already_assigned' && (
+                                  <p role="alert" className="text-amber-700 dark:text-amber-400">{JOB_ALREADY_ASSIGNED_MESSAGE}</p>
+                                )}
+                                {status === 'stale' || status === 'already_assigned' ? (
                                   <>
-                                    <p role="alert" className="text-amber-700 dark:text-amber-400">Already assigned, plan is out of date</p>
+                                    {status === 'stale' && (
+                                      <p role="alert" className="text-amber-700 dark:text-amber-400">Already assigned, plan is out of date</p>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => runSuggestAll(true)}

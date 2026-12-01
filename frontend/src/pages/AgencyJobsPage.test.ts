@@ -96,6 +96,7 @@ vi.mock('../components/MapViewWrapper', () => ({
 import AgencyJobsPage from './AgencyJobsPage'
 import { withGate, gateFor, sbError, SB003_ERROR } from '../components/billing/testGate'
 import type { BillingGate } from '../components/billing/BillingGate'
+import { JOB_ALREADY_ASSIGNED_MESSAGE } from '../services/agencyJobAssignCopy'
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -878,7 +879,7 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         await click(buttons(/Suggest trucks for all/)[0])
         await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
-        expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1')
+        expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1', { expectUnassigned: true })
         expect(text()).toContain('Assigned')
         expect(q('button[aria-label="Close suggested trucks dialog"]')).not.toBeNull()
         // mount, the job re-read before the write (finding 3), and the board refresh after success
@@ -895,6 +896,20 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
         expect(text()).toContain('Failed to assign driver')
         expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
+    })
+
+    it('a row refused as job_already_assigned shows the refresh message with Refresh plan and no Assign button', async () => {
+        h.assignDriver.mockRejectedValueOnce(new Error(JOB_ALREADY_ASSIGNED_MESSAGE))
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
+        expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1', { expectUnassigned: true })
+        expect(text()).toContain('This job was just assigned by someone else. Refresh the plan.')
+        expect(text()).not.toContain('Failed to assign driver')
+        expect(buttons(/Refresh plan/)).toHaveLength(1)
+        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).toBeNull()
     })
 
     it('Escape closes the dialog and returns focus to the Suggest trucks for all button', async () => {

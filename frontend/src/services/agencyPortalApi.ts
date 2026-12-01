@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { UserFacingError, portalDenialMessage, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
+import { JOB_ALREADY_ASSIGNED_MESSAGE } from './agencyJobAssignCopy'
 
 // ============= TYPES =============
 export interface AgencyJob {
@@ -356,6 +357,7 @@ const JOB_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.free
     driver_not_approved: 'This driver is not approved yet.',
     driver_not_employed: 'This driver is not employed by your agency. Add the driver in Drivers first.',
     job_has_reservation: 'This job already has a vehicle and driver reserved. Release the reservation first.',
+    job_already_assigned: JOB_ALREADY_ASSIGNED_MESSAGE,
 })
 
 const TRUCK_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
@@ -540,10 +542,17 @@ export const agencyJobsApi = {
         )
     },
 
-    async assignDriver(jobId: string, driverId: string): Promise<void> {
+    /**
+     * `expectUnassigned: true` asks the database to refuse (job_already_assigned, job unchanged) when the
+     * job already has a driver. The flag is only sent when true, so the normal Assign modal's RPC call
+     * stays byte-identical and keeps re-assigning.
+     */
+    async assignDriver(jobId: string, driverId: string, options: { expectUnassigned?: boolean } = {}): Promise<void> {
+        const args: Record<string, unknown> = { p_job_id: jobId, p_driver_id: driverId }
+        if (options.expectUnassigned === true) args.p_expect_unassigned = true
         await runPortalCommand(
             'agency_job_assign_driver',
-            { p_job_id: jobId, p_driver_id: driverId },
+            args,
             'Failed to assign driver',
             JOB_ASSIGN_DRIVER_REFUSALS
         )

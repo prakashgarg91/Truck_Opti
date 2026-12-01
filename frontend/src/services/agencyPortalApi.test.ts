@@ -324,6 +324,37 @@ describe('agencyPortalApi', () => {
                 .rejects.toThrow('Only pending or accepted jobs can be given a driver.')
         })
 
+        it('sends p_expect_unassigned only when expectUnassigned is true', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, state: 'assigned', job: { id: 'job_1' } },
+                error: null,
+            })
+
+            await agencyJobsApi.assignDriver('job_1', 'driver_1', { expectUnassigned: true })
+            expect(rpcMock).toHaveBeenLastCalledWith('agency_job_assign_driver', {
+                p_job_id: 'job_1',
+                p_driver_id: 'driver_1',
+                p_expect_unassigned: true,
+            })
+
+            await agencyJobsApi.assignDriver('job_1', 'driver_1', { expectUnassigned: false })
+            expect(rpcMock).toHaveBeenLastCalledWith('agency_job_assign_driver', {
+                p_job_id: 'job_1',
+                p_driver_id: 'driver_1',
+            })
+            expect(rpcMock.mock.lastCall?.[1]).not.toHaveProperty('p_expect_unassigned')
+        })
+
+        it('maps job_already_assigned to the refresh message', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: false, error: 'job_already_assigned' },
+                error: null,
+            })
+
+            await expect(agencyJobsApi.assignDriver('job_1', 'driver_1', { expectUnassigned: true }))
+                .rejects.toThrow('This job was just assigned by someone else. Refresh the plan.')
+        })
+
         it('maps driver_not_approved to the approved message', async () => {
             rpcMock.mockResolvedValue({
                 data: { ok: false, error: 'driver_not_approved' },

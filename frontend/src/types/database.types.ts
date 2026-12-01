@@ -2085,9 +2085,6 @@ isOneToOne: false
 "shipment_accepts_agency_jobs":
 { Args: { "p_shipment_id": string }; Returns: boolean
                            },
-"agency_job_assign_driver":
-{ Args: { "p_driver_id": string,"p_job_id": string }; Returns: Json
-                           },
 "agency_job_set_status":
 { Args: { "p_job_id": string,"p_status": string }; Returns: Json
                            },
@@ -2356,6 +2353,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "driver_id": string,"full_name": string,"phone": string,"home_city": string,"vehicle_type": string,"rating": number,"total_trips": number,"truck_id": string,"truck_rc_number": string,"employed_since": string
             }[]
+                           },
+"agency_job_assign_driver":
+{ Args: { "p_driver_id": string,"p_expect_unassigned"?: boolean,"p_job_id": string }; Returns: Json
                            }
           }
           Enums: {
