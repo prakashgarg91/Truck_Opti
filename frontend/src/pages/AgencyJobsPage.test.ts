@@ -826,3 +826,133 @@ describe('AgencyJobsPage Assign Driver dialog focus and keyboard', () => {
         expect(dialog()!.contains(document.activeElement)).toBe(true)
     })
 })
+
+describe('AgencyJobsPage suggest trucks for all', () => {
+    // Accepted job without a driver: the aggregate trigger for the plan.
+    const heavy = (weight: number) =>
+        row({
+            id: 'job-a',
+            status: 'accepted',
+            shipments: { shipment_id: 'SHIP-REF-1', origin: 'Mumbai', destination: 'Pune', total_weight: weight, estimated_cost: 999 },
+        })
+
+    async function keydown(target: HTMLElement, key: string, shiftKey = false) {
+        await act(async () => {
+            target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
+        })
+    }
+
+    it('hides the button when no accepted job is waiting for a driver', async () => {
+        h.list.mockResolvedValue([
+            row({ id: 'job-p', status: 'pending' }),
+            row({ id: 'job-d', status: 'accepted', driver_id: 'driver-1' }),
+        ])
+        await mountPage()
+        expect(buttons(/Suggest trucks for all/)).toHaveLength(0)
+    })
+
+    it('opens a modal dialog listing one suggestion with the plan reasons and the caveat line', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        const trigger = buttons(/Suggest trucks for all/)[0]
+        expect(trigger).toBeTruthy()
+        trigger.focus()
+        await click(trigger)
+        const dialog = q('[role="dialog"]') as HTMLElement
+        expect(dialog.getAttribute('aria-modal')).toBe('true')
+        expect(document.getElementById(dialog.getAttribute('aria-labelledby') as string)?.textContent).toBe('Suggested trucks for all jobs')
+        expect(text()).toContain('Based on type, capacity, documents, reservations and current jobs. Distance is not considered.')
+        expect(text()).toContain('Ravi Kumar')
+        expect(text()).toContain('Eicher 14ft (3T) • RC-123')
+        expect(text()).toContain('Carries 40% of rated capacity (1,200 kg of 3,000 kg)')
+        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
+        expect(h.getAssignableDrivers).toHaveBeenCalledTimes(1)
+    })
+
+    it('Assign on a suggestion calls assignDriver(job, driver) once, marks the row and keeps the dialog open', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
+        expect(h.assignDriver).toHaveBeenCalledTimes(1)
+        expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1')
+        expect(text()).toContain('Assigned')
+        expect(q('button[aria-label="Close suggested trucks dialog"]')).not.toBeNull()
+        expect(h.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('a failed row assignment shows the error next to the row and keeps the Assign button', async () => {
+        h.assignDriver.mockRejectedValueOnce(new Error('edge down'))
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
+        expect(h.assignDriver).toHaveBeenCalledTimes(1)
+        expect(text()).toContain('Failed to assign driver')
+        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
+    })
+
+    it('Escape closes the dialog and returns focus to the Suggest trucks for all button', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        const trigger = buttons(/Suggest trucks for all/)[0]
+        trigger.focus()
+        await click(trigger)
+        expect(q('[role="dialog"]')).not.toBeNull()
+        await keydown(document.activeElement as HTMLElement, 'Escape')
+        expect(q('[role="dialog"]')).toBeNull()
+        expect(document.activeElement).toBe(trigger)
+    })
+
+    it('Tab and Shift+Tab stay inside the dialog at both ends', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        const dialog = q('[role="dialog"][aria-labelledby="suggest-trucks-title"]') as HTMLElement
+        const items = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled])'))
+        const first = items[0]
+        const last = items[items.length - 1]
+        last.focus()
+        await keydown(last, 'Tab')
+        expect(document.activeElement).toBe(first)
+        await keydown(first, 'Tab', true)
+        expect(document.activeElement).toBe(last)
+        expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+
+    it('lists jobs no truck could take, with the plan reason', async () => {
+        h.list.mockResolvedValue([heavy(9000)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        expect(text()).toContain('No truck suggested')
+        expect(text()).toContain('No single truck can carry 9,000 kg')
+        expect(text()).toContain('short by 6,000 kg')
+        expect(q('button[aria-label^="Assign "]')).toBeNull()
+    })
+
+    it('skips trucks whose driver already runs an active job and says so', async () => {
+        h.list.mockResolvedValue([
+            row({ id: 'job-busy', status: 'accepted', driver_id: 'driver-1' }),
+            heavy(1200),
+        ])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        expect(q('button[aria-label^="Assign "]')).toBeNull()
+        expect(text()).toContain('Already on a job')
+    })
+
+    it('is disabled with an explanation once dispatch is locked', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        await mountPage(gateFor('expired'))
+        const b = buttons(/Suggest trucks for all/)[0] as HTMLButtonElement
+        expect(b.disabled).toBe(true)
+        expect(b.title).toContain('dispatch is locked')
+    })
+})
