@@ -20,6 +20,30 @@ describe('agency staff route access (mirrors the SQL scope lists)', () => {
     }
   })
 
+  it('fuel and tyres: every scope reads, only fleet manager and finance act', () => {
+    for (const scope of ['dispatcher', 'fleet_manager', 'finance', 'viewer']) {
+      expect(canReadRoute('/agency/fuel', staff(scope))).toBe(true)
+      expect(canReadRoute('/agency/tyres', staff(scope))).toBe(true)
+    }
+    for (const scope of ['dispatcher', 'viewer']) {
+      expect(canActOnRoute('/agency/fuel', staff(scope))).toBe(false)
+      expect(canActOnRoute('/agency/tyres', staff(scope))).toBe(false)
+    }
+    for (const scope of ['fleet_manager', 'finance']) {
+      expect(canActOnRoute('/agency/fuel', staff(scope))).toBe(true)
+      expect(canActOnRoute('/agency/tyres', staff(scope))).toBe(true)
+    }
+  })
+
+  it('availability is for dispatcher and fleet manager only; reports and routes are open to every scope', () => {
+    for (const scope of ['finance', 'viewer']) expect(canReadRoute('/agency/availability', staff(scope))).toBe(false)
+    for (const scope of ['dispatcher', 'fleet_manager']) expect(canReadRoute('/agency/availability', staff(scope))).toBe(true)
+    for (const scope of ['dispatcher', 'fleet_manager', 'finance', 'viewer']) {
+      expect(canReadRoute('/agency/reports', staff(scope))).toBe(true)
+      expect(canReadRoute('/agency/routes', staff(scope))).toBe(true)
+    }
+  })
+
   it('drivers list: viewer cannot read it (server portal scope), every other scope can', () => {
     expect(canReadRoute('/agency/drivers', staff('viewer'))).toBe(false)
     for (const scope of ['dispatcher', 'fleet_manager', 'finance']) expect(canReadRoute('/agency/drivers', staff(scope))).toBe(true)

@@ -49,6 +49,13 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/invoices': { read: ALL, act: ['finance'] },
   '/agency/expenses': { read: ALL, act: ['fleet_manager', 'finance'] },
   '/agency/tracking': { read: ALL, act: ['dispatcher', 'fleet_manager'] },
+  // Fuel logs and tyres: every staff scope reads; only fleet managers and finance write (database commands refuse anyone else).
+  '/agency/fuel': { read: ALL, act: ['fleet_manager', 'finance'] },
+  '/agency/tyres': { read: ALL, act: ['fleet_manager', 'finance'] },
+  '/agency/routes': { read: ALL, act: ALL },
+  // Reports read fuel logs, tyres and expenses (all readable by every scope); availability uses the assignable-trucks read (dispatcher, fleet_manager).
+  '/agency/reports': { read: ALL, act: ALL },
+  '/agency/availability': { read: ['dispatcher', 'fleet_manager'], act: ['dispatcher', 'fleet_manager'] },
   '/agency/payroll': { read: ['finance'], act: ['finance'] },
   '/agency/erp': { read: ['dispatcher'], act: ['dispatcher'] },
   '/subscription': { read: ALL, act: 'owner' },
