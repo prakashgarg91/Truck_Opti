@@ -352,3 +352,6 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 - Staging re-seeded (free 8,000 kg truck MH12SM41800 with Smoke Driver Free, BLOCK job unassigned, reservation window refreshed). Hosted journey n4, n8-n11 pass (n11 SKIP: no driver without a truck). Hosted smoke 135/135 after the new function; the smoke payroll period is now the fixed day 2026-11-30 because journey-closed periods are permanent and overlapped the old "previous month".
 - Pilot redeployed (index-DOO9FgQc.js, chunk agencyPortalApi-C80jGwCT.js carries the guard).
 - Limits: the guard is untested under a real concurrent race (sequential tests; FOR UPDATE row lock serialises); a pending (not accepted) job is also refused with job_already_assigned when the guard is on.
+
+## 2026-12-01 checkpoint 9 (final): jobs refusal fix on the pilot
+- 8f3d5864 (a 401/403 from the jobs read stays a denial message) is live: pilot bundle index-DpOHOf1b.js on app.truckopti.in and pages.dev. Everything agent-doable from the day is now on main and on the pilot. Nothing is left that an agent can do without the owner or a vendor.
