@@ -755,8 +755,11 @@ async function run() {
       p_truck_id: S.truckId, p_category: 'fuel', p_amount_paise: 250000, p_spent_on: iso(today), p_note: 'staging smoke', p_idempotency_key: `smoke-exp-${tag}`,
     }))
   })
-  const pStart = iso(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1)))
-  const pEnd = iso(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0)))
+  // Fixed single finished day: browser journeys closed 2026-11-01..11-15 and 11-16..11-29 on this staging agency and closed periods
+  // are permanent, so the old 'previous month' (Nov) overlaps them, and a period must be finished before it can be closed.
+  // 2026-11-30 is the one day left after them. Re-running is idempotent (same period).
+  const pStart = '2026-11-30'
+  const pEnd = '2026-11-30'
   await check('payroll-open', `owner agency_payroll_open_period ${pStart}..${pEnd}`, async () => {
     const r = await rpc(tok('OWNER'), 'agency_payroll_open_period', { p_period_start: pStart, p_period_end: pEnd, p_idempotency_key: `smoke-po-${tag}` })
     must(r.status === 200, describe(r))
