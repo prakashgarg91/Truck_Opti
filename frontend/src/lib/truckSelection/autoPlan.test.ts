@@ -80,6 +80,16 @@ describe('autoPlan assignment', () => {
 })
 
 describe('autoPlan busy trucks', () => {
+  // Finding 5: the same truck id listed twice must be planned once.
+  it('a truck id listed twice is planned once, so the second order gets no truck', () => {
+    const result = autoPlan(
+      [order({ orderId: 'o1', weightKg: 2000 }), order({ orderId: 'o2', weightKg: 1000 })],
+      [truck({ id: 't1', capacityKg: 3000 }), truck({ id: 't1', capacityKg: 3000 })]
+    )
+    expect(result.assignments.map((a) => [a.orderId, a.truckId])).toEqual([['o1', 't1']])
+    expect(result.unassigned.map((u) => u.orderId)).toEqual(['o2'])
+  })
+
   it('excludes busy trucks up front and names them with the busy reason', () => {
     const result = autoPlan([order({ orderId: 'o1' })], [truck({ id: 't1', label: 'Ashok • MH01' })], {
       busyTruckIds: new Set(['t1']),

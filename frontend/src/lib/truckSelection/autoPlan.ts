@@ -118,9 +118,13 @@ export function autoPlan(
   const truckList = (Array.isArray(trucks) ? trucks : []).filter((t) => usableId(t?.id))
   const busy = toBusySet(options.busyTruckIds)
 
+  // A truck id listed twice is one truck: keep the first row so it is planned once.
+  const seenTruckIds = new Set<string>()
   const freePool: TruckCandidate[] = []
   const busyTrucks: TruckCandidate[] = []
   for (const truck of truckList) {
+    if (seenTruckIds.has(truck.id)) continue
+    seenTruckIds.add(truck.id)
     if (busy.has(truck.id)) busyTrucks.push(truck)
     else freePool.push(truck)
   }

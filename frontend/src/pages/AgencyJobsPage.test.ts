@@ -753,7 +753,8 @@ describe('AgencyJobsPage suggested trucks', () => {
         await mountPage()
         await click(buttons(/Assign Driver/)[0])
         const caveat = (q('section[aria-labelledby="suggested-trucks-title"]') as HTMLElement).textContent ?? ''
-        expect(caveat).toContain('PUC and permit expiry')
+        expect(caveat).not.toContain('PUC')
+        expect(caveat).not.toContain('permit expiry')
         expect(caveat).toContain('live location')
         expect(caveat).not.toContain('Based on truck type')
     })
@@ -880,7 +881,8 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1')
         expect(text()).toContain('Assigned')
         expect(q('button[aria-label="Close suggested trucks dialog"]')).not.toBeNull()
-        expect(h.list).toHaveBeenCalledTimes(2)
+        // mount, the job re-read before the write (finding 3), and the board refresh after success
+        expect(h.list).toHaveBeenCalledTimes(3)
     })
 
     it('a failed row assignment shows the error next to the row and keeps the Assign button', async () => {
@@ -954,5 +956,87 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         const b = buttons(/Suggest trucks for all/)[0] as HTMLButtonElement
         expect(b.disabled).toBe(true)
         expect(b.title).toContain('dispatch is locked')
+    })
+
+    const TRUCK_SUNITA_BULK: Row = {
+        id: 'truck-4',
+        vehicle_type: 'eicher_14ft',
+        rc_number: 'RC-321',
+        driver_id: 'driver-4',
+        drivers: { id: 'driver-4', full_name: 'Sunita Devi', phone: '9000000001', rating: 4.2 },
+    }
+
+    // Finding 1: the bulk flow must carry the PUC and permit expiry it advertises.
+    it('a truck whose PUC and permit expired two weeks ago is not offered Assign in the bulk plan', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        const expired: Row = { ...TRUCK_RAVI, payload_kg: 3000, puc_expiry: '2026-10-23', permit_expiry: '2026-10-23' }
+        h.getAssignableDrivers.mockResolvedValue([expired])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).toBeNull()
+        expect(text()).toContain('PUC expired on 2026-10-23')
+        expect(text()).toContain('Permit expired on 2026-10-23')
+    })
+
+    // Finding 2: a job with no schedule is also checked against the plan instant (now).
+    it('a truck reserved now or with an insurance expiry before now is excluded from the bulk plan, with reasons', async () => {
+        vi.setSystemTime(new Date('2026-12-01T08:00:00Z'))
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted', created_at: '2026-11-25T12:00:00Z', shipments: heavy(1200).shipments })])
+        const busyNow: Row = {
+            ...TRUCK_RAVI,
+            insurance_expiry: '2026-11-28',
+            reserved_windows: [{ start: '2026-12-01T07:00:00Z', end: '2026-12-01T18:00:00Z' }],
+        }
+        h.getAssignableDrivers.mockResolvedValue([busyNow])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        expect(q('button[aria-label^="Assign "]')).toBeNull()
+        expect(text()).toContain('Already reserved 2026-12-01T07:00:00.000Z')
+        expect(text()).toContain('Insurance expires 2026-11-28, before the 2026-12-02 drop')
+    })
+
+    // Finding 3: a stale plan must never overwrite a job another dispatcher already assigned.
+    it('Assign from a stale plan does not assign when the job now has a driver, and offers Refresh plan', async () => {
+        h.list.mockResolvedValueOnce([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted', driver_id: 'driver-9', shipments: heavy(1200).shipments })])
+        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
+        expect(h.assignDriver).not.toHaveBeenCalled()
+        expect(text()).toContain('Already assigned, plan is out of date')
+        expect(buttons(/^Refresh plan$/)).toHaveLength(1)
+    })
+
+    it('Refresh plan after a stale assign replans from the current jobs and drops the taken job', async () => {
+        h.list.mockResolvedValueOnce([heavy(1200)])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted', driver_id: 'driver-9', shipments: heavy(1200).shipments })])
+        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
+        await click(buttons(/^Refresh plan$/)[0])
+        expect(text()).not.toContain('Already assigned, plan is out of date')
+        expect(q('button[aria-label^="Assign "]')).toBeNull()
+    })
+
+    // Finding 4: a response from a closed dialog must not replace the plan of a reopened one.
+    it('a driver list from a closed dialog is ignored when the reopened dialog has already loaded', async () => {
+        h.list.mockResolvedValue([heavy(1200)])
+        let resolveFirst: (value: unknown) => void = () => {}
+        h.getAssignableDrivers
+            .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve }))
+            .mockResolvedValueOnce([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Suggest trucks for all/)[0])
+        await click(q('button[aria-label="Close suggested trucks dialog"]') as HTMLButtonElement)
+        await click(buttons(/Suggest trucks for all/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
+        await act(async () => {
+            resolveFirst([TRUCK_SUNITA_BULK])
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
+        expect(text()).not.toContain('Sunita Devi')
     })
 })

@@ -57,6 +57,8 @@ interface AvailableDriver {
   maintenance_blocked: boolean | null
   insurance_expiry: string | null
   fitness_expiry: string | null
+  puc_expiry: string | null
+  permit_expiry: string | null
   reserved_windows: Array<{ start: string; end: string }>
 }
 
@@ -99,14 +101,16 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 
 // Shared adapters: the Assign Driver modal scores one job, the suggest-all
 // dialog plans every unassigned accepted job. See lib/truckSelection.
-const orderOfJob = (job: AgencyJob) =>
+// planAt is passed only by the bulk plan: the job has no schedule, so its window
+// must also reach the instant the plan is made.
+const orderOfJob = (job: AgencyJob, planAt?: string) =>
   orderFromJob({
     weightKg: job.weight_kg,
     origin: job.origin,
     destination: job.destination,
     vehicleType: job.vehicle_type,
     offeredAt: job.offered_at,
-  })
+  }, planAt)
 
 const candidateOfDriver = (d: AvailableDriver) =>
   candidateFromAssignableTruck({
@@ -119,8 +123,14 @@ const candidateOfDriver = (d: AvailableDriver) =>
     maintenanceBlocked: d.maintenance_blocked,
     insuranceExpiry: d.insurance_expiry,
     fitnessExpiry: d.fitness_expiry,
+    pucExpiry: d.puc_expiry,
+    permitExpiry: d.permit_expiry,
     reservedWindows: d.reserved_windows,
   })
+
+// Accepted jobs still waiting for a driver: what the suggest-all dialog plans.
+const unassignedAcceptedOf = (list: readonly AgencyJob[]) =>
+  list.filter((j) => j.status === 'accepted' && !j.driver_id)
 
 // Snapshot of one autoPlan run shown in the suggest-all dialog: rows keep the
 // job they were planned from, so assigning a row never reshuffles the table.
@@ -167,10 +177,13 @@ export default function AgencyJobsPage() {
   // through its own Assign click; nothing is auto-assigned.
   const [showSuggestAll, setShowSuggestAll] = useState(false)
   const [suggestData, setSuggestData] = useState<SuggestAllData | null>(null)
-  const [suggestRowStatus, setSuggestRowStatus] = useState<Record<string, 'assigned' | 'failed'>>({})
+  const [suggestRowStatus, setSuggestRowStatus] = useState<Record<string, 'assigned' | 'failed' | 'stale'>>({})
   const [suggestAssigningJobId, setSuggestAssigningJobId] = useState<string | null>(null)
   const suggestDialogRef = useRef<HTMLDivElement | null>(null)
   const suggestTriggerRef = useRef<HTMLElement | null>(null)
+  // Latest driver-list request. A response only updates state while its id is still
+  // the latest, so a response from a closed or superseded dialog cannot replace the plan.
+  const driversRequest = useRef(0)
 
   // Track Live Modal State
   const [showTrackModal, setShowTrackModal] = useState(false)
@@ -250,8 +263,9 @@ export default function AgencyJobsPage() {
     }
   }
 
-  const fetchAgency = useCallback(async () => {
-    if (!user?.id) return
+  // Resolves with the mapped job board, or null when it could not be loaded.
+  const fetchAgency = useCallback(async (): Promise<AgencyJob[] | null> => {
+    if (!user?.id) return null
     setLoadError(false)
     try {
       const jobs = await agencyJobsApi.list()
@@ -290,10 +304,12 @@ export default function AgencyJobsPage() {
         }
       })
       setJobs(mapped)
+      return mapped
     } catch (e) {
       logger.error('[AgencyJobsPage] fetchAgency failed:', e)
       toast.error('Failed to load jobs')
       setLoadError(true)
+      return null
     } finally {
       setLoading(false)
     }
@@ -302,8 +318,12 @@ export default function AgencyJobsPage() {
   useEffect(() => { fetchAgency() }, [fetchAgency])
 
   // Fetch available drivers when modal opens. Resolves with the loaded list, or
-  // null when the load failed — the suggest-all dialog plans from that value.
-  const fetchAvailableDrivers = async (): Promise<AvailableDriver[] | null> => {
+  // null when the load failed or the request was superseded — the suggest-all
+  // dialog plans from that value. Only the latest request may set state.
+  const fetchAvailableDrivers = async (
+    requestId: number = ++driversRequest.current,
+  ): Promise<AvailableDriver[] | null> => {
+    const isLatest = () => requestId === driversRequest.current
     setDriversLoading(true)
     setDriversError(false)
     try {
@@ -324,19 +344,23 @@ export default function AgencyJobsPage() {
           maintenance_blocked: t.maintenance_blocked ?? null,
           insurance_expiry: t.insurance_expiry ?? null,
           fitness_expiry: t.fitness_expiry ?? null,
+          puc_expiry: t.puc_expiry ?? null,
+          permit_expiry: t.permit_expiry ?? null,
           reserved_windows: t.reserved_windows ?? [],
         }
       }).filter(d => d.id)
 
+      if (!isLatest()) return null
       setAvailableDrivers(drivers)
       return drivers
     } catch (_error) {
+      if (!isLatest()) return null
       setAvailableDrivers([])
       setDriversError(true)
       toast.error('Failed to load drivers')
       return null
     } finally {
-      setDriversLoading(false)
+      if (isLatest()) setDriversLoading(false)
     }
   }
 
@@ -350,6 +374,8 @@ export default function AgencyJobsPage() {
   }
 
   const closeAssignModal = () => {
+    driversRequest.current += 1
+    setDriversLoading(false)
     setShowAssignModal(false)
     setSelectedJob(null)
   }
@@ -419,23 +445,26 @@ export default function AgencyJobsPage() {
   }
 
   // Accepted jobs still waiting for a driver: what the suggest-all dialog plans.
-  const unassignedAcceptedJobs = jobs.filter((j) => j.status === 'accepted' && !j.driver_id)
+  const unassignedAcceptedJobs = unassignedAcceptedOf(jobs)
 
   // Plans every unassigned accepted job against the loaded trucks. Trucks whose
-  // driver already runs an active job never enter the pool (busyTruckIds).
-  const buildSuggestAllData = (drivers: AvailableDriver[]): SuggestAllData => {
+  // driver already runs an active job never enter the pool (busyTruckIds). The
+  // plan instant is read here, so reservations and document expiry are checked
+  // against now as well as the job's offer window.
+  const buildSuggestAllData = (drivers: AvailableDriver[], jobList: readonly AgencyJob[]): SuggestAllData => {
+    const planAt = new Date().toISOString()
     const plan = autoPlan(
-      unassignedAcceptedJobs.map((job) => ({ ...orderOfJob(job), orderId: job.id })),
+      unassignedAcceptedOf(jobList).map((job) => ({ ...orderOfJob(job, planAt), orderId: job.id })),
       drivers.map(candidateOfDriver),
       {
         busyTruckIds: busyTruckIds(
-          jobs,
+          jobList,
           drivers.map((d) => ({ id: d.truck_id, driver_id: d.id })),
         ),
         typeLabel: vehicleTypeLabel,
       },
     )
-    const jobById = new Map(jobs.map((j) => [j.id, j]))
+    const jobById = new Map(jobList.map((j) => [j.id, j]))
     return {
       suggestions: plan.assignments.flatMap((a) => {
         const job = jobById.get(a.orderId)
@@ -448,21 +477,40 @@ export default function AgencyJobsPage() {
     }
   }
 
-  const runSuggestAll = async () => {
+  // refreshJobs re-reads the job board first (used by Refresh plan after a stale
+  // row). Otherwise the plan uses the board already on screen.
+  const runSuggestAll = async (refreshJobs: boolean) => {
+    const requestId = ++driversRequest.current
+    const isLatest = () => requestId === driversRequest.current
     setSuggestData(null)
     setSuggestRowStatus({})
-    const drivers = await fetchAvailableDrivers()
-    if (drivers !== null) setSuggestData(buildSuggestAllData(drivers))
+    let planJobs: AgencyJob[] | null = jobs
+    if (refreshJobs) {
+      setDriversLoading(true)
+      planJobs = await fetchAgency()
+      if (!isLatest()) return
+      if (planJobs === null) {
+        setDriversLoading(false)
+        setDriversError(true)
+        return
+      }
+    }
+    const drivers = await fetchAvailableDrivers(requestId)
+    if (drivers !== null && isLatest() && planJobs !== null) {
+      setSuggestData(buildSuggestAllData(drivers, planJobs))
+    }
   }
 
   const openSuggestAll = async () => {
     const active = document.activeElement
     if (active instanceof HTMLElement && active !== document.body) suggestTriggerRef.current = active
     setShowSuggestAll(true)
-    await runSuggestAll()
+    await runSuggestAll(false)
   }
 
   const closeSuggestAll = () => {
+    driversRequest.current += 1
+    setDriversLoading(false)
     setShowSuggestAll(false)
     setSuggestData(null)
     setSuggestRowStatus({})
@@ -479,10 +527,18 @@ export default function AgencyJobsPage() {
     wasSuggestOpen.current = showSuggestAll
   }, [showSuggestAll])
 
-  // One suggestion at a time; a row is only ever assigned by its own click.
+  // One suggestion at a time; a row is only ever assigned by its own click. The
+  // job is re-read first: if another dispatcher gave it a driver or it is no
+  // longer an unassigned accepted job, the plan is stale and nothing is written.
   const handleSuggestAssign = async (jobId: string, driver: AvailableDriver) => {
     setSuggestAssigningJobId(jobId)
     try {
+      const fresh = (await agencyJobsApi.list()) as unknown as AgencyPortalJobRow[] | null
+      const current = (fresh ?? []).find((r) => r.id === jobId)
+      if (!current || current.status !== 'accepted' || current.driver_id) {
+        setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'stale' }))
+        return
+      }
       await agencyJobsApi.assignDriver(jobId, driver.id)
       setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'assigned' }))
       fetchAgency()
@@ -884,7 +940,7 @@ export default function AgencyJobsPage() {
                     Suggested trucks
                   </h3>
                   <p className="text-xs text-slate-500 mb-2">
-                    Not checked here: PUC and permit expiry, the truck's live location (distance to pickup is unknown), and jobs assigned directly without a reservation. Confirm these before assigning.
+                    Not checked here: the truck's live location (distance to pickup is unknown), and jobs assigned directly without a reservation. Confirm these before assigning.
                   </p>
                   {driversLoading ? (
                     <p role="status" className="text-sm text-slate-500">Finding the best trucks...</p>
@@ -1020,7 +1076,7 @@ export default function AgencyJobsPage() {
                   <span>Could not load suggestions.</span>
                   <button
                     type="button"
-                    onClick={() => runSuggestAll()}
+                    onClick={() => runSuggestAll(false)}
                     className={`min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 ${FOCUS_RING}`}
                   >
                     Try again
@@ -1070,16 +1126,30 @@ export default function AgencyJobsPage() {
                                 {status === 'failed' && (
                                   <p role="alert" className="text-red-600 dark:text-red-400">Failed to assign driver</p>
                                 )}
-                                <button
-                                  type="button"
-                                  aria-label={`Assign ${driver?.driver_name ?? 'this truck'} to ${jobRef}`}
-                                  onClick={() => { if (driver) handleSuggestAssign(row.job.id, driver) }}
-                                  disabled={!driver || suggestAssigningJobId !== null || !gate.canDispatch}
-                                  title={gate.dispatchTitle}
-                                  className={`min-h-[44px] px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
-                                >
-                                  Assign
-                                </button>
+                                {status === 'stale' ? (
+                                  <>
+                                    <p role="alert" className="text-amber-700 dark:text-amber-400">Already assigned, plan is out of date</p>
+                                    <button
+                                      type="button"
+                                      onClick={() => runSuggestAll(true)}
+                                      disabled={driversLoading}
+                                      className={`min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 ${FOCUS_RING}`}
+                                    >
+                                      Refresh plan
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    aria-label={`Assign ${driver?.driver_name ?? 'this truck'} to ${jobRef}`}
+                                    onClick={() => { if (driver) handleSuggestAssign(row.job.id, driver) }}
+                                    disabled={!driver || suggestAssigningJobId !== null || !gate.canDispatch}
+                                    title={gate.dispatchTitle}
+                                    className={`min-h-[44px] px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                                  >
+                                    Assign
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>

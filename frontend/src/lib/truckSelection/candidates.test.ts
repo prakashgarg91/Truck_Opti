@@ -270,6 +270,16 @@ describe('orderFromJob', () => {
     })
   })
 
+  // Finding 2: a job with no schedule also has to clear the plan instant.
+  it('with a plan instant, the drop-by is the later of the offer and the plan time plus the trip window', () => {
+    const order = orderFromJob(
+      { weightKg: 1200, origin: 'Mumbai', destination: 'Pune', vehicleType: '', offeredAt: '2026-11-25T12:00:00Z' },
+      '2026-12-01T08:00:00Z'
+    )
+    expect(order.pickupAt).toBe('2026-11-25T12:00:00Z')
+    expect(order.dropBy).toBe('2026-12-02T08:00:00.000Z')
+  })
+
   it('treats a job with no vehicle type as any type', () => {
     expect(
       orderFromJob({ weightKg: 1, origin: 'A', destination: 'B', vehicleType: '', offeredAt: '2026-11-05T12:00:00Z' })

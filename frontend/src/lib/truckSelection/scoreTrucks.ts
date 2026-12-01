@@ -123,7 +123,7 @@ export interface RankResult {
   readonly explanation: string | null
 }
 
-const DEFAULT_TRIP_HOURS = 24
+export const DEFAULT_TRIP_HOURS = 24
 const DEFAULT_MAX_KM = 500
 const EARTH_RADIUS_KM = 6371
 const IDEAL_MIN = 0.7

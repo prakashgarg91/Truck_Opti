@@ -1,4 +1,4 @@
-import type { TruckCandidate, TruckOrder } from './scoreTrucks'
+import { DEFAULT_TRIP_HOURS, type TruckCandidate, type TruckOrder } from './scoreTrucks'
 
 /**
  * Rated payload per catalog vehicle code, in kg, taken from the tonnage printed
@@ -90,8 +90,21 @@ export interface JobForSuggestion {
   readonly offeredAt: string
 }
 
-/** Builds the scorer order for one agency job. Cities only: the job carries no coordinates. */
-export function orderFromJob(job: JobForSuggestion): TruckOrder {
+/**
+ * Builds the scorer order for one agency job. Cities only: the job carries no coordinates.
+ *
+ * The job has no schedule, so its window starts at the offer. When the caller passes
+ * planAt (the instant the plan is made), the window also has to reach that instant: the
+ * drop-by becomes the later of offer and planAt, plus the default trip window. Reservations
+ * and document expiry are then checked against both the job window and the plan time.
+ */
+export function orderFromJob(job: JobForSuggestion, planAt?: string): TruckOrder {
+  const offeredMs = Date.parse(job.offeredAt)
+  const planMs = planAt === undefined ? Number.NaN : Date.parse(planAt)
+  const dropBy =
+    Number.isFinite(offeredMs) && Number.isFinite(planMs)
+      ? new Date(Math.max(offeredMs, planMs) + DEFAULT_TRIP_HOURS * 3_600_000).toISOString()
+      : null
   return {
     weightKg: job.weightKg,
     volumeCbm: null,
@@ -99,6 +112,6 @@ export function orderFromJob(job: JobForSuggestion): TruckOrder {
     drop: { city: job.destination },
     requiredType: job.vehicleType.trim() || null,
     pickupAt: job.offeredAt,
-    dropBy: null,
+    dropBy,
   }
 }
