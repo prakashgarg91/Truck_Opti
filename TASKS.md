@@ -329,3 +329,8 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 - Payroll: a successfully closed period is shown closed immediately (d9a56f77). Still unproven on hosted data.
 - Pilot redeployed with all of the above (bundle index-BroukMpw.js on app.truckopti.in and pages.dev).
 - Open and owner-side: phone sign-in with the owner's own Google account; real SAP/Busy/Tally sample files and test imports; owner decisions (expiry blocking, reservations, fuel entry, payroll advance booking); Razorpay test secrets, pilot DB password + backup rehearsal, Sentry DSN. Not possible today: nationwide live truck list, native two-way connectors, live payments, Play Store release.
+
+## 2026-12-01 resume note (swarm day 2)
+- Goal: GLM-5.3-Flash swarm builds the remaining agent-doable features in ~2 hours: ready-made reports page (truck cost, fuel efficiency, tyres, expense summary + CSV), PUC/permit blocking and busy-truck exclusion in truck suggestions, auto-plan for many orders, truck availability board with 60 s refresh.
+- Manifest: D:/tmp/briefs-day2/manifest.json (integration repo E:/scratch/truckopti-swarm3, base snapshot E:/scratch/truckopti-base4). Run log: D:/tmp/swarm-day2.log. Resume: `python D:/Github/0.dev-matrix/data/ai-work-factory/owner-tools/swarm/ultra.py go D:/tmp/briefs-day2/manifest.json`.
+- Landing: audit the swarm result in the integration repo (full vitest + tsc + eslint), cherry-pick/ff into main, wire routes/menu (App.tsx, AgencyLayout, tests) in the main session, deploy the pilot.
