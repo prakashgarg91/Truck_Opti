@@ -607,6 +607,12 @@ const NEW_MD = join(REPO, 'evidence', 'staging', 'hosted-journey-new-features-2.
 // NEW_ONLY=1 runs only the new-feature steps (n*) and writes only the -2 evidence files.
 const NEW_ONLY = process.env.NEW_ONLY === '1'
 const ONLY_STEPS = process.env.ONLY_STEPS ? process.env.ONLY_STEPS.split(',').map((s) => s.trim()).filter(Boolean) : null
+// n8.* to n11.* (reports, availability, suggest-all, drivers). When every ONLY_STEPS id is one of these, the run
+// skips the older journey and writes its own evidence pair, hosted-journey-new-pages.{md,json}.
+const PAGE_STEP = /^n(8|9|10|11)\./
+const PAGES_ONLY = ONLY_STEPS !== null && ONLY_STEPS.length > 0 && ONLY_STEPS.every((s) => PAGE_STEP.test(s))
+const PAGES_JSON = join(REPO, 'evidence', 'staging', 'hosted-journey-new-pages.json')
+const PAGES_MD = join(REPO, 'evidence', 'staging', 'hosted-journey-new-pages.md')
 // Payroll period opened and closed by n6.02. Must end before today (IST) and start on or after the latest closed period.
 const PAYROLL_START = process.env.PAYROLL_PERIOD_START ?? '2026-11-01'
 const PAYROLL_END = process.env.PAYROLL_PERIOD_END ?? '2026-11-15'
@@ -1230,6 +1236,371 @@ async function runNewFeatures(browser, inputs) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// n8.* reports, n9.* truck availability, n10.* suggest-all dialog, n11.* drivers (2026-12-01). Agency owner, real
+// browser, desktop 1366x850 unless a step says otherwise. Pages are opened from the sidebar entry, not by deep link.
+// The phone reflow checks (390x844) deep-link, because they only test the document width.
+// ---------------------------------------------------------------------------------------------------------------
+const TAB_NAMES = { truckCost: 'Truck cost', fuel: 'Fuel efficiency', tyres: 'Tyres', expenseSummary: 'Expense summary' }
+const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+const isoMinus = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+
+/** Clicks the sidebar entry (desktop layout) and waits for the route to change. */
+async function openFromSidebar(ctx, label, path) {
+  const p = ctx.page
+  const link = p.locator('aside').getByRole('link', { name: label, exact: true }).first()
+  await link.waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+  await link.click({ timeout: STEP_TIMEOUT })
+  await p.waitForURL((u) => new URL(u).pathname === path, { timeout: STEP_TIMEOUT })
+  await p.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
+}
+
+/** Clicks a Download CSV button and returns the file name, the text (BOM stripped), its header line and line count. */
+async function csvFrom(ctx, testId) {
+  const dl = await downloadVia(ctx, () => ctx.page.getByTestId(testId).click({ timeout: STEP_TIMEOUT }))
+  const text = dl.text.charCodeAt(0) === 0xfeff ? dl.text.slice(1) : dl.text
+  const lines = text.trim() ? text.trim().split(/\r?\n/) : []
+  return { name: dl.name, lines: lines.length, header: lines[0] ?? '' }
+}
+
+/** Body rows of the report section labelled by sectionId; each row is its cells joined with " | ". */
+async function sectionRows(ctx, sectionId) {
+  return ctx.page.locator(`section[aria-labelledby="${sectionId}"] tbody tr`).evaluateAll((trs) =>
+    trs.map((tr) => Array.from(tr.querySelectorAll('th,td')).map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(' | ')),
+  )
+}
+
+/** Header cells of the report section labelled by sectionId. */
+const sectionHeads = (ctx, sectionId) =>
+  ctx.page.locator(`section[aria-labelledby="${sectionId}"] thead th`).allInnerTexts().then((a) => a.map((t) => t.replace(/\s+/g, ' ').trim()))
+
+/** Waits for the page's own heading by exact name (the first h1/h2 can belong to the page before this one). */
+async function pageHeading(ctx, name) {
+  await ctx.page.getByRole('heading', { name, exact: true }).first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+  return name
+}
+
+async function openTab(ctx, id) {
+  await ctx.page.getByRole('tab', { name: TAB_NAMES[id], exact: true }).click({ timeout: STEP_TIMEOUT })
+  await ctx.page.locator(`#panel-${id}`).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+}
+
+/** Runs fn at a given viewport and always puts the desktop viewport back. */
+async function atViewport(ctx, width, height, fn) {
+  await ctx.page.setViewportSize({ width, height })
+  try {
+    return await fn()
+  } finally {
+    await ctx.page.setViewportSize({ width: 1366, height: 850 })
+  }
+}
+
+/** Availability rows: truck, state, reason, next free and expiring documents, read from the table cells. */
+async function availabilityRows(ctx) {
+  return ctx.page.locator('[data-testid^="availability-row-"]').evaluateAll((trs) =>
+    trs.map((tr) => {
+      const td = Array.from(tr.querySelectorAll('td'))
+      const stateLines = (td[2]?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+      return {
+        rc: (td[0]?.innerText ?? '').split('\n')[0].trim(),
+        state: stateLines[0] ?? '',
+        reason: stateLines.slice(1).join(' '),
+        nextFree: (td[4]?.innerText ?? '').trim(),
+        docs: (td[5]?.innerText ?? '').trim(),
+      }
+    }),
+  )
+}
+
+async function runNewPages(browser, inputs) {
+  const ctx = await newCtx(browser, 'owner', { width: 1366, height: 850 })
+  try {
+    await step(
+      'n8.00',
+      'sign in as the agency owner through the login form (reports, availability, jobs, drivers)',
+      ctx,
+      async () => {
+        const landed = await signIn(ctx, '/login?mode=agency', inputs.roles.owner)
+        // Sign-in lands on "/", which shows no agency shell (no sidebar). Open the agency Home entry once; every
+        // page below is then opened by clicking its sidebar entry.
+        if (landed === '/') await go(ctx, '/agency/dashboard')
+        return `landed on ${landed}; agency shell opened from Home (/agency/dashboard)`
+      },
+      { signIn: true, shot: false },
+    )
+
+    // ---- n8 reports ----
+    await step('n8.01', 'reports: opened from the Reports sidebar entry; default period is the last 90 days (IST)', ctx, async () => {
+      await openFromSidebar(ctx, 'Reports', '/agency/reports')
+      await pageHeading(ctx, 'Reports')
+      await ctx.page.getByRole('tablist', { name: 'Reports sections' }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const today = istToday()
+      const from = await ctx.page.locator('#reports-from').inputValue()
+      const to = await ctx.page.locator('#reports-to').inputValue()
+      if (to !== today || from !== isoMinus(today, 89)) throw new Error(`period is ${from} to ${to}, expected ${isoMinus(today, 89)} to ${today}`)
+      return `period ${from} to ${to}; ${await clean(ctx)}`
+    })
+
+    await step('n8.02', 'reports: the four tabs switch with the arrow keys (Right wraps, Left, Home, End), focus follows the selected tab', ctx, async () => {
+      const p = ctx.page
+      await p.getByRole('tab', { name: TAB_NAMES.truckCost, exact: true }).focus()
+      const keys = ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End']
+      const expect = ['fuel', 'tyres', 'expenseSummary', 'truckCost', 'expenseSummary', 'truckCost', 'expenseSummary']
+      const got = []
+      for (const k of keys) {
+        await p.keyboard.press(k)
+        const s = await p.evaluate(() => ({
+          sel: document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? '',
+          focus: document.activeElement?.id ?? '',
+          panel: document.querySelector('[role="tabpanel"]')?.id ?? '',
+        }))
+        const id = s.sel.replace(/^tab-/, '')
+        if (s.focus !== s.sel || s.panel !== `panel-${id}`) throw new Error(`after ${k}: selected ${s.sel}, focus ${s.focus}, panel ${s.panel}`)
+        got.push(id)
+      }
+      if (got.join(',') !== expect.join(',')) throw new Error(`tab order ${got.join(' > ')}, expected ${expect.join(' > ')}`)
+      return `${keys.join(', ')} -> ${got.join(' > ')}; focus followed each tab`
+    })
+
+    await step('n8.03', 'reports, truck cost: table lists the seeded trucks; Download CSV gives a non-empty file with the fuel column header', ctx, async () => {
+      await openTab(ctx, 'truckCost')
+      const rows = await sectionRows(ctx, 'truck-cost-heading')
+      if (rows.length < 2) throw new Error(`truck cost has ${rows.length} truck row(s), expected the two seeded trucks`)
+      const fuelCol = (await sectionHeads(ctx, 'truck-cost-heading')).find((h) => h.includes('Fuel cost (logs + expense entries)'))
+      if (!fuelCol) throw new Error('no "Fuel cost (logs + expense entries)" column header')
+      const csv = await csvFrom(ctx, 'reports-csv-truckCost')
+      if (csv.lines < 2) throw new Error(`${csv.name} has ${csv.lines} line(s)`)
+      if (!csv.header.includes('Fuel cost (logs + expense entries)')) throw new Error(`CSV header is "${csv.header.slice(0, 120)}"`)
+      return `${rows.length} truck rows (${rows.map((r) => r.split(' | ')[0]).join(', ')}); CSV ${csv.name}: ${csv.lines} lines, header "${csv.header.slice(0, 90)}"`
+    })
+
+    await step('n8.04', 'reports, fuel efficiency: km per litre shown per truck; Download CSV header matches the tab', ctx, async () => {
+      await openTab(ctx, 'fuel')
+      const summary = await ctx.page.getByTestId('reports-fleet-summary').innerText({ timeout: STEP_TIMEOUT })
+      if (!/km\/L/.test(summary)) throw new Error(`fleet summary has no km/L figure: "${summary.slice(0, 120)}"`)
+      const rows = await sectionRows(ctx, 'fuel-efficiency-heading')
+      if (rows.length < 1) throw new Error('fuel efficiency table has no truck rows')
+      if (!(await sectionHeads(ctx, 'fuel-efficiency-heading')).includes('Km per litre')) throw new Error('no "Km per litre" column')
+      const kpl = await ctx.page.locator('[data-testid^="km-per-litre-"]').allInnerTexts()
+      if (!kpl.some((v) => /^\d+\.\d{2}$/.test(v.trim()))) throw new Error(`no numeric km per litre: ${kpl.join(', ')}`)
+      const csv = await csvFrom(ctx, 'reports-csv-fuel')
+      if (csv.lines < 2) throw new Error(`${csv.name} has ${csv.lines} line(s)`)
+      if (!csv.header.includes('Km per litre')) throw new Error(`CSV header is "${csv.header.slice(0, 120)}"`)
+      return `${rows.length} truck row(s); ${summary.replace(/\s+/g, ' ').slice(0, 80)}; CSV ${csv.name}: ${csv.lines} lines`
+    })
+
+    await step('n8.05', 'reports, tyres: table shows the retired tyre; Download CSV header matches the tab', ctx, async () => {
+      await openTab(ctx, 'tyres')
+      const rows = await sectionRows(ctx, 'tyres-heading')
+      if (rows.length < 1) throw new Error('tyre table has no rows')
+      const retired = rows.filter((r) => /retired/i.test(r))
+      if (retired.length === 0) throw new Error(`no retired tyre among ${rows.length} row(s)`)
+      const csv = await csvFrom(ctx, 'reports-csv-tyres')
+      if (csv.lines < 2) throw new Error(`${csv.name} has ${csv.lines} line(s)`)
+      if (!csv.header.startsWith('Serial')) throw new Error(`CSV header is "${csv.header.slice(0, 120)}"`)
+      return `${rows.length} tyre row(s), ${retired.length} retired; CSV ${csv.name}: ${csv.lines} lines`
+    })
+
+    await step('n8.06', 'reports, expense summary: spend listed by category; Download CSV header matches the tab', ctx, async () => {
+      await openTab(ctx, 'expenseSummary')
+      const rows = await sectionRows(ctx, 'expense-summary-heading')
+      if (rows.length < 1) throw new Error('expense summary has no category rows')
+      const csv = await csvFrom(ctx, 'reports-csv-expenseSummary')
+      if (csv.lines < 2) throw new Error(`${csv.name} has ${csv.lines} line(s)`)
+      if (!csv.header.startsWith('Category')) throw new Error(`CSV header is "${csv.header.slice(0, 120)}"`)
+      return `categories: ${rows.map((r) => r.split(' | ')[0]).join(', ')}; CSV ${csv.name}: ${csv.lines} lines`
+    })
+
+    await step('n8.07', 'reports: a future week shows the empty states and disables Download CSV on the fuel and expense tabs', ctx, async () => {
+      const p = ctx.page
+      await p.locator('#reports-from').fill('2027-01-04')
+      await p.locator('#reports-to').fill('2027-01-10')
+      await p.getByRole('button', { name: 'Apply period', exact: true }).click({ timeout: STEP_TIMEOUT })
+      await p.waitForTimeout(300)
+      await p.getByRole('tablist', { name: 'Reports sections' }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      await openTab(ctx, 'fuel')
+      const fuelEmpty = await p.getByTestId('reports-fuel-empty').isVisible()
+      const fuelCsvDisabled = await p.getByTestId('reports-csv-fuel').isDisabled()
+      await openTab(ctx, 'expenseSummary')
+      const expEmpty = await p.getByTestId('reports-expense-summary-empty').isVisible()
+      const expCsvDisabled = await p.getByTestId('reports-csv-expenseSummary').isDisabled()
+      await openTab(ctx, 'truckCost')
+      const truckRows = (await sectionRows(ctx, 'truck-cost-heading')).length
+      const truckCsvDisabled = await p.getByTestId('reports-csv-truckCost').isDisabled()
+      const detail = `fuel empty ${fuelEmpty}, CSV disabled ${fuelCsvDisabled}; expense empty ${expEmpty}, CSV disabled ${expCsvDisabled}; truck cost ${truckRows} row(s), CSV disabled ${truckCsvDisabled}`
+      if (!fuelEmpty || !fuelCsvDisabled || !expEmpty || !expCsvDisabled) throw new Error(detail)
+      return detail
+    })
+
+    // ---- n8 phone reflow (390x844, document width must equal the viewport) ----
+    await step('n8.08', 'reports at 390x844: no horizontal scroll (document width equals the viewport)', ctx, async () =>
+      atViewport(ctx, 390, 844, async () => {
+        await go(ctx, '/agency/reports')
+        await pageHeading(ctx, 'Reports')
+        return `${await clean(ctx)}; ${await noHScroll(ctx)}`
+      }),
+    )
+    await step('n8.09', 'routes (/agency/routes) at 390x844: no horizontal scroll', ctx, async () =>
+      atViewport(ctx, 390, 844, async () => {
+        await go(ctx, '/agency/routes')
+        await heading(ctx, null)
+        return `${await clean(ctx)}; ${await noHScroll(ctx)}`
+      }),
+    )
+
+    // ---- n9 truck availability ----
+    await step('n9.01', 'availability: opened from the Truck availability sidebar entry; tiles and rows show the seeded states', ctx, async () => {
+      await openFromSidebar(ctx, 'Truck availability', '/agency/availability')
+      await pageHeading(ctx, 'Truck availability')
+      await ctx.page.getByTestId('availability-last-updated').waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+      const tiles = await ctx.page.locator('[data-testid^="availability-tile-"]').allInnerTexts()
+      const rows = await availabilityRows(ctx)
+      const want = [
+        ['MH12SM20873', 'Available'],
+        ['MH12SM29991', 'Reserved'],
+        ['MH12SM42086', 'Blocked'],
+      ]
+      const found = want.map(([rc, state]) => {
+        const row = rows.find((r) => r.rc === rc)
+        return { rc, expected: state, got: row ? row.state : 'row missing', ok: Boolean(row && row.state === state) }
+      })
+      const bad = found.filter((f) => !f.ok)
+      const summary = found.map((f) => `${f.rc} ${f.got}`).join('; ')
+      if (bad.length) throw new Error(`${bad.map((f) => `${f.rc} is "${f.got}", expected "${f.expected}"`).join('; ')}; rows: ${rows.length}`)
+      return `${summary}; ${rows.length} truck row(s); tiles: ${tiles.map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`
+    })
+
+    await step('n9.02', 'availability: the state filter shows only the chosen state (Blocked) and All brings every row back', ctx, async () => {
+      const p = ctx.page
+      const group = p.getByRole('group', { name: 'Filter trucks by state' })
+      const all = (await availabilityRows(ctx)).length
+      await group.getByRole('button', { name: /^Blocked/ }).click({ timeout: STEP_TIMEOUT })
+      const pressed = await group.getByRole('button', { name: /^Blocked/ }).getAttribute('aria-pressed')
+      const onlyReserved = await availabilityRows(ctx)
+      const wrong = onlyReserved.filter((r) => r.state !== 'Blocked')
+      if (pressed !== 'true') throw new Error('the Blocked filter is not pressed after the click')
+      if (onlyReserved.length === 0 || wrong.length) throw new Error(`Blocked filter shows ${onlyReserved.length} row(s), ${wrong.length} not blocked`)
+      await group.getByRole('button', { name: /^All/ }).click({ timeout: STEP_TIMEOUT })
+      const back = (await availabilityRows(ctx)).length
+      if (back !== all) throw new Error(`All shows ${back} row(s), expected ${all}`)
+      return `Blocked: ${onlyReserved.length} row(s) (${onlyReserved.map((r) => r.rc).join(', ')}); All: ${back} row(s)`
+    })
+
+    await step('n9.03', 'availability: Refresh re-reads the board and the Last updated stamp is shown', ctx, async () => {
+      const p = ctx.page
+      const stamp = p.getByTestId('availability-last-updated')
+      const before = (await stamp.innerText()).trim()
+      const mark = httpLog.length
+      await p.getByRole('button', { name: 'Refresh', exact: true }).click({ timeout: STEP_TIMEOUT })
+      let dataReads = 0
+      for (let i = 0; i < 32 && dataReads < 2; i++) {
+        await p.waitForTimeout(250)
+        dataReads = httpLog.slice(mark).filter((n) => /\/rest\/v1\//.test(n.path)).length
+      }
+      const after = (await stamp.innerText()).trim()
+      if (dataReads < 2) throw new Error(`Refresh made ${dataReads} data read(s), expected the trucks (RPC) and the jobs (Edge Function)`)
+      const note = before === after ? 'stamp unchanged because the clock is still in the same minute' : 'stamp moved'
+      return `"${before}" -> "${after}" (${note}); ${dataReads} data read(s)`
+    })
+
+    await step('n9.04', 'availability at 390x844: no horizontal scroll (document width equals the viewport)', ctx, async () =>
+      atViewport(ctx, 390, 844, async () => {
+        await go(ctx, '/agency/availability')
+        await pageHeading(ctx, 'Truck availability')
+        return `${await clean(ctx)}; ${await noHScroll(ctx)}`
+      }),
+    )
+
+    // ---- n10 suggest trucks for all ----
+    await step(
+      'n10.01',
+      'jobs: Suggest trucks for all opens a dialog; the fitting truck is suggested; undersized, reserved and expired trucks are named as not suggested with reasons',
+      ctx,
+      async () => {
+        await openFromSidebar(ctx, 'Jobs', '/agency/jobs')
+        await heading(ctx, null)
+        const p = ctx.page
+        const trigger = p.getByRole('button', { name: 'Suggest trucks for all', exact: true })
+        await trigger.first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT }).catch(() => {})
+        if ((await trigger.count()) === 0) throw new Error('no "Suggest trucks for all" button: no accepted job without a driver (run seed_job_for_assign.mjs)')
+        await trigger.first().evaluate((el) => el.setAttribute('data-tj-suggest-trigger', '1'))
+        await trigger.first().click({ timeout: STEP_TIMEOUT })
+        const dialog = p.getByRole('dialog', { name: 'Suggested trucks for all jobs' })
+        await dialog.waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+        await p.getByText('Finding the best trucks...').waitFor({ state: 'detached', timeout: STEP_TIMEOUT }).catch(() => {})
+        await dialog.locator('table tbody tr, [role="alert"]').first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT })
+        shared.suggestOpen = true
+        const text = redact(await dialog.innerText()).replace(/\s+/g, ' ')
+        const rows = await dialog.locator('table tbody tr').evaluateAll((trs) =>
+          trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.innerText.replace(/\s+/g, ' ').trim())),
+        )
+        const suggested = rows.find((cells) => cells[1]?.includes('MH12SM20873'))
+        if (!suggested) throw new Error(`the fitting truck MH12SM20873 is not the suggestion; dialog rows: ${rows.length}`)
+        if (!suggested[2] || suggested[2].length < 3) throw new Error('the suggested truck shows no reasons')
+        const excluded = ['MH12TJ2ZPN4QB', 'MH12SM29991', 'MH12SM42086'].map((rc) => ({ rc, shown: text.includes(rc) }))
+        const missing = excluded.filter((e) => !e.shown).map((e) => e.rc)
+        if (missing.length) {
+          throw new Error(`suggested MH12SM20873; not named as not suggested: ${missing.join(', ')} (the dialog lists only the chosen truck per job)`)
+        }
+        return `suggested MH12SM20873 with reasons; excluded trucks named with reasons`
+      },
+    )
+
+    await step('n10.02', 'jobs, suggest dialog: Tab stays inside while open; Escape closes it and focus returns to Suggest trucks for all', ctx, async () => {
+      if (!shared.suggestOpen) throw new Error('the Suggest trucks for all dialog did not open in n10.01')
+      const p = ctx.page
+      const dialog = p.getByRole('dialog', { name: 'Suggested trucks for all jobs' })
+      const inside = () =>
+        p.evaluate(() => {
+          const d = Array.from(document.querySelectorAll('[role="dialog"]')).find((x) => (x.textContent ?? '').includes('Suggested trucks for all jobs'))
+          return Boolean(d && d.contains(document.activeElement))
+        })
+      let left = 0
+      for (let i = 0; i < 12; i++) {
+        await p.keyboard.press('Tab')
+        if (!(await inside())) left += 1
+      }
+      if (left > 0) throw new Error(`focus left the dialog on ${left} of 12 Tab presses`)
+      await p.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached', timeout: STEP_TIMEOUT })
+      const onTrigger = await p.evaluate(() => document.activeElement?.getAttribute('data-tj-suggest-trigger') === '1')
+      if (!onTrigger) {
+        const label = await p.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 60) ?? 'none')
+        throw new Error(`focus is on "${label}", not the Suggest trucks for all trigger`)
+      }
+      return 'Tab x12 stayed inside; Escape closed the dialog; focus on the trigger. No Assign button was pressed.'
+    })
+
+    // ---- n11 drivers ----
+    await step('n11.01', 'drivers: employed drivers are listed; a driver without a truck shows "No truck yet" (SKIP when every employed driver has a truck)', ctx, async () => {
+      await openFromSidebar(ctx, 'Drivers', '/agency/drivers')
+      await heading(ctx, null)
+      const p = ctx.page
+      await p.getByTestId('driver-truck').or(p.getByTestId('driver-no-truck')).first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT }).catch(() => {})
+      const withTruck = await p.getByTestId('driver-truck').count()
+      const noTruck = await p.getByTestId('driver-no-truck').count()
+      const listed = withTruck + noTruck
+      if (listed === 0) throw new Error('no driver cards listed on the Drivers page')
+      const tok = await apiToken(inputs, inputs.roles.owner)
+      const emp = await api(inputs, 'GET', '/rest/v1/agency_driver_employment?select=driver_id&status=eq.active', tok)
+      const trk = await api(inputs, 'GET', '/rest/v1/agency_trucks?select=driver_id&driver_id=not.is.null', tok)
+      if (emp.status !== 200 || !Array.isArray(emp.json)) throw new Error(`cannot read employments: HTTP ${emp.status}`)
+      if (trk.status !== 200 || !Array.isArray(trk.json)) throw new Error(`cannot read trucks: HTTP ${trk.status}`)
+      const employed = new Set(emp.json.map((r) => r.driver_id))
+      const driversWithTruck = new Set(trk.json.map((r) => r.driver_id))
+      const employedWithoutTruck = [...employed].filter((id) => !driversWithTruck.has(id)).length
+      if (listed < employed.size) {
+        throw new Error(`lists ${listed} driver card(s) but ${employed.size} driver employment(s) are active (${employedWithoutTruck} of them have no truck)`)
+      }
+      if (noTruck > 0) return `${listed} driver card(s): ${withTruck} with truck, ${noTruck} "No truck yet"`
+      if (employedWithoutTruck > 0) throw new Error(`${employedWithoutTruck} employed driver(s) have no truck but none shows "No truck yet"`)
+      skip(`every one of the ${listed} employed drivers has a truck (${withTruck} with truck); nothing to show "No truck yet" for`)
+    })
+  } finally {
+    await ctx.context.close().catch(() => {})
+  }
+}
+
 async function accountingResult(ctx, tally, busy) {
   const x = await checkTallyXml(ctx, tally.text)
   if (!tally.text.trim()) throw new Error(`${tally.name} is empty`)
@@ -1250,7 +1621,7 @@ const CAUSE_HINTS = {
 
 function writeNewReport(started) {
   let mine = steps.filter((s) => NEW_PREFIX.test(s.id))
-  if (ONLY_STEPS && existsSync(NEW_JSON)) {
+  if (ONLY_STEPS && !PAGES_ONLY && existsSync(NEW_JSON)) {
     // a subset run replaces only its own steps in the earlier evidence; the rest is kept as recorded
     const prior = JSON.parse(readFileSync(NEW_JSON, 'utf8')).steps ?? []
     const rerun = new Map(mine.map((s) => [s.id, s]))
@@ -1283,10 +1654,12 @@ function writeNewReport(started) {
     notes,
   }
   mkdirSync(join(REPO, 'evidence', 'staging'), { recursive: true })
-  writeFileSync(NEW_JSON, JSON.stringify(report, null, 2) + '\n')
+  const targetJson = PAGES_ONLY ? PAGES_JSON : NEW_JSON
+  const targetMd = PAGES_ONLY ? PAGES_MD : NEW_MD
+  writeFileSync(targetJson, JSON.stringify(report, null, 2) + '\n')
   const esc = (t) => String(t ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ')
   const lines = [
-    '# Hosted staging journey: new agency features',
+    PAGES_ONLY ? '# Hosted staging journey: reports, availability, suggest-all and drivers (n8 to n11)' : '# Hosted staging journey: new agency features',
     '',
     `Date ${TODAY}. Environment: ${report.environment}. Run tag ${RUN}. Owner, admin and staff throwaway users only.`,
     '',
@@ -1301,7 +1674,7 @@ function writeNewReport(started) {
     'Staging keeps append-only rows by design: fuel logs and route saves cannot be deleted in the UI; the tyre is removed and retired; the imported draft order is cancelled through the UI where possible.',
     '',
   ]
-  writeFileSync(NEW_MD, lines.join('\n'))
+  writeFileSync(targetMd, lines.join('\n'))
 }
 
 function writeReport(started) {
@@ -1346,21 +1719,22 @@ async function main() {
     const { chromium } = await import('playwright')
     browser = await chromium.launch({ headless: true })
 
-    if (!NEW_ONLY) {
+    if (!NEW_ONLY && !PAGES_ONLY) {
       await runOwner(browser, inputs)
       await runStaff(browser, inputs)
       await runDriver(browser, inputs)
       await runAdmin(browser, inputs)
       await runPublic(browser)
     }
-    await runNewFeatures(browser, inputs)
+    if (!PAGES_ONLY) await runNewFeatures(browser, inputs)
+    if (PAGES_ONLY || !ONLY_STEPS) await runNewPages(browser, inputs)
   } catch (e) {
     console.log(`FAIL setup ${redact(e?.message ?? e).split('\n')[0].slice(0, 260)}`)
     counts.FAIL += 1
   } finally {
     if (browser) await browser.close().catch(() => {})
     killVite()
-    if (!NEW_ONLY) writeReport(started)
+    if (!NEW_ONLY && !PAGES_ONLY) writeReport(started)
     writeNewReport(started)
   }
   console.log(`TOTAL PASS ${counts.PASS} FAIL ${counts.FAIL} SKIP ${counts.SKIP}`)
