@@ -6,7 +6,7 @@
  * - vehicle type matches the order's required type (when one is set);
  * - status is not maintenance / inactive and the truck is not maintenance-blocked;
  * - no reserved window overlaps [pickupAt, dropBy);
- * - insurance and fitness expiry (when recorded) fall on or after the drop day;
+ * - insurance, fitness, PUC and permit expiry (when recorded) fall on or after the drop day;
  * - rated capacity is recorded and >= the order weight;
  * - volume fits when both the order and the truck define a volume.
  *
@@ -71,6 +71,10 @@ export interface TruckCandidate {
   readonly insuranceExpiry?: string | null
   /** YYYY-MM-DD. Null or undefined means not recorded, which never blocks. */
   readonly fitnessExpiry?: string | null
+  /** YYYY-MM-DD. Null or undefined means not recorded, which never blocks. */
+  readonly pucExpiry?: string | null
+  /** YYYY-MM-DD. Null or undefined means not recorded, which never blocks. */
+  readonly permitExpiry?: string | null
 }
 
 export interface RankOptions {
@@ -287,6 +291,12 @@ export function rankTrucks(
     }
     if (truck.fitnessExpiry && truck.fitnessExpiry < dropDay) {
       blockers.push(`Fitness certificate expires ${truck.fitnessExpiry}, before the ${dropDay} drop`)
+    }
+    if (truck.pucExpiry && truck.pucExpiry < dropDay) {
+      blockers.push(`PUC expired on ${truck.pucExpiry}`)
+    }
+    if (truck.permitExpiry && truck.permitExpiry < dropDay) {
+      blockers.push(`Permit expired on ${truck.permitExpiry}`)
     }
 
     const capacityKg = truck.capacityKg

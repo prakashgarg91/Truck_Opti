@@ -36,6 +36,10 @@ export interface AssignableTruckInput {
   readonly insuranceExpiry?: string | null
   /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
   readonly fitnessExpiry?: string | null
+  /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
+  readonly pucExpiry?: string | null
+  /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
+  readonly permitExpiry?: string | null
   /** Active fleet reservations for this truck. Absent means none are known. */
   readonly reservedWindows?: readonly AssignableTruckWindow[] | null
 }
@@ -72,6 +76,8 @@ export function candidateFromAssignableTruck(input: AssignableTruckInput): Truck
     reservedWindows: (input.reservedWindows ?? []).map((w) => ({ start: w.start, end: w.end })),
     insuranceExpiry: dateOrNull(input.insuranceExpiry),
     fitnessExpiry: dateOrNull(input.fitnessExpiry),
+    pucExpiry: dateOrNull(input.pucExpiry),
+    permitExpiry: dateOrNull(input.permitExpiry),
   }
 }
 

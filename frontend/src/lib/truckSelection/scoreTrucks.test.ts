@@ -129,10 +129,28 @@ describe('rankTrucks hard filters', () => {
     ])
   })
 
+  it('excludes a truck whose PUC expired before the drop day', () => {
+    const result = rankTrucks(ORDER, [truck({ id: 'puc', pucExpiry: '2026-11-08' })])
+    expect(result.excluded[0].reasons).toEqual(['PUC expired on 2026-11-08'])
+  })
+
+  it('excludes a truck whose permit expired before the drop day', () => {
+    const result = rankTrucks(ORDER, [truck({ id: 'permit', permitExpiry: '2026-10-31' })])
+    expect(result.excluded[0].reasons).toEqual(['Permit expired on 2026-10-31'])
+  })
+
   it('keeps a document that expires on the drop day, and never blocks on an unrecorded expiry', () => {
     const result = rankTrucks(ORDER, [
       truck({ id: 'same-day', insuranceExpiry: '2026-11-10', fitnessExpiry: null }),
       truck({ id: 'unrecorded', insuranceExpiry: undefined, fitnessExpiry: undefined }),
+    ])
+    expect(result.ranked.map((r) => r.truckId).sort()).toEqual(['same-day', 'unrecorded'])
+  })
+
+  it('keeps a PUC and permit that expire on the drop day, and never blocks on an unrecorded expiry', () => {
+    const result = rankTrucks(ORDER, [
+      truck({ id: 'same-day', pucExpiry: '2026-11-10', permitExpiry: '2026-11-10' }),
+      truck({ id: 'unrecorded', pucExpiry: null, permitExpiry: undefined }),
     ])
     expect(result.ranked.map((r) => r.truckId).sort()).toEqual(['same-day', 'unrecorded'])
   })

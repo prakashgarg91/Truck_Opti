@@ -24,6 +24,8 @@ describe('candidateFromAssignableTruck', () => {
       reservedWindows: [],
       insuranceExpiry: null,
       fitnessExpiry: null,
+      pucExpiry: null,
+      permitExpiry: null,
     })
   })
 
@@ -115,6 +117,19 @@ describe('candidateFromAssignableTruck', () => {
     expect(candidate.fitnessExpiry).toBeNull()
   })
 
+  it('passes PUC and permit expiry through, and blank dates as not recorded', () => {
+    const candidate = candidateFromAssignableTruck({
+      truckId: 't',
+      vehicleType: 'eicher_14ft',
+      rcNumber: 'RC',
+      driverName: 'D',
+      pucExpiry: '2027-06-30',
+      permitExpiry: ' ',
+    })
+    expect(candidate.pucExpiry).toBe('2027-06-30')
+    expect(candidate.permitExpiry).toBeNull()
+  })
+
   it('copies reservation windows so the scorer can exclude a reserved truck', () => {
     const candidate = candidateFromAssignableTruck({
       truckId: 't',
@@ -157,6 +172,48 @@ describe('candidateFromAssignableTruck', () => {
       [candidate]
     )
     expect(result.excluded[0].reasons.join(' ')).toContain('Insurance expires 2026-11-01')
+  })
+
+  it('an expired PUC date from the table excludes the truck through the scorer', () => {
+    const candidate = candidateFromAssignableTruck({
+      truckId: 't',
+      vehicleType: 'eicher_14ft',
+      rcNumber: 'RC',
+      driverName: 'D',
+      pucExpiry: '2026-11-01',
+    })
+    const result = rankTrucks(
+      orderFromJob({
+        weightKg: 1000,
+        origin: 'Mumbai',
+        destination: 'Pune',
+        vehicleType: 'eicher_14ft',
+        offeredAt: '2026-11-05T12:00:00Z',
+      }),
+      [candidate]
+    )
+    expect(result.excluded[0].reasons.join(' ')).toContain('PUC expired on 2026-11-01')
+  })
+
+  it('an expired permit date from the table excludes the truck through the scorer', () => {
+    const candidate = candidateFromAssignableTruck({
+      truckId: 't',
+      vehicleType: 'eicher_14ft',
+      rcNumber: 'RC',
+      driverName: 'D',
+      permitExpiry: '2026-11-01',
+    })
+    const result = rankTrucks(
+      orderFromJob({
+        weightKg: 1000,
+        origin: 'Mumbai',
+        destination: 'Pune',
+        vehicleType: 'eicher_14ft',
+        offeredAt: '2026-11-05T12:00:00Z',
+      }),
+      [candidate]
+    )
+    expect(result.excluded[0].reasons.join(' ')).toContain('Permit expired on 2026-11-01')
   })
 
   it('has a payload entry for every catalog code that prints a tonnage in its label', () => {
