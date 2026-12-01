@@ -123,6 +123,8 @@ vi.mock('./pages/AgencyExpensesPage', mockHelpers.stub('AgencyExpensesPage'))
 vi.mock('./pages/AgencyFuelPage', mockHelpers.stub('AgencyFuelPage'))
 vi.mock('./pages/AgencyTyresPage', mockHelpers.stub('AgencyTyresPage'))
 vi.mock('./pages/AgencyTrackingPage', mockHelpers.stub('AgencyTrackingPage'))
+vi.mock('./pages/AgencyReportsPage', mockHelpers.stub('AgencyReportsPage'))
+vi.mock('./pages/AgencyAvailabilityPage', mockHelpers.stub('AgencyAvailabilityPage'))
 vi.mock('./pages/AgencyPayrollPage', mockHelpers.stub('AgencyPayrollPage'))
 vi.mock('./pages/AgencyErpPage', mockHelpers.stub('AgencyErpPage'))
 vi.mock('./pages/AgencyLoadPlanPage', mockHelpers.stub('AgencyLoadPlanPage'))
@@ -208,6 +210,8 @@ const PROTECTED: ProtectedRoute[] = [
     { pattern: '/agency/tyres', url: '/agency/tyres', role: 'agency', page: 'AgencyTyresPage' },
     { pattern: '/agency/tracking', url: '/agency/tracking', role: 'agency', page: 'AgencyTrackingPage' },
     { pattern: '/agency/routes', url: '/agency/routes', role: 'agency', page: 'RoutesPage' },
+    { pattern: '/agency/reports', url: '/agency/reports', role: 'agency', page: 'AgencyReportsPage' },
+    { pattern: '/agency/availability', url: '/agency/availability', role: 'agency', page: 'AgencyAvailabilityPage' },
     { pattern: '/agency/payroll', url: '/agency/payroll', role: 'agency', page: 'AgencyPayrollPage' },
     { pattern: '/agency/erp', url: '/agency/erp', role: 'agency', page: 'AgencyErpPage' },
     { pattern: '/agency/orders/plan', url: '/agency/orders/plan', role: 'agency', page: 'AgencyLoadPlanPage' },

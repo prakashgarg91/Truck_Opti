@@ -72,6 +72,8 @@ const AgencyExpensesPage = React.lazy(() => import('./pages/AgencyExpensesPage')
 const AgencyFuelPage = React.lazy(() => import('./pages/AgencyFuelPage'))
 const AgencyTyresPage = React.lazy(() => import('./pages/AgencyTyresPage'))
 const AgencyTrackingPage = React.lazy(() => import('./pages/AgencyTrackingPage'))
+const AgencyReportsPage = React.lazy(() => import('./pages/AgencyReportsPage'))
+const AgencyAvailabilityPage = React.lazy(() => import('./pages/AgencyAvailabilityPage'))
 const AgencyPayrollPage = React.lazy(() => import('./pages/AgencyPayrollPage'))
 const AgencyErpPage = React.lazy(() => import('./pages/AgencyErpPage'))
 const AgencyLoadPlanPage = React.lazy(() => import('./pages/AgencyLoadPlanPage'))
@@ -235,6 +237,8 @@ function AppContent() {
             <Route path="/agency/tyres" element={<AgencyTyresPage />} />
             <Route path="/agency/tracking" element={<AgencyTrackingPage />} />
             <Route path="/agency/routes" element={<RoutesPage />} />
+            <Route path="/agency/reports" element={<AgencyReportsPage />} />
+            <Route path="/agency/availability" element={<AgencyAvailabilityPage />} />
             <Route path="/agency/payroll" element={<AgencyPayrollPage />} />
             <Route path="/agency/erp" element={<AgencyErpPage />} />
             <Route path="/agency/orders/plan" element={<AgencyLoadPlanPage />} />
