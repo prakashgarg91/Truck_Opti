@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { UserFacingError } from '../utils/userFacingError'
+import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 
 /**
@@ -225,7 +225,7 @@ async function readOrdered<T>(
     let query = client.from(table).select(columns) as Chain
     if (filter) query = filter(query)
     const { data, error } = await query.order(orderBy.column, { ascending: orderBy.ascending })
-    if (error) throw new UserFacingError(fallback)
+    if (error) throw new UserFacingError(portalDenialMessage(error) ?? fallback)
     return (data ?? []) as T[]
 }
 

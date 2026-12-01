@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { UserFacingError, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
+import { UserFacingError, portalDenialMessage, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 
 // ============= TYPES =============
@@ -556,6 +556,10 @@ export const agencyJobsApi = {
             const { data, error } = await supabase.rpc('agency_assignable_trucks')
 
             if (error) {
+                // A refusal (no agency approval, no scope, signed out) keeps its text so the page
+                // shows the denied panel; anything else is a real failure and stays redacted.
+                const denial = portalDenialMessage(error)
+                if (denial !== null) throw new UserFacingError(denial)
                 reportFunctionFailure('agency_assignable_trucks', error)
                 throw new UserFacingError('Failed to load drivers')
             }

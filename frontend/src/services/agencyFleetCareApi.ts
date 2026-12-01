@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { UserFacingError } from '../utils/userFacingError'
+import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { PaymentMode, TyreEventKind } from '../lib/fleetCare'
 
@@ -268,7 +268,7 @@ async function readOrdered<T>(
     const client = supabase as unknown as { from: (name: string) => { select: (cols: string) => unknown } }
     const query = client.from(table).select(columns) as Chain
     const { data, error } = await query.order(orderBy.column, { ascending: orderBy.ascending })
-    if (error) throw new UserFacingError(fallback)
+    if (error) throw new UserFacingError(portalDenialMessage(error) ?? fallback)
     const rows = (data ?? []) as T[]
     if (!orderBy2) return rows
     return [...rows].sort((a, b) => {

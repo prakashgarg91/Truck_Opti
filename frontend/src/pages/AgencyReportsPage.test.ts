@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Reports page: loading, denied, error with retry, empty states with disabled CSV buttons on
+// Reports page: loading, error with retry, empty states (refusals: AgencyReportsPage.denial.test.ts) with disabled CSV buttons on
 // every tab, period validation (from must not be after to), tab switching by click and with the
 // arrow keys, and a CSV download through the accounting export's blob mechanism.
 
@@ -172,13 +172,6 @@ describe('AgencyReportsPage', () => {
         await mountPage()
         expect(q('[data-testid="reports-loading"]')).not.toBeNull()
         expect(q('[role="status"]')?.getAttribute('aria-busy')).toBe('true')
-    })
-
-    it('shows the denied panel when the caller has no agency access', async () => {
-        h.listTrucks.mockRejectedValue(new UserFacingError('Agency approval is required.'))
-        await mountPage()
-        expect(q('[data-testid="reports-denied"]')).not.toBeNull()
-        expect(q('[role="tablist"]')).toBeNull()
     })
 
     it('shows a retry banner on a load error and reloads on retry', async () => {

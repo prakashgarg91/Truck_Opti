@@ -16,6 +16,24 @@ export function toUserFacingErrorMessage(error: unknown, fallback: string): stri
 }
 
 /**
+ * Refusal texts the agency portal's RPCs raise for a caller without access.
+ * Read wrappers keep these so pages can show the denied panel instead of a
+ * connection error; every other server text is still redacted.
+ */
+export const PORTAL_DENIAL_MESSAGES: ReadonlySet<string> = new Set([
+  'Agency approval is required.',
+  'Your access scope does not allow this action.',
+  'Sign-in is required.',
+])
+
+/** The denial text carried by a Supabase error, or null when it is not a known refusal. */
+export function portalDenialMessage(error: unknown): string | null {
+  if (!error || typeof error !== 'object' || !('message' in error)) return null
+  const message = (error as { message?: unknown }).message
+  return typeof message === 'string' && PORTAL_DENIAL_MESSAGES.has(message) ? message : null
+}
+
+/**
  * Approved server status codes that may influence the user-facing message for
  * admin/agency portal Edge Function failures. The mapping is finite: any other
  * status, or any unapproved payload/error string, falls back to the caller's

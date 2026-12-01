@@ -237,12 +237,6 @@ describe('AgencyAvailabilityPage', () => {
         expect(q('table')).toBeNull()
     })
 
-    it('shows the denied panel when the caller has no agency access', async () => {
-        h.getAssignableDrivers.mockRejectedValue(new UserFacingError('Agency approval is required.'))
-        await mountPage()
-        expect(q('[data-testid="availability-denied"]')).not.toBeNull()
-        expect(q('table')).toBeNull()
-    })
 })
 
 describe('AgencyAvailabilityPage auto-refresh', () => {
@@ -307,6 +301,29 @@ describe('AgencyAvailabilityPage auto-refresh', () => {
         expect(h.getAssignableDrivers).toHaveBeenCalledTimes(2)
         expect(h.list).toHaveBeenCalledTimes(2)
         expect(q('[data-testid="availability-row-t-available"]')).not.toBeNull()
+    })
+
+    it('moves the Last updated stamp forward on a manual Refresh', async () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 11, 1, 10, 0, 10))
+        try {
+            await mountPageWithFakeTimers()
+            const stamp = () => q('[data-testid="availability-last-updated"]')?.textContent ?? ''
+            expect(stamp()).toMatch(/10:00/)
+            // 50 s after mount: the 60 s tick has not fired, so only the manual Refresh can move the stamp.
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(50_000)
+            })
+            await act(async () => {
+                button(/^Refresh/)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+                await vi.advanceTimersByTimeAsync(10)
+            })
+            expect(h.getAssignableDrivers).toHaveBeenCalledTimes(2)
+            expect(stamp()).toMatch(/10:01/)
+            expect(stamp()).not.toMatch(/10:00/)
+        } finally {
+            vi.useRealTimers()
+        }
     })
 })
 

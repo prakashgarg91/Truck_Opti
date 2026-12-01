@@ -446,11 +446,25 @@ describe('agencyPortalApi', () => {
             expect(result).toEqual([])
         })
 
-        it('throws UserFacingError on RPC failure and reports the database function', async () => {
-            rpcMock.mockResolvedValue({ data: null, error: { message: 'Agency approval is required.' } })
+        it('keeps a known refusal message so the page can show the denied panel', async () => {
+            for (const refusal of ['Agency approval is required.', 'Your access scope does not allow this action.', 'Sign-in is required.']) {
+                rpcMock.mockResolvedValueOnce({ data: null, error: { message: refusal } })
 
-            await expect(agencyJobsApi.getAssignableDrivers())
-                .rejects.toThrow('Failed to load drivers')
+                const err = await agencyJobsApi.getAssignableDrivers().catch((e: unknown) => e)
+
+                expect(err).toBeInstanceOf(UserFacingError)
+                expect((err as Error).message).toBe(refusal)
+            }
+        })
+
+        it('redacts any other RPC failure to the generic load message', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'upstream timeout while reading trucks' } })
+
+            const err = await agencyJobsApi.getAssignableDrivers().catch((e: unknown) => e)
+
+            expect(err).toBeInstanceOf(UserFacingError)
+            expect((err as Error).message).toBe('Failed to load drivers')
+            expect(loggerErrorMock).toHaveBeenCalled()
         })
     })
 
