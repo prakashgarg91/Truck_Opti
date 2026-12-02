@@ -728,7 +728,7 @@ async function main() {
       `INSERT INTO public.shipments (shipment_id, origin, destination, status, total_weight, estimated_cost, vehicle_type, pickup_date, goods_description, estimated_value)
        VALUES ('TO136-ANON', 'Delhi', 'Jaipur', 'pending', 1, 1, 'eicher_14ft', '2026-10-12', 'x', 1)`
     ),
-    'row-level security'
+    'permission denied for table shipments'
   )
   record('B4. anonymous cannot insert a shipment (RLS)', true, anonShipmentInsert)
 

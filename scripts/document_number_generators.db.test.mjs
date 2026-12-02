@@ -159,14 +159,14 @@ await testCase('G06 a signed-in customer insert still gets LR and invoice number
   await actAsOwner()
 })
 
-await testCase('G07 a signed-out insert is still refused by row security, not by function permission', async () => {
+await testCase('G07 a signed-out insert is refused at table privilege (anon has no INSERT), not by function permission', async () => {
   await actAs(null)
   const msg = await expectError(
     db.query(
       `INSERT INTO public.shipments (shipment_id, origin, destination, status, total_weight, estimated_cost, vehicle_type, pickup_date, goods_description, estimated_value)
        VALUES ('DNG-ANON', 'Delhi', 'Jaipur', 'pending', 1, 1, 'eicher_14ft', '2026-10-12', 'x', 1)`
     ),
-    'row-level security'
+    'permission denied for table shipments'
   )
   expect(!/permission denied for function/.test(msg), msg)
   await actAsOwner()

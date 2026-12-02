@@ -880,7 +880,7 @@ async function main() {
     expect(emps[0].n === 0, `anon must not read agency_driver_employment, got ${emps[0].n}`)
     await expectError(
       db.query(`INSERT INTO public.agency_trucks (agency_id, vehicle_type, rc_number) VALUES ($1, 'tata_ace', 'ANON1')`, [uid()]),
-      'new row violates row-level security policy'
+      'permission denied for table agency_trucks'
     )
   })
 
