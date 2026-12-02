@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Brand blue, same as the brand mark background and index.html theme-color (#1e40af). -->
+    <color name="ic_launcher_background">#1E40AF</color>
 </resources>

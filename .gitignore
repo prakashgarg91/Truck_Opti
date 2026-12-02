@@ -43,6 +43,14 @@ logs/
 screenshots/
 *.png
 
+# Android launcher and splash art is source (the root *.png rule above must not drop it)
+!frontend/android/app/src/main/res/**/*.png
+
+# Android release signing: never commit keystores or their passwords
+keystore.properties
+*.jks
+*.keystore
+
 # OS files
 .DS_Store
 Thumbs.db

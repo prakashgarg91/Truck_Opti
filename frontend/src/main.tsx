@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/react'
 import { registerSW } from 'virtual:pwa-register'
 import { queryClient } from './lib/queryClient'
 import { installChunkRecovery } from './utils/runtimeRecovery'
+import { installNativeBackButton } from './lib/nativeBack'
 import { initMonitoring, sendStagingMonitoringProbe } from './utils/monitoring'
 import App from './App'
 import './index.css'
@@ -50,6 +51,9 @@ if (typeof window !== 'undefined') {
 
   installChunkRecovery(updateServiceWorker)
 }
+
+// Android hardware back button. No-op on the web (see lib/nativeBack.ts).
+void installNativeBackButton()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

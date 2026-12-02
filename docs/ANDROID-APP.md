@@ -125,9 +125,9 @@ while the journey is in transit.
 
 ## Not done (out of scope for this step)
 
-- Release signing and a release keystore. Only the debug APK is built.
+- Release signing and a release keystore: see `docs/ANDROID-RELEASE.md`. Only the debug APK is built so far.
 - Play Store listing, screenshots, privacy policy page, data-safety form.
-- Android 12+ splash screen and icon set. The default Capacitor icons are used.
+- Launcher icons, splash, status and navigation bar colours, back button and network security config are in place (launch polish pass). Not yet verified on a device.
 - iOS project.
 
 ## Blocked until

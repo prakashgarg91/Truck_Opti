@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand colours: tailwind primary-800 (#1e40af) is the index.html theme-color. -->
+    <color name="brand_primary">#1E40AF</color>
+    <color name="brand_primary_dark">#1E3A8A</color>
+    <color name="brand_accent">#2563EB</color>
+</resources>
