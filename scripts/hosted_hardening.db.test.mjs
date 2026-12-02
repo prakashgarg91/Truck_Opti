@@ -27,12 +27,12 @@ const { uuid_ossp } = await import(pathToFileURL(join(PGLITE_BASE, 'dist', 'cont
 /** The ONLY SECURITY DEFINER functions anon may execute, each with the reason it is kept. */
 const ANON_SECDEF_ALLOW = {
   'platform_gst_registered()': 'public pricing page reads the seller GST flag before sign-in',
-  'resolve_login_identifier(text)': 'login screen resolves a login ID to an email before sign-in',
   'is_admin_user(uuid)': 'evaluated inside PUBLIC-role RLS policies and invoker trigger guards; false for signed-out callers',
   'is_shipment_driver(uuid)': 'evaluated inside the PUBLIC-role shipments policy; false for signed-out callers',
 }
 /** SECURITY DEFINER functions anon must NOT execute (revoked by migration 20261044000000), with the reason. */
 const ANON_REVOKED = {
+  'resolve_login_identifier(text)': 'login-ID lookup now goes through the rate-limited resolve-login-identifier Edge Function (service_role)',
   'propagate_trip_delivery_status()': 'trigger function; EXECUTE is only checked at CREATE TRIGGER',
   'respond_to_job_offer(uuid,boolean,text)': 'signed-in driver action only',
 }
