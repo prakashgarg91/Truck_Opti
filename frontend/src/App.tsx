@@ -18,7 +18,8 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 
 // Components
 import PageSkeleton from './components/PageSkeleton'
-import ProtectedRoute, { getDefaultHomePathForRole } from './components/ProtectedRoute'
+import ProtectedRoute, { getDefaultHomePathForRole, isAccessUnresolved } from './components/ProtectedRoute'
+import AccessRetryScreen from './components/AccessRetryScreen'
 import ErrorBoundary from './components/ErrorBoundary'
 
 // Pages - Lazy loaded (code-split for performance)
@@ -92,10 +93,12 @@ const LandingPage = React.lazy(() => import('./pages/LandingPage'))
 const LocalSetupPage = React.lazy(() => import('./pages/LocalSetupPage'))
 
 // Role-based home: shows the landing page to guests and sends authenticated users to their portal.
-function RoleHome() {
-  const { user, isLoading } = useAuthStore()
+// A failed role lookup shows the retry / sign-out screen instead of any redirect.
+export function RoleHome() {
+  const { user, isLoading, accessError } = useAuthStore()
   if (isLoading) return <PageSkeleton />
   if (!user) return <LandingPage />
+  if (isAccessUnresolved(user, accessError)) return <AccessRetryScreen />
   return <Navigate to={getDefaultHomePathForRole(user.role)} replace />
 }
 
@@ -106,8 +109,9 @@ const CUSTOMER_ROLES = ['user', 'admin']
 // Role gate for individual routes inside a shared shell. Unlisted roles are redirected
 // to their own home (the same mapping RoleHome uses), not shown a permission screen.
 export function RoleGate({ roles, children }: { roles: string[]; children: React.ReactNode }) {
-  const { user } = useAuthStore()
+  const { user, accessError } = useAuthStore()
   if (!user) return <Navigate to="/" replace />
+  if (isAccessUnresolved(user, accessError)) return <AccessRetryScreen />
   if (!roles.includes(user.role)) return <Navigate to={getDefaultHomePathForRole(user.role)} replace />
   return <>{children}</>
 }
