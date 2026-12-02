@@ -9,6 +9,8 @@ Pilot rules (owner decisions):
 - Free Cloudflare Pages frontend.
 - Support by email only.
 
+Day-by-day launch plan for this pilot: [docs/LAUNCH-PLAN-5-DAYS.md](LAUNCH-PLAN-5-DAYS.md).
+
 Tick each box yourself. Write the date next to it. Keep screenshots and secrets outside git.
 
 Words used below:
