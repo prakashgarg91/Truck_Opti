@@ -701,7 +701,7 @@ export default function AgencyJobsPage() {
           >
             {f === 'in_transit' ? 'In Transit' : f.charAt(0).toUpperCase() + f.slice(1)}
             {f !== 'all' && (
-              <span className="ml-1 opacity-70">
+              <span className="ml-1">
                 ({jobs.filter(j => j.status === f).length})
               </span>
             )}

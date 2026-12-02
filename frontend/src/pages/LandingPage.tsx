@@ -410,7 +410,7 @@ export default function LandingPage() {
                   <div className={`w-12 h-12 rounded-2xl ${bg} flex items-center justify-center`}>
                     <Icon size={24} className={color} />
                   </div>
-                  <span className="text-4xl font-black text-slate-100 dark:text-slate-700 select-none">{step}</span>
+                  <span aria-hidden="true" className="text-4xl font-black text-slate-100 dark:text-slate-700 select-none">{step}</span>
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h3>
                 <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">{desc}</p>

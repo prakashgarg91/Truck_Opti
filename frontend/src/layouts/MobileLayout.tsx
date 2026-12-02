@@ -552,7 +552,7 @@ export default function MobileLayout() {
 
             {user?.role === 'admin' && (
               <>
-                <p className="text-xs font-semibold text-purple-500 uppercase tracking-wider px-4 pt-4 mb-2">
+                <p className="text-xs font-semibold text-purple-700 dark:text-purple-400 uppercase tracking-wider px-4 pt-4 mb-2">
                   {'Admin'}
                 </p>
                 {adminNavItems.map(({ path, icon: Icon, label, end }) => (

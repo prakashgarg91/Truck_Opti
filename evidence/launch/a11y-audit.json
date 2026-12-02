@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-02T03:03:15.890Z",
-  "finished_at": "2026-12-02T03:05:43.326Z",
+  "generated_at": "2026-12-02T03:44:22.763Z",
+  "finished_at": "2026-12-02T03:46:40.575Z",
   "staging_project_ref": "ydkhgclfjdksicpwqzmw",
   "app_origin": "http://localhost:5301",
   "method": {
@@ -11,7 +11,7 @@
       "wcag21aa",
       "best-practice"
     ],
-    "axe_version": "4.14.1",
+    "axe_version": "4.11.1",
     "viewports": [
       {
         "name": "mobile",
@@ -44,45 +44,22 @@
     "pages_redirected": 0,
     "violations_by_impact": {
       "instances": {
-        "critical": 4,
-        "serious": 175,
-        "moderate": 248,
+        "critical": 0,
+        "serious": 80,
+        "moderate": 12,
         "minor": 0,
         "unknown": 0
       },
       "rules": {
-        "critical": 1,
-        "serious": 3,
-        "moderate": 5,
+        "critical": 0,
+        "serious": 1,
+        "moderate": 4,
         "minor": 0,
         "unknown": 0
       }
     }
   },
   "by_rule": [
-    {
-      "id": "button-name",
-      "impact": "critical",
-      "help": "Buttons must have discernible text",
-      "tags": [
-        "wcag2a",
-        "wcag412"
-      ],
-      "instances": 4,
-      "pagesAffected": [
-        "admin desktop /admin",
-        "admin desktop /admin/agencies",
-        "anonymous desktop /login",
-        "anonymous mobile /login"
-      ],
-      "example": {
-        "role": "anonymous",
-        "viewport": "mobile",
-        "page": "/login",
-        "selector": ".right-4",
-        "html": "<button type=\"button\" class=\"absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300\">"
-      }
-    },
     {
       "id": "color-contrast",
       "impact": "serious",
@@ -91,30 +68,22 @@
         "wcag2aa",
         "wcag143"
       ],
-      "instances": 172,
+      "instances": 80,
       "pagesAffected": [
         "admin desktop /admin",
-        "admin mobile /admin",
+        "admin desktop /admin/agencies",
         "agency-owner desktop /agency/availability",
-        "agency-owner desktop /agency/dashboard",
         "agency-owner desktop /agency/drivers",
         "agency-owner desktop /agency/jobs",
         "agency-owner mobile /agency/availability",
-        "agency-owner mobile /agency/dashboard",
         "agency-owner mobile /agency/drivers",
         "agency-owner mobile /agency/jobs",
         "anonymous desktop /",
-        "anonymous desktop /login",
         "anonymous desktop /pricing",
         "anonymous mobile /",
-        "anonymous mobile /login",
         "anonymous mobile /pricing",
-        "driver desktop /driver/dashboard",
         "driver desktop /driver/earnings",
-        "driver desktop /driver/profile",
-        "driver mobile /driver/dashboard",
-        "driver mobile /driver/earnings",
-        "driver mobile /driver/profile"
+        "driver mobile /driver/earnings"
       ],
       "example": {
         "role": "anonymous",
@@ -125,73 +94,25 @@
       }
     },
     {
-      "id": "link-in-text-block",
-      "impact": "serious",
-      "help": "Links must be distinguishable without relying on color",
-      "tags": [
-        "wcag2a",
-        "wcag141"
-      ],
-      "instances": 2,
-      "pagesAffected": [
-        "anonymous desktop /terms",
-        "anonymous mobile /terms"
-      ],
-      "example": {
-        "role": "anonymous",
-        "viewport": "mobile",
-        "page": "/terms",
-        "selector": "a",
-        "html": "<a class=\"text-primary-600 hover:underline\" href=\"/privacy\" data-discover=\"true\">Privacy Policy</a>"
-      }
-    },
-    {
-      "id": "scrollable-region-focusable",
-      "impact": "serious",
-      "help": "Scrollable region must have keyboard access",
-      "tags": [
-        "wcag2a",
-        "wcag211",
-        "wcag213"
-      ],
-      "instances": 1,
-      "pagesAffected": [
-        "agency-owner mobile /agency/fuel"
-      ],
-      "example": {
-        "role": "agency-owner",
-        "viewport": "mobile",
-        "page": "/agency/fuel",
-        "selector": "section[aria-labelledby=\"mileage-heading\"] > .overflow-x-auto",
-        "html": "<div class=\"overflow-x-auto\">"
-      }
-    },
-    {
       "id": "region",
       "impact": "moderate",
       "help": "All page content should be contained by landmarks",
       "tags": [
         "best-practice"
       ],
-      "instances": 216,
+      "instances": 8,
       "pagesAffected": [
-        "anonymous desktop /",
-        "anonymous desktop /contact",
-        "anonymous desktop /pricing",
         "anonymous desktop /privacy",
         "anonymous desktop /terms",
-        "anonymous mobile /",
-        "anonymous mobile /contact",
-        "anonymous mobile /pricing",
         "anonymous mobile /privacy",
         "anonymous mobile /terms"
       ],
       "example": {
         "role": "anonymous",
         "viewport": "mobile",
-        "page": "/",
-        "selector": ".border-primary-200\\/80 > span",
-        "html": "<span>Built for high-volume Indian logistics teams</span>"
+        "page": "/terms",
+        "selector": "span",
+        "html": "<span class=\"font-bold text-slate-900 dark:text-white\">TruckOpti</span>"
       }
     },
     {
@@ -201,27 +122,17 @@
       "tags": [
         "best-practice"
       ],
-      "instances": 14,
+      "instances": 2,
       "pagesAffected": [
-        "admin desktop /admin",
-        "admin desktop /admin/agencies",
         "admin mobile /admin",
-        "admin mobile /admin/agencies",
-        "agency-owner desktop /agency/availability",
-        "agency-owner desktop /agency/fuel",
-        "agency-owner desktop /agency/reports",
-        "agency-owner desktop /agency/tyres",
-        "agency-owner mobile /agency/availability",
-        "agency-owner mobile /agency/fuel",
-        "agency-owner mobile /agency/reports",
-        "agency-owner mobile /agency/tyres"
+        "admin mobile /admin/agencies"
       ],
       "example": {
-        "role": "agency-owner",
+        "role": "admin",
         "viewport": "mobile",
-        "page": "/agency/fuel",
-        "selector": "section[aria-labelledby=\"fuel-history-heading\"]",
-        "html": "<section aria-labelledby=\"fuel-history-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
+        "page": "/admin",
+        "selector": ".space-y-1\\.5",
+        "html": "<nav class=\"flex-1 p-4 space-y-1.5 overflow-y-auto\">"
       }
     },
     {
@@ -231,49 +142,16 @@
       "tags": [
         "best-practice"
       ],
-      "instances": 10,
+      "instances": 1,
       "pagesAffected": [
-        "anonymous desktop /",
-        "anonymous desktop /contact",
-        "anonymous desktop /pricing",
-        "anonymous desktop /privacy",
-        "anonymous desktop /terms",
-        "anonymous mobile /",
-        "anonymous mobile /contact",
-        "anonymous mobile /pricing",
-        "anonymous mobile /privacy",
-        "anonymous mobile /terms"
-      ],
-      "example": {
-        "role": "anonymous",
-        "viewport": "mobile",
-        "page": "/",
-        "selector": "html",
-        "html": "<html lang=\"en\">"
-      }
-    },
-    {
-      "id": "heading-order",
-      "impact": "moderate",
-      "help": "Heading levels should only increase by one",
-      "tags": [
-        "best-practice"
-      ],
-      "instances": 6,
-      "pagesAffected": [
-        "admin desktop /admin",
-        "admin mobile /admin",
-        "agency-owner desktop /agency/dashboard",
-        "agency-owner mobile /agency/dashboard",
-        "driver desktop /driver/earnings",
-        "driver mobile /driver/earnings"
+        "agency-owner desktop /agency/expenses"
       ],
       "example": {
         "role": "agency-owner",
-        "viewport": "mobile",
-        "page": "/agency/dashboard",
-        "selector": "h3",
-        "html": "<h3 class=\"text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3\">Quick Actions</h3>"
+        "viewport": "desktop",
+        "page": "/agency/expenses",
+        "selector": "html",
+        "html": "<html lang=\"en\">"
       }
     },
     {
@@ -283,15 +161,14 @@
       "tags": [
         "best-practice"
       ],
-      "instances": 2,
+      "instances": 1,
       "pagesAffected": [
-        "driver desktop /driver/dashboard",
-        "driver mobile /driver/dashboard"
+        "agency-owner desktop /agency/expenses"
       ],
       "example": {
-        "role": "driver",
-        "viewport": "mobile",
-        "page": "/driver/dashboard",
+        "role": "agency-owner",
+        "viewport": "desktop",
+        "page": "/agency/expenses",
         "selector": "html",
         "html": "<html lang=\"en\">"
       }
@@ -299,28 +176,8 @@
   ],
   "keyboard": {
     "pagesChecked": 48,
-    "pagesWithKeyboardIssues": 15,
+    "pagesWithKeyboardIssues": 5,
     "issues": [
-      {
-        "where": "anonymous mobile /",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous mobile /pricing",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous mobile /terms",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous mobile /privacy",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous mobile /contact",
-        "issue": "no main landmark and no skip link"
-      },
       {
         "where": "agency-owner mobile /agency/fuel",
         "issue": "no visible focus on 1 of 15 tab stops",
@@ -385,26 +242,6 @@
             "outline": "none 3px"
           }
         ]
-      },
-      {
-        "where": "anonymous desktop /",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous desktop /pricing",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous desktop /terms",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous desktop /privacy",
-        "issue": "no main landmark and no skip link"
-      },
-      {
-        "where": "anonymous desktop /contact",
-        "issue": "no main landmark and no skip link"
       }
     ]
   },
@@ -431,7 +268,7 @@
       "path": "/",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -444,37 +281,15 @@
           "nodes": 4,
           "selector": ".dark\\:bg-slate-800.border-slate-200.p-7:nth-child(1) > .gap-4.items-center.flex > .text-slate-100.dark\\:text-slate-700.select-none",
           "html": "<span class=\"text-4xl font-black text-slate-100 dark:text-slate-700 select-none\">01</span>"
-        },
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 43,
-          "selector": ".border-primary-200\\/80 > span",
-          "html": "<span>Built for high-volume Indian logistics teams</span>"
         }
       ],
-      "axe_passes": 24,
+      "axe_passes": 30,
       "axe_incomplete": 1,
       "landmarks": {
-        "title": "TruckOpti - Smart Logistics",
+        "title": "TruckOpti: Load Planning and Dispatch for Indian Transport Agencies",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -491,40 +306,15 @@
       "path": "/login",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "button-name",
-          "impact": "critical",
-          "help": "Buttons must have discernible text",
-          "tags": [
-            "wcag2a",
-            "wcag412"
-          ],
-          "nodes": 1,
-          "selector": ".right-4",
-          "html": "<button type=\"button\" class=\"absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300\">"
-        },
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 3,
-          "selector": ".gap-1.text-xs.items-center:nth-child(1) > span",
-          "html": "<span>Secure</span>"
-        }
-      ],
-      "axe_passes": 34,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 36,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Welcome Back - TruckOpti",
         "lang": "en",
         "hasMain": true,
-        "skipLink": false
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -541,7 +331,7 @@
       "path": "/pricing",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -554,37 +344,15 @@
           "nodes": 3,
           "selector": ".rounded-md.sm\\:text-sm.py-1\\.5:nth-child(2)",
           "html": "<button class=\"min-h-[44px] px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1 text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-of"
-        },
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 51,
-          "selector": ".p-7",
-          "html": "<div class=\"relative overflow-hidden rounded-[32px] border border-slate-200/80 bg-white/90 p-7 shadow-[0_24px_80px_-40px_rgba(15,23,42,0.45)] backdrop-blur dark:border-slate-700/70 dark:bg-slate-900/80 sm:p-8\">"
         }
       ],
-      "axe_passes": 26,
+      "axe_passes": 34,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Pricing — TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -601,31 +369,8 @@
       "path": "/terms",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "link-in-text-block",
-          "impact": "serious",
-          "help": "Links must be distinguishable without relying on color",
-          "tags": [
-            "wcag2a",
-            "wcag141"
-          ],
-          "nodes": 1,
-          "selector": "a",
-          "html": "<a class=\"text-primary-600 hover:underline\" href=\"/privacy\" data-discover=\"true\">Privacy Policy</a>"
-        },
         {
           "id": "region",
           "impact": "moderate",
@@ -633,18 +378,18 @@
           "tags": [
             "best-practice"
           ],
-          "nodes": 3,
+          "nodes": 2,
           "selector": "span",
           "html": "<span class=\"font-bold text-slate-900 dark:text-white\">TruckOpti</span>"
         }
       ],
-      "axe_passes": 22,
+      "axe_passes": 30,
       "axe_incomplete": 0,
       "landmarks": {
         "title": "Terms of Service - TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -661,19 +406,8 @@
       "path": "/privacy",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
         {
           "id": "region",
           "impact": "moderate",
@@ -681,18 +415,18 @@
           "tags": [
             "best-practice"
           ],
-          "nodes": 3,
+          "nodes": 2,
           "selector": "span",
           "html": "<span class=\"font-bold text-slate-900 dark:text-white\">TruckOpti</span>"
         }
       ],
-      "axe_passes": 20,
+      "axe_passes": 29,
       "axe_incomplete": 0,
       "landmarks": {
         "title": "Privacy Policy - TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -709,38 +443,15 @@
       "path": "/contact",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 8,
-          "selector": ".pt-4 > div",
-          "html": "<div><h1 class=\"text-2xl font-bold text-slate-900 dark:text-white\">Contact Us</h1><p class=\"text-sm text-slate-500 dark:text-slate-400\">We'd love to hear from you</p></div>"
-        }
-      ],
-      "axe_passes": 28,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 34,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Contact Us - TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -757,33 +468,9 @@
       "path": "/agency/dashboard",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 1,
-          "selector": ".text-slate-400.mt-0\\.5.text-xs",
-          "html": "<p class=\"text-xs text-slate-400 mt-0.5\">0 jobs completed</p>"
-        },
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "help": "Heading levels should only increase by one",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "h3",
-          "html": "<h3 class=\"text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3\">Quick Actions</h3>"
-        }
-      ],
-      "axe_passes": 32,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 33,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Agency Dashboard - TruckOpti",
@@ -808,7 +495,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 38,
+      "axe_passes": 39,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Fleet Management - TruckOpti",
@@ -841,12 +528,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 20,
+          "nodes": 10,
           "selector": ".shadow-sm.rounded-2xl.p-4:nth-child(3) > .items-start.gap-3 > .min-w-0.flex-1 > .justify-between > .bg-slate-100.dark\\:bg-slate-700.ml-2",
           "html": "<span class=\"text-xs px-2 py-0.5 rounded-full flex-shrink-0 ml-2 bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400\">Offline</span>"
         }
       ],
-      "axe_passes": 38,
+      "axe_passes": 39,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Agency Drivers - TruckOpti",
@@ -879,12 +566,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 14,
+          "nodes": 8,
           "selector": ".py-1\\.5.border.px-3:nth-child(2) > .ml-1.opacity-70",
           "html": "<span class=\"ml-1 opacity-70\">(0)</span>"
         }
       ],
-      "axe_passes": 33,
+      "axe_passes": 34,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Agency Jobs - TruckOpti",
@@ -907,35 +594,10 @@
       "path": "/agency/fuel",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "section[aria-labelledby=\"fuel-history-heading\"]",
-          "html": "<section aria-labelledby=\"fuel-history-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
-        },
-        {
-          "id": "scrollable-region-focusable",
-          "impact": "serious",
-          "help": "Scrollable region must have keyboard access",
-          "tags": [
-            "wcag2a",
-            "wcag211",
-            "wcag213"
-          ],
-          "nodes": 1,
-          "selector": "section[aria-labelledby=\"mileage-heading\"] > .overflow-x-auto",
-          "html": "<div class=\"overflow-x-auto\">"
-        }
-      ],
-      "axe_passes": 43,
-      "axe_incomplete": 1,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 44,
+      "axe_incomplete": 2,
       "landmarks": {
         "title": "Fuel logs - TruckOpti",
         "lang": "en",
@@ -963,22 +625,10 @@
       "path": "/agency/tyres",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "section[aria-labelledby=\"tyre-list-heading\"]",
-          "html": "<section aria-labelledby=\"tyre-list-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
-        }
-      ],
-      "axe_passes": 43,
-      "axe_incomplete": 1,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 44,
+      "axe_incomplete": 2,
       "landmarks": {
         "title": "Tyres - TruckOpti",
         "lang": "en",
@@ -1008,7 +658,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 42,
+      "axe_passes": 43,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Expenses, fuel and maintenance - TruckOpti",
@@ -1044,7 +694,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 34,
+      "axe_passes": 35,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Freight invoices - TruckOpti",
@@ -1069,7 +719,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 43,
+      "axe_passes": 44,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver payroll - TruckOpti",
@@ -1098,22 +748,10 @@
       "path": "/agency/reports",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "#panel-truckCost > section",
-          "html": "<section aria-labelledby=\"truck-cost-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
-        }
-      ],
-      "axe_passes": 44,
-      "axe_incomplete": 1,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 45,
+      "axe_incomplete": 2,
       "landmarks": {
         "title": "Reports - TruckOpti",
         "lang": "en",
@@ -1146,7 +784,7 @@
       "path": "/agency/availability",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -1159,21 +797,10 @@
           "nodes": 7,
           "selector": ".flex-shrink-0.py-1\\.5.bg-indigo-600 > .ml-1.opacity-70",
           "html": "<span class=\"ml-1 opacity-70\">(5)</span>"
-        },
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "section",
-          "html": "<section aria-labelledby=\"availability-table-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800\">"
         }
       ],
-      "axe_passes": 39,
-      "axe_incomplete": 1,
+      "axe_passes": 40,
+      "axe_incomplete": 2,
       "landmarks": {
         "title": "Truck availability - TruckOpti",
         "lang": "en",
@@ -1197,7 +824,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 33,
+      "axe_passes": 34,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Routes - TruckOpti",
@@ -1222,7 +849,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 36,
+      "axe_passes": 37,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Order import - TruckOpti",
@@ -1245,33 +872,9 @@
       "path": "/driver/dashboard",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 1,
-          "selector": ".mt-1.text-slate-400.text-sm",
-          "html": "<p class=\"text-sm text-slate-400 mt-1\">Go online to start receiving job offers</p>"
-        },
-        {
-          "id": "page-has-heading-one",
-          "impact": "moderate",
-          "help": "Page should contain a level-one heading",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        }
-      ],
-      "axe_passes": 30,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 32,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver Dashboard - TruckOpti",
@@ -1294,7 +897,7 @@
       "path": "/driver/earnings",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -1304,23 +907,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 12,
+          "nodes": 6,
           "selector": ".capitalize.flex-1.min-h-\\[44px\\]:nth-child(2)",
           "html": "<button aria-pressed=\"false\" class=\"flex-1 min-h-[44px] py-2 rounded-lg text-sm font-medium transition-colors capitalize text-slate-500 dark:text-slate-400\">This Month</button>"
-        },
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "help": "Heading levels should only increase by one",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "#my-pay-heading",
-          "html": "<h3 id=\"my-pay-heading\" class=\"font-semibold text-slate-700 dark:text-slate-300 text-sm\">My pay</h3>"
         }
       ],
-      "axe_passes": 32,
+      "axe_passes": 33,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver Earnings - TruckOpti",
@@ -1343,22 +935,9 @@
       "path": "/driver/profile",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 12,
-          "selector": ".p-5.rounded-3xl.shadow-sm:nth-child(1) > .gap-3.flex.items-center > div:nth-child(2) > .tracking-\\[0\\.2em\\].uppercase.font-semibold",
-          "html": "<p class=\"text-xs font-semibold uppercase tracking-[0.2em] text-slate-400\">Trips Completed</p>"
-        }
-      ],
-      "axe_passes": 27,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 28,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver Profile - TruckOpti",
@@ -1381,31 +960,8 @@
       "path": "/admin",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 8,
-          "selector": ".shadow-sm.rounded-2xl.p-4:nth-child(1) > .mt-1.text-slate-400.text-xs",
-          "html": "<p class=\"text-xs text-slate-400 mt-1\">Agencies + individual drivers</p>"
-        },
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "help": "Heading levels should only increase by one",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "h3",
-          "html": "<h3 class=\"font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2\">"
-        },
         {
           "id": "landmark-unique",
           "impact": "moderate",
@@ -1413,12 +969,12 @@
           "tags": [
             "best-practice"
           ],
-          "nodes": 2,
-          "selector": ".max-w-sm",
-          "html": "<aside class=\"fixed top-0 right-0 bottom-0 w-full max-w-sm bg-white dark:bg-slate-800 z-50 transform transition-transform duration-300 ease-out shadow-2xl translate-x-full\">"
+          "nodes": 1,
+          "selector": ".space-y-1\\.5",
+          "html": "<nav class=\"flex-1 p-4 space-y-1.5 overflow-y-auto\">"
         }
       ],
-      "axe_passes": 28,
+      "axe_passes": 30,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Admin Dashboard - TruckOpti",
@@ -1450,13 +1006,13 @@
           "tags": [
             "best-practice"
           ],
-          "nodes": 2,
-          "selector": ".max-w-sm",
-          "html": "<aside class=\"fixed top-0 right-0 bottom-0 w-full max-w-sm bg-white dark:bg-slate-800 z-50 transform transition-transform duration-300 ease-out shadow-2xl translate-x-full\">"
+          "nodes": 1,
+          "selector": ".space-y-1\\.5",
+          "html": "<nav class=\"flex-1 p-4 space-y-1.5 overflow-y-auto\">"
         }
       ],
-      "axe_passes": 31,
-      "axe_incomplete": 1,
+      "axe_passes": 33,
+      "axe_incomplete": 0,
       "landmarks": {
         "title": "Admin Agencies - TruckOpti",
         "lang": "en",
@@ -1478,7 +1034,7 @@
       "path": "/",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -1491,37 +1047,15 @@
           "nodes": 4,
           "selector": ".dark\\:bg-slate-800.border-slate-200.p-7:nth-child(1) > .gap-4.items-center.flex > .text-slate-100.dark\\:text-slate-700.select-none",
           "html": "<span class=\"text-4xl font-black text-slate-100 dark:text-slate-700 select-none\">01</span>"
-        },
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 43,
-          "selector": ".border-primary-200\\/80 > span",
-          "html": "<span>Built for high-volume Indian logistics teams</span>"
         }
       ],
-      "axe_passes": 18,
+      "axe_passes": 24,
       "axe_incomplete": 1,
       "landmarks": {
-        "title": "TruckOpti - Smart Logistics",
+        "title": "TruckOpti: Load Planning and Dispatch for Indian Transport Agencies",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -1538,40 +1072,15 @@
       "path": "/login",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "button-name",
-          "impact": "critical",
-          "help": "Buttons must have discernible text",
-          "tags": [
-            "wcag2a",
-            "wcag412"
-          ],
-          "nodes": 1,
-          "selector": ".right-4",
-          "html": "<button type=\"button\" class=\"absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300\">"
-        },
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 3,
-          "selector": ".gap-1.text-xs.items-center:nth-child(1) > span",
-          "html": "<span>Secure</span>"
-        }
-      ],
-      "axe_passes": 34,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 36,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Welcome Back - TruckOpti",
         "lang": "en",
         "hasMain": true,
-        "skipLink": false
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -1588,7 +1097,7 @@
       "path": "/pricing",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -1601,37 +1110,15 @@
           "nodes": 5,
           "selector": ".rounded-md.sm\\:text-sm.py-1\\.5:nth-child(2)",
           "html": "<button class=\"min-h-[44px] px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1 text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-of"
-        },
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 51,
-          "selector": ".p-7",
-          "html": "<div class=\"relative overflow-hidden rounded-[32px] border border-slate-200/80 bg-white/90 p-7 shadow-[0_24px_80px_-40px_rgba(15,23,42,0.45)] backdrop-blur dark:border-slate-700/70 dark:bg-slate-900/80 sm:p-8\">"
         }
       ],
-      "axe_passes": 19,
+      "axe_passes": 28,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Pricing — TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -1648,31 +1135,8 @@
       "path": "/terms",
       "redirected": false,
       "status": "audited",
-      "violation_count": 3,
+      "violation_count": 1,
       "violations": [
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "link-in-text-block",
-          "impact": "serious",
-          "help": "Links must be distinguishable without relying on color",
-          "tags": [
-            "wcag2a",
-            "wcag141"
-          ],
-          "nodes": 1,
-          "selector": "a",
-          "html": "<a class=\"text-primary-600 hover:underline\" href=\"/privacy\" data-discover=\"true\">Privacy Policy</a>"
-        },
         {
           "id": "region",
           "impact": "moderate",
@@ -1680,18 +1144,18 @@
           "tags": [
             "best-practice"
           ],
-          "nodes": 3,
+          "nodes": 2,
           "selector": "span",
           "html": "<span class=\"font-bold text-slate-900 dark:text-white\">TruckOpti</span>"
         }
       ],
-      "axe_passes": 22,
+      "axe_passes": 30,
       "axe_incomplete": 0,
       "landmarks": {
         "title": "Terms of Service - TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -1708,19 +1172,8 @@
       "path": "/privacy",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
         {
           "id": "region",
           "impact": "moderate",
@@ -1728,18 +1181,18 @@
           "tags": [
             "best-practice"
           ],
-          "nodes": 3,
+          "nodes": 2,
           "selector": "span",
           "html": "<span class=\"font-bold text-slate-900 dark:text-white\">TruckOpti</span>"
         }
       ],
-      "axe_passes": 20,
+      "axe_passes": 29,
       "axe_incomplete": 0,
       "landmarks": {
         "title": "Privacy Policy - TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -1756,38 +1209,15 @@
       "path": "/contact",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "landmark-one-main",
-          "impact": "moderate",
-          "help": "Document should have one main landmark",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 8,
-          "selector": ".pt-4 > div",
-          "html": "<div><h1 class=\"text-2xl font-bold text-slate-900 dark:text-white\">Contact Us</h1><p class=\"text-sm text-slate-500 dark:text-slate-400\">We'd love to hear from you</p></div>"
-        }
-      ],
-      "axe_passes": 28,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 34,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Contact Us - TruckOpti",
         "lang": "en",
-        "hasMain": false,
-        "skipLink": false
+        "hasMain": true,
+        "skipLink": true
       },
       "keyboard": {
         "tabStops": 15,
@@ -1804,33 +1234,9 @@
       "path": "/agency/dashboard",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 1,
-          "selector": ".text-slate-400.mt-0\\.5.text-xs",
-          "html": "<p class=\"text-xs text-slate-400 mt-0.5\">0 jobs completed</p>"
-        },
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "help": "Heading levels should only increase by one",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "h3",
-          "html": "<h3 class=\"text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3\">Quick Actions</h3>"
-        }
-      ],
-      "axe_passes": 31,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 33,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Agency Dashboard - TruckOpti",
@@ -1855,7 +1261,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 37,
+      "axe_passes": 39,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Fleet Management - TruckOpti",
@@ -1888,12 +1294,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 20,
+          "nodes": 10,
           "selector": ".shadow-sm.rounded-2xl.p-4:nth-child(3) > .items-start.gap-3 > .min-w-0.flex-1 > .justify-between > .bg-slate-100.dark\\:bg-slate-700.ml-2",
           "html": "<span class=\"text-xs px-2 py-0.5 rounded-full flex-shrink-0 ml-2 bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400\">Offline</span>"
         }
       ],
-      "axe_passes": 37,
+      "axe_passes": 39,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Agency Drivers - TruckOpti",
@@ -1926,12 +1332,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 14,
+          "nodes": 8,
           "selector": ".py-1\\.5.border.px-3:nth-child(2) > .ml-1.opacity-70",
           "html": "<span class=\"ml-1 opacity-70\">(0)</span>"
         }
       ],
-      "axe_passes": 31,
+      "axe_passes": 33,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Agency Jobs - TruckOpti",
@@ -1954,21 +1360,9 @@
       "path": "/agency/fuel",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "section[aria-labelledby=\"fuel-history-heading\"]",
-          "html": "<section aria-labelledby=\"fuel-history-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
-        }
-      ],
-      "axe_passes": 41,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 43,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Fuel logs - TruckOpti",
@@ -1991,21 +1385,9 @@
       "path": "/agency/tyres",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "section[aria-labelledby=\"tyre-list-heading\"]",
-          "html": "<section aria-labelledby=\"tyre-list-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
-        }
-      ],
-      "axe_passes": 41,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 43,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Tyres - TruckOpti",
@@ -2028,10 +1410,33 @@
       "path": "/agency/expenses",
       "redirected": false,
       "status": "audited",
-      "violation_count": 0,
-      "violations": [],
-      "axe_passes": 41,
-      "axe_incomplete": 1,
+      "violation_count": 2,
+      "violations": [
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "help": "Document should have one main landmark",
+          "tags": [
+            "best-practice"
+          ],
+          "nodes": 1,
+          "selector": "html",
+          "html": "<html lang=\"en\">"
+        },
+        {
+          "id": "page-has-heading-one",
+          "impact": "moderate",
+          "help": "Page should contain a level-one heading",
+          "tags": [
+            "best-practice"
+          ],
+          "nodes": 1,
+          "selector": "html",
+          "html": "<html lang=\"en\">"
+        }
+      ],
+      "axe_passes": 8,
+      "axe_incomplete": 0,
       "landmarks": {
         "title": "Expenses, fuel and maintenance - TruckOpti",
         "lang": "en",
@@ -2055,7 +1460,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 33,
+      "axe_passes": 35,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Freight invoices - TruckOpti",
@@ -2080,7 +1485,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 41,
+      "axe_passes": 43,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver payroll - TruckOpti",
@@ -2103,21 +1508,9 @@
       "path": "/agency/reports",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "#panel-truckCost > section",
-          "html": "<section aria-labelledby=\"truck-cost-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 space-y-3\">"
-        }
-      ],
-      "axe_passes": 42,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 44,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Reports - TruckOpti",
@@ -2140,7 +1533,7 @@
       "path": "/agency/availability",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -2153,20 +1546,9 @@
           "nodes": 7,
           "selector": ".flex-shrink-0.py-1\\.5.bg-indigo-600 > .ml-1.opacity-70",
           "html": "<span class=\"ml-1 opacity-70\">(5)</span>"
-        },
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "section",
-          "html": "<section aria-labelledby=\"availability-table-heading\" class=\"rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800\">"
         }
       ],
-      "axe_passes": 37,
+      "axe_passes": 39,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Truck availability - TruckOpti",
@@ -2191,7 +1573,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 31,
+      "axe_passes": 33,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Routes - TruckOpti",
@@ -2216,7 +1598,7 @@
       "status": "audited",
       "violation_count": 0,
       "violations": [],
-      "axe_passes": 35,
+      "axe_passes": 37,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Order import - TruckOpti",
@@ -2239,33 +1621,9 @@
       "path": "/driver/dashboard",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 1,
-          "selector": ".mt-1.text-slate-400.text-sm",
-          "html": "<p class=\"text-sm text-slate-400 mt-1\">Go online to start receiving job offers</p>"
-        },
-        {
-          "id": "page-has-heading-one",
-          "impact": "moderate",
-          "help": "Page should contain a level-one heading",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "html",
-          "html": "<html lang=\"en\">"
-        }
-      ],
-      "axe_passes": 28,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 31,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver Dashboard - TruckOpti",
@@ -2288,7 +1646,7 @@
       "path": "/driver/earnings",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
         {
           "id": "color-contrast",
@@ -2298,23 +1656,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 12,
+          "nodes": 6,
           "selector": ".capitalize.flex-1.min-h-\\[44px\\]:nth-child(2)",
           "html": "<button aria-pressed=\"false\" class=\"flex-1 min-h-[44px] py-2 rounded-lg text-sm font-medium transition-colors capitalize text-slate-500 dark:text-slate-400\">This Month</button>"
-        },
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "help": "Heading levels should only increase by one",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": "#my-pay-heading",
-          "html": "<h3 id=\"my-pay-heading\" class=\"font-semibold text-slate-700 dark:text-slate-300 text-sm\">My pay</h3>"
         }
       ],
-      "axe_passes": 30,
+      "axe_passes": 32,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Driver Earnings - TruckOpti",
@@ -2337,23 +1684,10 @@
       "path": "/driver/profile",
       "redirected": false,
       "status": "audited",
-      "violation_count": 1,
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "tags": [
-            "wcag2aa",
-            "wcag143"
-          ],
-          "nodes": 12,
-          "selector": ".p-5.rounded-3xl.shadow-sm:nth-child(1) > .gap-3.flex.items-center > div:nth-child(2) > .tracking-\\[0\\.2em\\].uppercase.font-semibold",
-          "html": "<p class=\"text-xs font-semibold uppercase tracking-[0.2em] text-slate-400\">Trips Completed</p>"
-        }
-      ],
-      "axe_passes": 25,
-      "axe_incomplete": 1,
+      "violation_count": 0,
+      "violations": [],
+      "axe_passes": 26,
+      "axe_incomplete": 2,
       "landmarks": {
         "title": "Driver Profile - TruckOpti",
         "lang": "en",
@@ -2375,20 +1709,8 @@
       "path": "/admin",
       "redirected": false,
       "status": "audited",
-      "violation_count": 4,
+      "violation_count": 1,
       "violations": [
-        {
-          "id": "button-name",
-          "impact": "critical",
-          "help": "Buttons must have discernible text",
-          "tags": [
-            "wcag2a",
-            "wcag412"
-          ],
-          "nodes": 1,
-          "selector": ".hidden > .relative.p-2.dark\\:text-slate-300",
-          "html": "<button class=\"relative p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors\">"
-        },
         {
           "id": "color-contrast",
           "impact": "serious",
@@ -2397,34 +1719,12 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 8,
-          "selector": ".shadow-sm.rounded-2xl.p-4:nth-child(1) > .mt-1.text-slate-400.text-xs",
-          "html": "<p class=\"text-xs text-slate-400 mt-1\">Agencies + individual drivers</p>"
-        },
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "help": "Heading levels should only increase by one",
-          "tags": [
-            "best-practice"
-          ],
           "nodes": 1,
-          "selector": "h3",
-          "html": "<h3 class=\"font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2\">"
-        },
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": ".max-w-sm",
-          "html": "<aside class=\"fixed top-0 right-0 bottom-0 w-full max-w-sm bg-white dark:bg-slate-800 z-50 transform transition-transform duration-300 ease-out shadow-2xl translate-x-full\">"
+          "selector": ".text-purple-500.pt-4.uppercase",
+          "html": "<p class=\"text-xs font-semibold text-purple-500 uppercase tracking-wider px-4 pt-4 mb-2\">Admin</p>"
         }
       ],
-      "axe_passes": 26,
+      "axe_passes": 28,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Admin Dashboard - TruckOpti",
@@ -2447,33 +1747,22 @@
       "path": "/admin/agencies",
       "redirected": false,
       "status": "audited",
-      "violation_count": 2,
+      "violation_count": 1,
       "violations": [
         {
-          "id": "button-name",
-          "impact": "critical",
-          "help": "Buttons must have discernible text",
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
           "tags": [
-            "wcag2a",
-            "wcag412"
+            "wcag2aa",
+            "wcag143"
           ],
           "nodes": 1,
-          "selector": ".hidden > .relative.dark\\:text-slate-300.p-2",
-          "html": "<button class=\"relative p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors\">"
-        },
-        {
-          "id": "landmark-unique",
-          "impact": "moderate",
-          "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
-          "tags": [
-            "best-practice"
-          ],
-          "nodes": 1,
-          "selector": ".max-w-sm",
-          "html": "<aside class=\"fixed top-0 right-0 bottom-0 w-full max-w-sm bg-white dark:bg-slate-800 z-50 transform transition-transform duration-300 ease-out shadow-2xl translate-x-full\">"
+          "selector": ".text-purple-500",
+          "html": "<p class=\"text-xs font-semibold text-purple-500 uppercase tracking-wider px-4 pt-4 mb-2\">Admin</p>"
         }
       ],
-      "axe_passes": 29,
+      "axe_passes": 31,
       "axe_incomplete": 1,
       "landmarks": {
         "title": "Admin Agencies - TruckOpti",

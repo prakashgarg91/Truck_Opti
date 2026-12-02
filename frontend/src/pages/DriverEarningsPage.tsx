@@ -287,7 +287,7 @@ export default function DriverEarningsPage() {
               key={p}
               onClick={() => setPeriod(p)}
               aria-pressed={period === p}
-              className={`flex-1 min-h-[44px] py-2 rounded-lg text-sm font-medium transition-colors capitalize ${period === p ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+              className={`flex-1 min-h-[44px] py-2 rounded-lg text-sm font-medium transition-colors capitalize ${period === p ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm' : 'text-slate-700 dark:text-slate-400'
                 }`}
             >
               {p === 'week' ? 'This Week' : p === 'month' ? 'This Month' : 'All Time'}

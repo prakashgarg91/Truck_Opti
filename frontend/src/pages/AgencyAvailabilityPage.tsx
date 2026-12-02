@@ -252,7 +252,7 @@ export default function AgencyAvailabilityPage() {
                   }`}
               >
                 {f === 'all' ? 'All' : STATE_LABEL[f]}
-                <span className="ml-1 opacity-70">({f === 'all' ? rows.length : summary.counts[f]})</span>
+                <span className="ml-1">({f === 'all' ? rows.length : summary.counts[f]})</span>
               </button>
             ))}
           </div>

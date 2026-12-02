@@ -364,11 +364,11 @@ export default function PricingPage() {
             <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm">
               <button
                 onClick={() => setIsYearly(false)}
-                className={`min-h-[44px] px-3 py-1.5 rounded-md font-medium transition-all text-xs sm:text-sm ${FOCUS_RING} ${!isYearly ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-500'}`}
+                className={`min-h-[44px] px-3 py-1.5 rounded-md font-medium transition-all text-xs sm:text-sm ${FOCUS_RING} ${!isYearly ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600'}`}
               >{L.monthly}</button>
               <button
                 onClick={() => setIsYearly(true)}
-                className={`min-h-[44px] px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1 text-xs sm:text-sm ${FOCUS_RING} ${isYearly ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-500'}`}
+                className={`min-h-[44px] px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1 text-xs sm:text-sm ${FOCUS_RING} ${isYearly ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600'}`}
               >
                 {L.yearly}
                 <span className="hidden sm:inline text-[10px] bg-green-500 text-white px-1.5 py-0.5 rounded-full font-bold">{L.saveTag}</span>
