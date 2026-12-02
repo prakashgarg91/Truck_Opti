@@ -21,3 +21,11 @@
 # index.html must always be revalidated so visitors pick up new deploys.
 /index.html
   Cache-Control: no-cache
+
+# The service worker and web manifest are not content-hashed; they must be
+# revalidated on every load so a deploy reaches installed clients.
+/sw-v2.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache

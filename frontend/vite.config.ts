@@ -173,14 +173,18 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'three-vendor': ['three', '@react-three/fiber', '@react-three/drei'],
-          'map-vendor': ['leaflet', 'react-leaflet'],
-          'pdf-vendor': ['jspdf', 'html2canvas'],
-          'excel-vendor': ['xlsx-js-style', 'papaparse'],
-          'query-vendor': ['@tanstack/react-query'],
-          'ui-vendor': ['lucide-react', 'react-hot-toast'],
-          'pglite-vendor': ['@electric-sql/pglite'],
+        // Only small, always-needed vendors are grouped explicitly. Heavy libraries
+        // (three, jspdf/html2canvas, leaflet, xlsx, pglite) are left to Rollup so they
+        // stay in the lazy route chunks that import them instead of being pulled into
+        // the first-paint closure. React core gets its own chunk so it is never
+        // trapped inside a heavy library chunk.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/.test(id)) return 'react-vendor'
+          if (/[\\/]node_modules[\\/]@supabase[\\/]/.test(id)) return 'supabase-vendor'
+          if (/[\\/]node_modules[\\/]@tanstack[\\/]/.test(id)) return 'query-vendor'
+          if (/[\\/]node_modules[\\/](lucide-react|react-hot-toast)[\\/]/.test(id)) return 'ui-vendor'
+          return undefined
         }
       }
     }
