@@ -279,7 +279,7 @@ export default function RoutesPage() {
             Routes
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            AI-powered route optimization
+            Route planning with distance estimates
           </p>
         </div>
         <button

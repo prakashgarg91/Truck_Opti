@@ -37,7 +37,7 @@ const linksWithText = (re: RegExp) => links().filter((a) => re.test((a.textConte
 describe('LandingPage', () => {
     it('sets a page title so the public home page is not untitled', async () => {
         await mountPage()
-        expect(document.title).toBe('TruckOpti - Smart Logistics')
+        expect(document.title).toBe('TruckOpti: Load Planning and Dispatch for Indian Transport Agencies')
     })
 
     it('sends every agency call-to-action to agency registration', async () => {
@@ -85,6 +85,7 @@ describe('LandingPage', () => {
         expect(body).not.toContain('Operational Gains')
         expect(body).not.toContain('Book your first truck in minutes')
         expect(body).not.toContain('Takes under 2 minutes')
+        expect(body).not.toMatch(/in real time|Always-on|high-volume|warehouse|packing intelligence|live field visibility|Straight-line routes with estimated toll/i)
     })
 
     it('the how-it-works step describes the real sign-up path', async () => {
@@ -97,6 +98,6 @@ describe('LandingPage', () => {
         const headings = Array.from((container as HTMLElement).querySelectorAll('h3')).map((h) => (h.textContent || '').trim())
         expect(headings).toContain('Packing')
         expect(text()).not.toContain('3D Bin Packing')
-        expect(text()).toContain('3D bin packing with three optimisation methods')
+        expect(text()).toContain('3D bin packing heuristics with a 3D view of each truck load')
     })
 })

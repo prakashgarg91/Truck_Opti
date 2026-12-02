@@ -122,7 +122,7 @@ export default function ContactPage({ variant = 'public' }: ContactPageProps) {
       clearContactState()
       setForm({ name: '', email: '', phone: '', subject: defaultSubject, message: '' })
       if (options.showSuccessToast) {
-        toast.success('Thank you! We will get back to you soon.')
+        toast.success('Thank you! Your message has been sent.')
       }
       return storedSubmission
     } catch (error) {
@@ -365,7 +365,7 @@ export default function ContactPage({ variant = 'public' }: ContactPageProps) {
         <aside aria-label="Support expectations" className="mt-6 lg:mt-0 space-y-4">
           <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {'Service level agreements'}
+              {'What to expect'}
             </p>
             <ul className="mt-3 space-y-3">
               <li className="flex items-center gap-3">
@@ -374,7 +374,7 @@ export default function ContactPage({ variant = 'public' }: ContactPageProps) {
                 </span>
                 <span className="text-sm">
                   <span className="block font-medium text-slate-800 dark:text-slate-200">{'Email'}</span>
-                  <span className="block text-xs text-slate-500 dark:text-slate-400">{'Reply within 2–4 hours'}</span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400">{'Send your message and we will reply by email'}</span>
                 </span>
               </li>
             </ul>
@@ -382,12 +382,11 @@ export default function ContactPage({ variant = 'public' }: ContactPageProps) {
 
           <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {'Operational hours'}
+              {'Reply times'}
             </p>
             <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">
-              {'Monday – Saturday'}
+              {'Not yet published. The team confirms reply times in writing.'}
             </p>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">{'9:00 – 19:00 IST'}</p>
           </div>
 
           <button

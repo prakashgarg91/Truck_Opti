@@ -67,7 +67,7 @@ export default function LocationConsentDialog({ onAllow, onNotNow }: LocationCon
         </h2>
         <div id={bodyId} className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-300">
           <p>
-            While a trip is in transit, your phone&apos;s location is sent about every few seconds to your agency,
+            While a trip is in transit, your phone&apos;s location is sent at most once a minute to your agency,
             the customer who booked the shipment, and TruckOpti platform admins, so they can see where the delivery is.
           </p>
           <p>

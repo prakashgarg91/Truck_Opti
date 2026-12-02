@@ -99,14 +99,14 @@ The Agency Portal runs in a phone browser or on a computer. On a phone the botto
 
 ## Plans and prices
 
-All prices exclude GST. GST at 18% is added to the subscription.
+All prices exclude GST. GST is added only while TruckOpti is registered under GST; at present no GST is charged.
 
-| Plan | Per month | Per year (10 x monthly) | Trucks | Staff |
-|---|---|---|---|---|
-| Starter | ₹499 | ₹4,990 | 3 | 2 |
-| Growth | ₹1,999 | ₹19,990 | 20 | 10 |
-| Professional | ₹4,999 | ₹49,990 | 50 | 25 |
-| Enterprise | Quote | Quote | More | More |
+| Plan | Per month | Per year (10 x monthly) | Trucks | Staff | Drivers | Orders per month |
+|---|---|---|---|---|---|---|
+| Starter | ₹499 | ₹4,990 | 6 | 3 | 12 | 200 |
+| Growth | ₹1,999 | ₹19,990 | 20 | 10 | 40 | 500 |
+| Professional | ₹4,999 | ₹49,990 | 50 | 25 | 100 | 2,000 |
+| Enterprise | Quote | Quote | Agreed in writing | Agreed in writing | Agreed in writing | Agreed in writing |
 
 - **Free trial:** 14 days, no card required. The trial has Starter limits. The agency owner starts it after approval.
 - **For a 5 to 10 truck agency,** Growth is the plan that fits.
@@ -126,7 +126,7 @@ No. Clients pay the freight into your own bank account. TruckOpti records receip
 Your plan dates are tracked and the app sends renewal reminders. Blocking new work after expiry is a switch the TruckOpti team turns on for each agency, and it is not switched on for every agency yet. Ask the team to confirm in writing what applies to your account before you sign.
 
 **"What if the app goes down, or we need help?"**
-Use Support at `/support` after you sign in, or the contact page at `/contact`. The team answers during working hours. Written service levels are part of the pilot terms; do not rely on a promised uptime figure until they are given to you in writing.
+Use Support at `/support` after you sign in, or the contact page at `/contact`. The team replies by email; response times are confirmed in writing with the pilot terms. Written service levels are part of the pilot terms; do not rely on a promised uptime figure until they are given to you in writing.
 
 **"Can my drivers use it?"**
 Yes. A driver signs in with the mobile number you invited and the one-time code. The driver screens show trips, the seven-step trip flow (pickup OTP, loading photo, live location, delivery OTP, delivery photo), document upload and earnings.
@@ -185,7 +185,7 @@ Do not promise these:
 | Staff scopes (dispatcher, fleet manager, finance, viewer), server-side | `frontend/src/lib/agencyAccess.ts`; `frontend/src/pages/AgencyTeamPage.tsx`; route `/agency/team` |
 | ERP connections, pause/resume, secret rotation | `frontend/src/pages/AgencyErpPage.tsx`; route `/agency/erp`; ingest in `TASKS.md` 2026-11-17 checkpoint |
 | ERP plan gate (Growth and above) | Brief from owner; the gate is enforced by `SB004 SUBSCRIPTION_FEATURE_NOT_IN_PLAN` in `supabase/migrations/20261035000000_subscription_write_guards.sql`. Confirm the plan seed before publishing |
-| Plans, prices, trucks and staff limits, trial | `frontend/src/config/pricing.ts` (`TRIAL_CONFIG`: 14 days, Starter limits, no card) |
+| Plans, prices, trucks and staff limits, trial | `frontend/src/config/pricing.ts` (`TRIAL_CONFIG`: 14 days, Starter limits, no card); drivers and orders per month: `supabase/migrations/20261129000000_starter_limits.sql` and `docs/legal/SUBSCRIPTION-POLICY-DRAFT.md` section 1 |
 | Plan limits not enforced by default | `TASKS.md` 2026-11-17 checkpoint ("enforcement OFF by default") and 2026-11-18 checkpoint (owner enforcement switch) |
 | Online payment not switched on | `TASKS.md` 2026-11-18 checkpoint (Razorpay test and live not run; owner-only) |
 | Phone bottom bar (six tabs) and desktop menu | Agency layout component; confirm tab list before publishing |

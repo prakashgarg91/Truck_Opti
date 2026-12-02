@@ -9,22 +9,22 @@ const FEATURES = [
   {
     icon: Package,
     title: 'Packing',
-    desc: '3D bin packing with three optimisation methods'
+    desc: '3D bin packing heuristics with a 3D view of each truck load'
   },
   {
     icon: Route,
-    title: 'Route Optimization',
-    desc: 'Straight-line routes with estimated toll costs'
+    title: 'Route Planning',
+    desc: 'Stop order and distance estimates for known cities; no tolls or live traffic'
   },
   {
     icon: MapPin,
     title: 'Live Trip Tracking',
-    desc: 'Follow shipments with driver-shared location updates'
+    desc: 'Follow trip status, plus location updates the driver chooses to share'
   },
   {
     icon: Building2,
     title: 'Agency Dispatch',
-    desc: 'Connect with transport agencies'
+    desc: 'Assign a free driver and truck to each job'
   }
 ]
 
@@ -39,29 +39,29 @@ const NAV_LINKS = [
 
 export default function LandingPage() {
   useEffect(() => {
-    document.title = 'TruckOpti - Smart Logistics'
+    document.title = 'TruckOpti: Load Planning and Dispatch for Indian Transport Agencies'
   }, [])
 
   const t = {
-    heroBadge: 'Built for high-volume Indian logistics teams',
+    heroBadge: 'For small and mid-size Indian transport agencies',
     heroTitle: 'Smart Logistics Control for Indian Fleets',
-    heroSubtitle: '3D bin packing, route planning, live trip tracking, and agency dispatch for Indian logistics.',
+    heroSubtitle: '3D bin packing, route planning, trip tracking, and agency dispatch for Indian transport agencies.',
     heroPanelEyebrow: 'Operator Snapshot',
-    heroPanelTitle: 'Plan loads, dispatch trucks, and track movement without hopping between tools.',
-    heroPanelSubtitle: 'TruckOpti keeps packing intelligence, route decisions, and live field visibility in one workflow.',
+    heroPanelTitle: 'Plan loads, dispatch trucks, and follow trips in one app.',
+    heroPanelSubtitle: 'TruckOpti keeps packing plans, route estimates, and driver-shared trip updates in one workflow.',
     ctaStart: 'Start your free agency trial',
     ctaPricing: 'View Pricing',
     features: 'Features',
     featuresEyebrow: 'Platform',
-    featuresIntro: 'From pre-dispatch planning to live execution, every step is designed to reduce dead space, idle time, and manual follow-up.',
+    featuresIntro: 'From pre-dispatch planning to trip updates, the daily steps are kept in one app.',
     ctaTitle: 'Ready to Transform Your Logistics?',
     ctaSubtitle: 'Bring packing, dispatch, and trip visibility into one operating workflow.',
     ctaEyebrow: 'Launch Faster',
     contact: 'Contact Us',
     whyChoose: 'Why Choose TruckOpti',
     whyChooseEyebrow: 'Why TruckOpti',
-    whyChooseSubtitle: 'The platform is tuned for the daily realities of Indian fleet, dispatch, and warehouse operations.',
-    footerTagline: 'Planning, dispatch, and live shipment visibility for modern logistics operations.'
+    whyChooseSubtitle: 'Built around the daily work of Indian fleet and dispatch teams.',
+    footerTagline: 'Planning, dispatch and trip visibility for Indian transport agencies.'
   }
 
   const heroStats = [
@@ -74,7 +74,7 @@ export default function LandingPage() {
       label: 'Load plan',
     },
     {
-      value: 'Live',
+      value: 'Opt-in',
       label: 'Trip visibility',
     },
   ]
@@ -82,28 +82,28 @@ export default function LandingPage() {
   const heroChecklist = [
     '3D load plans before dispatch',
     'Route costs estimated from straight-line distance',
-    'Live trip and driver visibility',
+    'Trip status and opt-in driver location',
   ]
 
   const trustCards = [
     {
       icon: Shield,
       title: 'Secure workflow',
-      description: 'Control shipments, plans, and customer updates from one surface.',
+      description: 'Orders, plans and trip updates on one screen, with access checked on the server.',
       accent: 'text-emerald-600 dark:text-emerald-400',
       bg: 'bg-emerald-50 dark:bg-emerald-950/30',
     },
     {
       icon: Clock,
-      title: 'Always-on operations',
-      description: 'Support loading, dispatch, and tracking throughout the working day.',
+      title: 'Daily operations',
+      description: 'Loading, dispatch and trip updates in one place, every working day.',
       accent: 'text-primary-600 dark:text-primary-300',
       bg: 'bg-primary-50 dark:bg-primary-950/30',
     },
     {
       icon: Truck,
       title: 'Built for scale',
-      description: 'Move from a single team to multi-branch agency dispatch without rebuilding the flow.',
+      description: 'Start with one team and add trucks, drivers and staff within your plan limits.',
       accent: 'text-saffron dark:text-orange-300',
       bg: 'bg-orange-50 dark:bg-orange-950/30',
     },
@@ -395,8 +395,8 @@ export default function LandingPage() {
                 icon: Truck,
                 color: 'text-orange-600 dark:text-orange-400',
                 bg: 'bg-orange-50 dark:bg-orange-950/40',
-                title: 'Dispatch & track live',
-                desc: 'Assign a driver and follow the shipment in real time from pickup to delivery.'
+                title: 'Dispatch & track trips',
+                desc: 'Assign a driver and truck, then follow trip status and any location the driver shares.'
               }
             ].map(({ step, icon: Icon, color, bg, title, desc }, i) => (
               <div

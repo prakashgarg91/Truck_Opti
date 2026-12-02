@@ -74,7 +74,7 @@ export default function PrivacyPage() {
             We do not sell your personal data. We may share data with:
           </p>
           <ul className="list-disc pl-6 text-slate-600 dark:text-slate-400 space-y-2">
-            <li><strong>Service Providers:</strong> Payment processors (Razorpay, PhonePe), cloud services (Supabase, Vercel).</li>
+            <li><strong>Service Providers:</strong> Payment processor (Razorpay), cloud services for hosting and data (for example Supabase).</li>
             <li><strong>Legal Compliance:</strong> When required by law, court order, or regulatory authority.</li>
             <li><strong>Business Transfers:</strong> In connection with a merger, acquisition, or sale of assets.</li>
           </ul>
@@ -100,9 +100,9 @@ export default function PrivacyPage() {
         <section className="mb-8">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">6. Cookies</h2>
           <p className="text-slate-600 dark:text-slate-400">
-            We use essential cookies for authentication and session management. We use analytics
-            cookies to understand how users interact with the platform. You can disable non-essential
-            cookies through your browser settings, though this may affect functionality.
+            We use essential cookies and browser storage for authentication and session management. We do
+            not use advertising or third-party analytics cookies. You can clear cookies through your browser
+            settings, though this will sign you out.
           </p>
         </section>
 

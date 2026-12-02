@@ -31,7 +31,7 @@ Get a demo agency login and a demo customer login from the platform team before 
 4. **Orders and load plan (1 minute).** `/agency/orders/import`: show the CSV template, upload a file, and point to the row-by-row status and the error download. `/agency/orders/plan`: group orders into a load and show the capacity check against the chosen truck.
 5. **Drivers (1 minute).** `/agency/drivers`. Invite a driver by mobile number and show the one-time code (it is shown once). Show the Call button, the truck assign and unassign actions, and the licence expiry warning.
 6. **Jobs and consignments (1 minute).** `/agency/jobs`: enter the fare on an authorised shipment and create the job; accept it; assign a free driver and truck; confirm delivery when it is done. Then `/agency/consignments`: create a GR for a planned order and step it through pickup, transit, delivery and receipt.
-7. **Driver screens, on the phone (1 minute).** Open the driver dashboard, then a trip. Show the trip steps (pickup OTP, loading photo, transit, delivery OTP, delivery photo) and the opt-in location sharing switch. Say that nothing is shared until the driver turns it on.
+7. **Driver screens, on the phone (1 minute).** Open the driver dashboard, then a trip. Show the trip steps (pickup OTP, loading photo, transit, delivery OTP, delivery photo) and the opt-in location sharing switch. Say that no location is shared until the driver answers yes to the location question on the trip screen, and that sharing happens only while the trip is in transit.
 8. **Tracking (30 seconds).** `/agency/tracking`: show the latest shared location for a trip and the link that opens it in Google Maps. Say the app has no map of its own.
 9. **Clients, rates and team (1 minute).** `/agency/clients` for GSTIN, payment terms, sites and contacts; `/agency/clients/<agreement>/tariffs` for a lane rate with dates; `/agency/team` for staff invitations with a scope and an expiry. Say the server enforces scopes.
 10. **Money (1 minute).** `/agency/invoices`: create a GST freight invoice for a delivered job and record a payment. `/agency/billing`: this month, GST and the monthly exports. `/agency/expenses` and `/agency/payroll` if time allows. Close with Support at `/support`.
@@ -54,11 +54,11 @@ Length: about 12 minutes. Cut step 4 or step 8 if the meeting is short.
 
 ## 4. Pricing: say this exactly
 
-All prices exclude GST. GST at 18% is added to the subscription.
+All prices exclude GST. GST is added only while TruckOpti is registered under GST; at present no GST is charged.
 
-- **Starter:** ₹499 per month, or ₹4,990 per year. Up to 3 trucks and 2 staff.
-- **Growth:** ₹1,999 per month, or ₹19,990 per year. Up to 20 trucks and 10 staff. The ERP connector is included from Growth.
-- **Professional:** ₹4,999 per month, or ₹49,990 per year. Up to 50 trucks and 25 staff.
+- **Starter:** ₹499 per month, or ₹4,990 per year. Up to 6 trucks, 3 staff, 12 drivers and 200 orders a month.
+- **Growth:** ₹1,999 per month, or ₹19,990 per year. Up to 20 trucks, 10 staff, 40 drivers and 500 orders a month. The ERP connector is included from Growth.
+- **Professional:** ₹4,999 per month, or ₹49,990 per year. Up to 50 trucks, 25 staff, 100 drivers and 2,000 orders a month.
 - **Enterprise:** by quote only.
 
 Yearly price is 10 times the monthly price. Every agency gets a 14-day free trial with no card, with Starter limits. The agency owner starts it after approval.
@@ -88,7 +88,7 @@ Platform reliability targets are measured internally. Do not quote them to the c
 - **"Our drivers are not tech-savvy."** You invite them by mobile number with a one-time code. The trip screen walks them through each step.
 - **"We already run Tally or Excel."** Data comes in by CSV and goes out as CSV, Excel and JSON exports. Excel import and a direct Tally sync are not built. An ERP connector is built for Growth and above, but confirm its current status with the platform team before promising it.
 - **"Does it make our GST invoice?"** It calculates freight GST, lets you choose the rate, records payments and gives GSTR-1 style exports. Server-made invoice PDFs are not built. Your accountant confirms the figures before filing.
-- **"Do the drivers' location and our tracking use Google Maps?"** The app links the latest point to Google Maps. It does not have its own map. Drivers share location only when they switch it on.
+- **"Do the drivers' location and our tracking use Google Maps?"** The app links the latest point to Google Maps. It does not have its own map. Drivers share location only after they answer yes on the trip screen.
 - **"Do you use AI?"** Nothing in the product is sold as AI. Do not describe any feature as AI-powered.
 
 ## 7. Not built yet: never promise these
@@ -103,6 +103,7 @@ Platform reliability targets are measured internally. Do not quote them to the c
 - Hired (non-owned) vehicle records.
 - Online subscription payment (Razorpay), until the owner activates it (section 8).
 - Any AI feature.
+- A Play Store Android app. The only Android build is a debug APK for testing.
 
 Also keep these honest: route distance figures are estimates, not road routing or ETA; hired vehicles are not supported.
 

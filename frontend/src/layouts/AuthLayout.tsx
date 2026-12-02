@@ -27,7 +27,7 @@ export default function AuthLayout() {
       {/* Footer */}
       <footer className="px-6 py-4 text-center">
         <p className="text-primary-200 text-xs">
-          🇮🇳 Made for Indian Logistics
+          🇮🇳 For Indian transport agencies
         </p>
       </footer>
     </div>

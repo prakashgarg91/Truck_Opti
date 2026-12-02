@@ -46,8 +46,7 @@ export default function TermsPage() {
         <section className="mb-8">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">2. Description of Service</h2>
           <p className="text-slate-600 dark:text-slate-400">
-            TruckOpti is a logistics optimization platform that provides truck packing optimization,
-            route planning, fleet management, and GST invoicing for Indian businesses.
+            TruckOpti is a logistics software platform that provides 3D truck packing plans, route estimates, fleet and driver records, consignment notes, freight invoices with GST calculation, and payroll records for Indian transport agencies.
           </p>
         </section>
 
@@ -65,7 +64,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">4. Subscription and Payments</h2>
           <ul className="list-disc pl-6 text-slate-600 dark:text-slate-400 space-y-2">
             <li>Subscription fees are billed in advance on a monthly or annual basis.</li>
-            <li>All prices are in Indian Rupees (INR) and inclusive of applicable taxes.</li>
+            <li>All prices are in Indian Rupees (INR) and exclude GST. GST is added only while TruckOpti is registered under GST; at present no GST is charged.</li>
             <li>We reserve the right to change pricing with 30 days' notice.</li>
             <li>If you ask for a refund within 7 days of your first purchase, we refund the unused part of that period, pro rata. Renewals are not refundable. A refund ends the subscription.</li>
           </ul>

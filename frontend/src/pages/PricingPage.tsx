@@ -82,11 +82,11 @@ const fetchPricingPlans = async (): Promise<PricingTier[]> => {
 // ── i18n ────────────────────────────────────────────────────────────────────
 const LABELS = {
   eyebrow: 'Plans & subscription',
-  title: 'Choose Your Plan', subtitle: 'Smart logistics optimization for every business size',
+  title: 'Choose Your Plan', subtitle: 'Plans for small and mid-size Indian transport agencies',
   planNote: 'Transport agencies can start a 14-day free trial. Switch billing cadence when you need to, and talk to us for enterprise fleets.',
   businessModelEyebrow: 'Business Model',
   businessModelTitle: 'TruckOpti is subscription software for logistics operations.',
-  businessModelBody: 'Transporters, fleet owners, dispatch teams, and agencies subscribe to TruckOpti on monthly or yearly plans to use 3D load planning, route optimization, live tracking, customer management, dispatch workflows, and billing tools. Enterprise rollouts are handled through the on-site contact flow.',
+  businessModelBody: 'Transporters, fleet owners, dispatch teams, and agencies subscribe to TruckOpti on monthly or yearly plans to use 3D load planning, route planning, trip tracking, customer management, dispatch workflows, and billing tools. Enterprise plans are quoted by our team through the contact form.',
   summaryEyebrow: 'What changes by plan',
   summaryTitle: 'Capacity grows with your users, trucks, and shipment volume.',
   summarySubtitle: 'Every tier keeps the same core workflow: packing, dispatch, tracking, and billing. Upgrade only when usage expands.',
