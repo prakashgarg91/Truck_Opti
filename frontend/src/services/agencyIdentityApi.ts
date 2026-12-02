@@ -18,6 +18,8 @@ export interface AgencyIdentity {
     state: string
     city: string
     pincode: string
+    /** PAN from transport_agencies.pan_number. Only the owner can read this row, so only the owner sees it. */
+    pan: string
     /** Optimistic-concurrency token echoed back on save. Kept as the server's string verbatim. */
     updatedAt: string | null
 }
@@ -64,7 +66,7 @@ export type IdentitySaveResult =
     | { ok: true; identity: AgencyIdentity }
     | { ok: false; error: IdentityErrorCode; message: string }
 
-const COLUMNS = 'id, status, company_name, gstin, contact_phone, address, state, city, pincode, updated_at'
+const COLUMNS = 'id, status, company_name, gstin, contact_phone, address, state, city, pincode, pan_number, updated_at'
 
 function str(value: unknown): string {
     return typeof value === 'string' ? value : ''
@@ -81,6 +83,7 @@ function toIdentity(row: Record<string, unknown>): AgencyIdentity {
         state: str(row.state),
         city: str(row.city),
         pincode: str(row.pincode),
+        pan: str(row.pan_number),
         updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
     }
 }
@@ -128,6 +131,8 @@ export const agencyIdentityApi = {
                     state: str(envelope.state),
                     city: input.city?.trim() ?? '',
                     pincode: input.pincode?.trim() ?? '',
+                    // agency_identity_update does not return PAN; the caller keeps its own copy.
+                    pan: '',
                     updatedAt: typeof envelope.updated_at === 'string' ? envelope.updated_at : null,
                 },
             }
@@ -137,5 +142,21 @@ export const agencyIdentityApi = {
             return { ok: false, error: code, message: IDENTITY_ERROR_MESSAGES[code] }
         }
         throw new UserFacingError('Failed to save company details')
+    },
+
+    /**
+     * Saves PAN on the owner's agency row (transport_agencies.pan_number). PAN is kept out of the login
+     * metadata so the plaintext lives in one table column. Returns the row's new updated_at.
+     */
+    async savePan(agencyId: string, pan: string): Promise<string | null> {
+        const { data, error } = await supabase
+            .from('transport_agencies')
+            .update({ pan_number: pan })
+            .eq('id', agencyId)
+            .select('updated_at')
+            .maybeSingle()
+        if (error) throw new UserFacingError('Failed to save PAN number')
+        const updatedAt = (data as { updated_at?: unknown } | null)?.updated_at
+        return typeof updatedAt === 'string' ? updatedAt : null
     },
 }

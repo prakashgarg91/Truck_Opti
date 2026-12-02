@@ -82,8 +82,9 @@ export default function CompanyProfilePage() {
       }
       return
     }
-    // Personal / non-agency fields (PAN, email, address line 2) stay in the login metadata.
-    let next: CompanyData = { ...EMPTY, ...(user?.user_metadata?.company ?? {}) }
+    // Personal / non-agency fields (email, address line 2) stay in the login metadata. PAN is never read from
+    // metadata: it lives in transport_agencies.pan_number, so a stale metadata copy is ignored here.
+    let next: CompanyData = { ...EMPTY, ...(user?.user_metadata?.company ?? {}), pan: '' }
     try {
       // GST identity of an agency owner comes from the agency row: that is what the trial claim,
       // subscription invoices and freight invoices read.
@@ -100,6 +101,7 @@ export default function CompanyProfilePage() {
           state: row.state,
           city: row.city || next.city,
           pincode: row.pincode || next.pincode,
+          pan: row.pan,
         }
       }
       setForm(next)
@@ -124,14 +126,14 @@ export default function CompanyProfilePage() {
     if (form.gstin && !validateGSTIN(form.gstin.toUpperCase())) {
       toast.error('Invalid GSTIN format'); return
     }
-    if (!form.pan.trim()) {
-      toast.error('PAN is required'); return
-    }
-    if (!validatePAN(form.pan.toUpperCase())) {
-      toast.error('Invalid PAN format (e.g. AAAPZ1234C)'); return
-    }
-
+    // PAN is only editable (and required) for an agency owner, whose PAN is saved to the agency row.
     if (identity) {
+      if (!form.pan.trim()) {
+        toast.error('PAN is required'); return
+      }
+      if (!validatePAN(form.pan.toUpperCase())) {
+        toast.error('Invalid PAN format (e.g. AAAPZ1234C)'); return
+      }
       if (form.phone.replace(/\D/g, '').length < 10) {
         toast.error('Enter a phone number with at least 10 digits'); return
       }
@@ -159,14 +161,21 @@ export default function CompanyProfilePage() {
         setIdentity({ ...identity, updatedAt: result.identity.updatedAt })
         setForm(prev => ({ ...prev, gstin: result.identity.gstin, phone: result.identity.phone }))
       }
-      // Login metadata keeps PAN, email and the older readers of the company block; for an agency owner
-      // it is a mirror, never the source of the GST identity.
+      // PAN is written to the agency row only (never to login metadata). Non-owner accounts have no agency row,
+      // so their PAN is not persisted here; see the closing report.
+      const pan = form.pan.toUpperCase().trim()
+      if (identity && pan !== identity.pan) {
+        const updatedAt = await agencyIdentityApi.savePan(identity.agencyId, pan)
+        setIdentity(prev => (prev ? { ...prev, pan, updatedAt: updatedAt ?? prev.updatedAt } : prev))
+      }
+      // Login metadata keeps email and the older readers of the company block. The company object is replaced
+      // whole, so any PAN copy left there by earlier saves is removed on this write.
+      const { pan: _panNotInMetadata, ...companyWithoutPan } = form
       const { error } = await supabase.auth.updateUser({
         data: {
           company: {
-            ...form,
+            ...companyWithoutPan,
             gstin: form.gstin.toUpperCase().trim(),
-            pan: form.pan.toUpperCase().trim(),
           }
         }
       })
@@ -185,7 +194,10 @@ export default function CompanyProfilePage() {
     }
   }
 
-  const completionFields: (keyof CompanyData)[] = ['name', 'pan', 'gstin', 'address_line1', 'city', 'state', 'pincode', 'phone']
+  // A non-owner cannot enter PAN here, so it must not hold the completion percentage below 100.
+  const completionFields: (keyof CompanyData)[] = [
+    'name', ...(identity ? (['pan'] as const) : []), 'gstin', 'address_line1', 'city', 'state', 'pincode', 'phone',
+  ]
   const filledCount = completionFields.filter(f => form[f]?.trim()).length
   const completionPct = Math.round((filledCount / completionFields.length) * 100)
 
@@ -305,19 +317,26 @@ export default function CompanyProfilePage() {
                 <p className="text-xs text-red-500 mt-1">Invalid GSTIN format</p>
               )}
             </div>
-            <div>
-              <label htmlFor="company-pan" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">PAN Number *</label>
-              <input id="company-pan" value={form.pan} onChange={set('pan')} placeholder="AAAPZ1234C" maxLength={10}
-                className={`w-full px-4 py-3 rounded-xl border bg-slate-50 dark:bg-slate-700 focus:ring-2 focus:ring-primary-500 outline-none text-sm uppercase ${form.pan && !validatePAN(form.pan.toUpperCase())
-                  ? 'border-red-400 focus:ring-red-400'
-                  : 'border-slate-200 dark:border-slate-600'
-                  }`} />
-              {!form.pan.trim() ? (
-                <p className="text-xs text-red-500 mt-1">PAN is required for billing and KYC.</p>
-              ) : form.pan && !validatePAN(form.pan.toUpperCase()) ? (
-                <p className="text-xs text-red-500 mt-1">Invalid PAN format</p>
-              ) : null}
-            </div>
+            {identity ? (
+              <div>
+                <label htmlFor="company-pan" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">PAN Number *</label>
+                <input id="company-pan" value={form.pan} onChange={set('pan')} placeholder="AAAPZ1234C" maxLength={10}
+                  className={`w-full px-4 py-3 rounded-xl border bg-slate-50 dark:bg-slate-700 focus:ring-2 focus:ring-primary-500 outline-none text-sm uppercase ${form.pan && !validatePAN(form.pan.toUpperCase())
+                    ? 'border-red-400 focus:ring-red-400'
+                    : 'border-slate-200 dark:border-slate-600'
+                    }`} />
+                {!form.pan.trim() ? (
+                  <p className="text-xs text-red-500 mt-1">PAN is required for billing and KYC.</p>
+                ) : form.pan && !validatePAN(form.pan.toUpperCase()) ? (
+                  <p className="text-xs text-red-500 mt-1">Invalid PAN format</p>
+                ) : null}
+              </div>
+            ) : (
+              <div data-testid="company-pan-note">
+                <p className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">PAN Number</p>
+                <p className="text-xs text-slate-500">PAN is added by the agency owner.</p>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { supabase } from '../lib/supabase'
 import { logger } from '../utils/logger'
+import { agencyIdentityApi } from '../services/agencyIdentityApi'
 
 const t = {
   contactInfo: 'Contact Information',
@@ -87,11 +88,34 @@ export default function ProfilePage() {
   const [editPhone, setEditPhone] = useState(user?.phone?.replace('+91', '') || '')
   const [editCompanyName, setEditCompanyName] = useState(companyInfo.name || '')
   const [editGstin, setEditGstin] = useState(companyInfo.gstin || '')
-  const [editPan, setEditPan] = useState(companyInfo.pan || '')
+  // PAN is read from the agency row (transport_agencies.pan_number), never from login metadata.
+  const [agencyId, setAgencyId] = useState<string | null>(null)
+  // false until the agency lookup finishes, so an owner never sees the "added by agency owner" note while loading.
+  const [agencyChecked, setAgencyChecked] = useState(false)
+  const [savedPan, setSavedPan] = useState('')
+  const [editPan, setEditPan] = useState('')
   const [editCompanyAddress, setEditCompanyAddress] = useState(companyInfo.address || '')
   const [isSaving, setIsSaving] = useState(false)
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Agency owners: load PAN from their agency row. Staff and other accounts get no row and show "Not added yet".
+  useEffect(() => {
+    if (!user?.id) return
+    let cancelled = false
+    agencyIdentityApi.load(user.id)
+      .then(row => {
+        if (cancelled) return
+        if (row) {
+          setAgencyId(row.agencyId)
+          setSavedPan(row.pan)
+          setEditPan(row.pan)
+        }
+        setAgencyChecked(true)
+      })
+      .catch(err => logger.error('[ProfilePage] load PAN', err))
+    return () => { cancelled = true }
+  }, [user?.id])
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -156,28 +180,36 @@ export default function ProfilePage() {
   const handleSaveCompany = async () => {
     setIsSaving(true)
     try {
-      if (!editPan.trim()) {
-        toast.error('PAN is required')
-        return
-      }
+      // PAN is only edited (and required) for an agency owner. Accounts without an agency row never see a PAN field.
+      if (agencyId) {
+        if (!editPan.trim()) {
+          toast.error('PAN is required')
+          return
+        }
 
-      const normalizedPan = editPan.toUpperCase().trim()
-      if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(normalizedPan)) {
-        toast.error('Invalid PAN format')
-        return
+        const normalizedPan = editPan.toUpperCase().trim()
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(normalizedPan)) {
+          toast.error('Invalid PAN format')
+          return
+        }
+
+        // PAN goes to the agency row only, never to login metadata.
+        if (normalizedPan !== savedPan) {
+          await agencyIdentityApi.savePan(agencyId, normalizedPan)
+          setSavedPan(normalizedPan)
+        }
       }
 
       // Read current user data to MERGE (not overwrite) CompanyProfilePage fields
       const { data: { user: freshUser } } = await supabase.auth.getUser()
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase user_metadata typed as unknown; merging with runtime company shape
-      const existingCompany = (freshUser?.user_metadata as any)?.company || {}
+      const { pan: _panNotInMetadata, ...existingCompany } = ((freshUser?.user_metadata as any)?.company || {}) as Record<string, unknown>
       const { error } = await supabase.auth.updateUser({
         data: {
           company: {
             ...existingCompany,          // Preserve address_line1/city/state/pincode etc.
             name: editCompanyName.trim(),
             gstin: editGstin.toUpperCase().trim(),
-            pan: normalizedPan,
             address: editCompanyAddress.trim()  // legacy flat-string field
           }
         }
@@ -482,7 +514,7 @@ export default function ProfilePage() {
                         const company = (user?.user_metadata as any)?.company || {}
                         setEditCompanyName(company.name || '')
                         setEditGstin(company.gstin || '')
-                        setEditPan(company.pan || '')
+                        setEditPan(savedPan)
                         setEditCompanyAddress(company.address || '')
                       }
                     }}
@@ -524,8 +556,10 @@ export default function ProfilePage() {
                     </div>
                     <div className="flex-1">
                       <p className="text-sm text-slate-500">{'PAN Number'}</p>
-                      <p className="font-medium text-slate-900 dark:text-white">
-                        {companyInfo.pan || t.notAdded}
+                      <p className="font-medium text-slate-900 dark:text-white" data-testid="profile-pan-value">
+                        {agencyId
+                          ? (savedPan || t.notAdded)
+                          : (agencyChecked ? 'Added by the agency owner' : t.notAdded)}
                       </p>
                     </div>
                   </div>
@@ -573,19 +607,26 @@ export default function ProfilePage() {
                     />
                     <p className="text-xs text-slate-500 mt-1">15 characters (e.g., 27AABCU9603R1ZX)</p>
                   </div>
-                  <div>
-                    <label htmlFor="profile-field-5" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {'PAN Number'}
-                    </label>
-                    <input id="profile-field-5"
-                      type="text"
-                      value={editPan}
-                      onChange={(e) => setEditPan(e.target.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10))}
-                      className="input w-full font-mono"
-                      placeholder={'ABCDE1234F'}
-                    />
-                    <p className="text-xs text-slate-500 mt-1">10 characters (e.g., ABCDE1234F)</p>
-                  </div>
+                  {agencyId ? (
+                    <div>
+                      <label htmlFor="profile-field-5" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        {'PAN Number'}
+                      </label>
+                      <input id="profile-field-5"
+                        type="text"
+                        value={editPan}
+                        onChange={(e) => setEditPan(e.target.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10))}
+                        className="input w-full font-mono"
+                        placeholder={'ABCDE1234F'}
+                      />
+                      <p className="text-xs text-slate-500 mt-1">10 characters (e.g., ABCDE1234F)</p>
+                    </div>
+                  ) : (
+                    <div data-testid="profile-pan-note">
+                      <p className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{'PAN Number'}</p>
+                      <p className="text-xs text-slate-500">PAN is added by the agency owner.</p>
+                    </div>
+                  )}
                   <div className="md:col-span-2">
                     <label htmlFor="profile-field-6" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                       {t.companyAddress}

@@ -374,7 +374,7 @@ export default function AgencyLayout() {
       )}
 
       {/* ── Mobile Bottom Navigation (hidden on lg+) ─────────── */}
-      <nav aria-label="Agency main" className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 z-50 safe-area-bottom">
+      <nav aria-label="Agency main" className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 z-50 safe-area-inset-bottom">
         <div className="flex items-stretch px-2 py-1">
           {nav.map(({ to, icon: Icon, label }) => (
             <NavLink

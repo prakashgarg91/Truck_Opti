@@ -347,7 +347,8 @@ export default function InvoicePage() {
           </div>
 
           {/* Items Table */}
-          <table className="w-full mb-6">
+          <div className="overflow-x-auto mb-6">
+          <table className="w-full min-w-[480px]">
             <thead className="bg-slate-100">
               <tr>
                 <th className="text-left p-3 text-sm font-semibold">{text.itemDescription}</th>
@@ -378,6 +379,7 @@ export default function InvoicePage() {
               </tr>
             </tbody>
           </table>
+          </div>
 
           {/* Tax Summary */}
           <div className="border-t-2 border-slate-200 pt-4">

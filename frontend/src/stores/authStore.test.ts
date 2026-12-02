@@ -6,6 +6,9 @@ import type { Session } from '@supabase/supabase-js'
 const h = vi.hoisted(() => {
     const authCallbacks: Array<(event: string, session: unknown) => void> = []
     const tableData: Record<string, unknown> = {}
+    // A PostgREST-style error per table. PostgREST reports failures in `error`
+    // and does not throw, so the fake does the same.
+    const tableError: Record<string, { message: string } | null> = {}
     const auth = {
         getSession: vi.fn(),
         onAuthStateChange: vi.fn(),
@@ -18,15 +21,15 @@ const h = vi.hoisted(() => {
                 // Chainable .eq().eq(): a list when awaited, one row via maybeSingle().
                 const chain: Record<string, unknown> = {
                     eq: () => chain,
-                    maybeSingle: async () => ({ data: tableData[table] ?? null, error: null }),
-                    then: (resolve: (v: unknown) => unknown) => resolve({ data: tableData[table] ?? [], error: null }),
+                    maybeSingle: async () => ({ data: tableData[table] ?? null, error: tableError[table] ?? null }),
+                    then: (resolve: (v: unknown) => unknown) => resolve({ data: tableData[table] ?? [], error: tableError[table] ?? null }),
                 }
                 return chain
             },
             upsert: async () => ({ error: null }),
         }),
     }
-    return { auth, authCallbacks, supabase, tableData }
+    return { auth, authCallbacks, supabase, tableData, tableError }
 })
 
 vi.mock('../lib/supabase', () => ({
@@ -99,6 +102,7 @@ beforeEach(() => {
     window.sessionStorage.clear()
     h.authCallbacks.length = 0
     for (const key of Object.keys(h.tableData)) delete h.tableData[key]
+    for (const key of Object.keys(h.tableError)) delete h.tableError[key]
     h.auth.getSession.mockReset()
     h.auth.signOut.mockReset()
     h.auth.signOut.mockResolvedValue({ error: null })
@@ -253,6 +257,98 @@ describe('authStore', () => {
 
             expect(store.getState().authMode).toBe('supabase')
             expect(store.getState().isAuthenticated).toBe(true)
+        })
+    })
+
+    describe('role lookup outcome', () => {
+        async function signInWithSession() {
+            h.auth.getSession.mockResolvedValue({ data: { session: makeSession() }, error: null })
+            const store = await freshStore()
+            await store.getState().initialize()
+            return store
+        }
+
+        it.each([
+            { name: 'admin', seed: () => { h.tableData['users'] = { role: 'admin' } }, role: 'admin' },
+            { name: 'agency owner', seed: () => { h.tableData['transport_agencies'] = { id: 'a-1' } }, role: 'agency' },
+            { name: 'agency staff', seed: () => { h.tableData['agency_memberships'] = [{ scope: 'dispatcher' }] }, role: 'agency' },
+            { name: 'driver', seed: () => { h.tableData['drivers'] = { id: 'd-1' } }, role: 'driver' },
+            { name: 'customer (no role row)', seed: () => {}, role: 'user' },
+        ])('a successful lookup resolves $name to role $role with no access error', async ({ seed, role }) => {
+            seed()
+            const store = await signInWithSession()
+
+            expect(store.getState().user?.role).toBe(role)
+            expect(store.getState().accessError).toBeNull()
+            expect(store.getState().isAuthenticated).toBe(true)
+        })
+
+        it('no role row in any table is the customer role, and only a successful lookup gives that', async () => {
+            const store = await signInWithSession()
+
+            expect(store.getState().user?.role).toBe('user')
+            expect(store.getState().accessError).toBeNull()
+        })
+
+        it.each(['users', 'transport_agencies', 'drivers', 'agency_memberships'])(
+            'a failed %s lookup is not the customer role and surfaces a recoverable error',
+            async (table) => {
+                h.tableError[table] = { message: 'Network request failed' }
+                const store = await signInWithSession()
+
+                expect(store.getState().user?.role).not.toBe('user')
+                expect(store.getState().user?.role).toBe('unresolved')
+                expect(store.getState().accessError).toBe('role_lookup_failed')
+                expect(store.getState().isAuthenticated).toBe(true)
+            },
+        )
+
+        it('a failed lookup keeps the role the same user already had', async () => {
+            seedPersistedAuth({ user: { ...cloudUser, role: 'driver' }, session: null, authMode: 'supabase' })
+            h.tableError['drivers'] = { message: 'Network request failed' }
+            h.auth.getSession.mockResolvedValue({ data: { session: makeSession() }, error: null })
+
+            const store = await freshStore()
+            await store.getState().initialize()
+
+            expect(store.getState().user?.role).toBe('driver')
+            expect(store.getState().accessError).toBeNull()
+            expect(store.getState().isAuthenticated).toBe(true)
+        })
+
+        it('a failed lookup does not inherit the role of a different persisted user', async () => {
+            seedPersistedAuth({ user: { ...cloudUser, id: 'someone-else', role: 'agency' }, session: null, authMode: 'supabase' })
+            h.tableError['users'] = { message: 'Network request failed' }
+            h.auth.getSession.mockResolvedValue({ data: { session: makeSession() }, error: null })
+
+            const store = await freshStore()
+            await store.getState().initialize()
+
+            expect(store.getState().user?.role).toBe('unresolved')
+            expect(store.getState().accessError).toBe('role_lookup_failed')
+        })
+
+        it('retryAccess re-runs the lookup and clears the error once it succeeds', async () => {
+            h.tableError['drivers'] = { message: 'Network request failed' }
+            const store = await signInWithSession()
+            expect(store.getState().accessError).toBe('role_lookup_failed')
+
+            delete h.tableError['drivers']
+            h.tableData['drivers'] = { id: 'd-1' }
+            await store.getState().retryAccess()
+
+            expect(store.getState().user?.role).toBe('driver')
+            expect(store.getState().accessError).toBeNull()
+        })
+
+        it('logout clears the access error', async () => {
+            h.tableError['users'] = { message: 'Network request failed' }
+            const store = await signInWithSession()
+            expect(store.getState().accessError).toBe('role_lookup_failed')
+
+            await store.getState().logout()
+
+            expect(store.getState().accessError).toBeNull()
         })
     })
 

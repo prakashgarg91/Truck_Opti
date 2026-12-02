@@ -98,4 +98,12 @@ describe('AgencyLayout label contrast', () => {
       expect(tab.className).toContain('dark:text-slate-400')
     }
   })
+
+  it('bottom nav uses the defined safe-area class so tabs clear the home indicator', async () => {
+    setAuth()
+    await renderAt('/agency/fleet')
+    const bottomNav = container.querySelector('nav[aria-label="Agency main"]')!
+    expect(bottomNav.classList.contains('safe-area-inset-bottom')).toBe(true)
+    expect(bottomNav.classList.contains('safe-area-bottom')).toBe(false)
+  })
 })

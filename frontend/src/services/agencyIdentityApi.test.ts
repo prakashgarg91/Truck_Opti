@@ -114,4 +114,38 @@ describe('agencyIdentityApi', () => {
             expect(err.message).toBe('Failed to save company details')
         })
     })
+
+    describe('PAN on the agency row', () => {
+        it('reads pan_number into pan through the owner row read', async () => {
+            const { select } = mockLoad({
+                id: 'a-1', status: 'approved', company_name: 'Sethi', gstin: '', contact_phone: '', address: '',
+                state: '', city: '', pincode: '', pan_number: 'ABCDE1234F', updated_at: 't1',
+            })
+            const row = await agencyIdentityApi.load('u-1')
+            expect(row?.pan).toBe('ABCDE1234F')
+            expect(String(select.mock.calls[0][0])).toContain('pan_number')
+        })
+
+        it('savePan writes only pan_number on the agency row and returns the new updated_at', async () => {
+            const maybeSingle = vi.fn().mockResolvedValue({ data: { updated_at: 't2' }, error: null })
+            const select = vi.fn().mockReturnValue({ maybeSingle })
+            const eq = vi.fn().mockReturnValue({ select })
+            const update = vi.fn().mockReturnValue({ eq })
+            fromMock.mockReturnValue({ update })
+            await expect(agencyIdentityApi.savePan('a-1', 'ABCDE1234F')).resolves.toBe('t2')
+            expect(update).toHaveBeenCalledWith({ pan_number: 'ABCDE1234F' })
+            expect(eq).toHaveBeenCalledWith('id', 'a-1')
+            expect(select).toHaveBeenCalledWith('updated_at')
+        })
+
+        it('savePan does not leak a database error message', async () => {
+            const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: { message: 'check constraint pan_format' } })
+            fromMock.mockReturnValue({
+                update: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ maybeSingle }) }) }),
+            })
+            const err = await agencyIdentityApi.savePan('a-1', 'bad').catch((e) => e)
+            expect(err).toBeInstanceOf(UserFacingError)
+            expect(err.message).toBe('Failed to save PAN number')
+        })
+    })
 })

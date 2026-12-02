@@ -1,4 +1,4 @@
-﻿import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
+﻿﻿import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import OfflineBanner from '../components/OfflineBanner'
 import InstallPrompt from '../components/InstallPrompt'
 import {
@@ -58,6 +58,27 @@ const adminNavItems = [
   { path: '/admin/contact', icon: MessageSquare, label: 'Contact' },
 ]
 
+// Roles allowed by the RoleGate in App.tsx for each menu link (mirrors the route gates).
+// A path with no entry has no role gate, so every signed-in role may open it.
+// Keep in sync with App.tsx: a role not listed here is bounced by that route to its own home.
+const CUSTOMER_ROLES = ['user', 'admin']
+const LINK_ROLES: Record<string, string[]> = {
+  '/dashboard': CUSTOMER_ROLES,
+  '/sale-orders': CUSTOMER_ROLES,
+  '/packing': CUSTOMER_ROLES,
+  '/routes': [...CUSTOMER_ROLES, 'agency'],
+  '/tracking': CUSTOMER_ROLES,
+  '/history': CUSTOMER_ROLES,
+  '/management': CUSTOMER_ROLES,
+  '/profile': [...CUSTOMER_ROLES, 'driver'],
+  '/settings/company': [...CUSTOMER_ROLES, 'agency'],
+}
+
+function canOpenMenuLink(path: string, role: string | undefined): boolean {
+  const allowed = LINK_ROLES[path]
+  return !allowed || (!!role && allowed.includes(role))
+}
+
 interface Notification {
   id: string
   title: string
@@ -79,6 +100,7 @@ export default function MobileLayout() {
   const navigate = useNavigate()
   const { logout, user } = useAuthStore()
   const { isActive, isTrial, isExpired, trialDaysRemaining, plan, isLoading: subLoading } = useSubscription()
+  const canOpen = (path: string) => canOpenMenuLink(path, user?.role)
 
   const currentPage = [...navItems, ...adminNavItems].find(item => item.path === location.pathname)
 
@@ -429,7 +451,7 @@ export default function MobileLayout() {
           {/* User Profile Section */}
           {user && (
             <div
-              onClick={() => { navigate('/profile'); setSidebarOpen(false) }}
+              onClick={canOpen('/profile') ? () => { navigate('/profile'); setSidebarOpen(false) } : undefined}
               className="px-5 py-3 border-b border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
             >
               <div className="flex items-center gap-3">
@@ -519,7 +541,7 @@ export default function MobileLayout() {
             <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-4 mb-3">
               Menu
             </p>
-            {navItems.map((item) => (
+            {navItems.filter((item) => canOpen(item.path)).map((item) => (
               <NavLink
                 key={item.path}
                 to={item.path}
@@ -539,16 +561,18 @@ export default function MobileLayout() {
               </NavLink>
             ))}
 
-            <button
-              onClick={() => {
-                navigate('/management')
-                setSidebarOpen(false)
-              }}
-              className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
-            >
-              <Wrench className="w-5 h-5" />
-              <span className="font-medium">{'Management'}</span>
-            </button>
+            {canOpen('/management') && (
+              <button
+                onClick={() => {
+                  navigate('/management')
+                  setSidebarOpen(false)
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
+              >
+                <Wrench className="w-5 h-5" />
+                <span className="font-medium">{'Management'}</span>
+              </button>
+            )}
 
             {user?.role === 'admin' && (
               <>
@@ -589,26 +613,30 @@ export default function MobileLayout() {
                 <CreditCard className="w-5 h-5" />
                 <span className="font-medium">{'Subscription'}</span>
               </button>
-              <button
-                onClick={() => {
-                  navigate('/settings/company')
-                  setSidebarOpen(false)
-                }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
-              >
-                <Building2 className="w-5 h-5" />
-                <span className="font-medium">{'Company Profile'}</span>
-              </button>
-              <button
-                onClick={() => {
-                  navigate('/profile')
-                  setSidebarOpen(false)
-                }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
-              >
-                <Settings className="w-5 h-5" />
-                <span className="font-medium">{'Settings'}</span>
-              </button>
+              {canOpen('/settings/company') && (
+                <button
+                  onClick={() => {
+                    navigate('/settings/company')
+                    setSidebarOpen(false)
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
+                >
+                  <Building2 className="w-5 h-5" />
+                  <span className="font-medium">{'Company Profile'}</span>
+                </button>
+              )}
+              {canOpen('/profile') && (
+                <button
+                  onClick={() => {
+                    navigate('/profile')
+                    setSidebarOpen(false)
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
+                >
+                  <Settings className="w-5 h-5" />
+                  <span className="font-medium">{'Settings'}</span>
+                </button>
+              )}
               <button
                 onClick={() => {
                   navigate('/support')
@@ -670,7 +698,7 @@ export default function MobileLayout() {
       {/* Mobile Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 glass border-t border-slate-200/50 dark:border-slate-700/50 px-2 py-2 md:hidden safe-area-inset-bottom z-40">
         <div className="flex items-center justify-around max-w-md mx-auto">
-          {navItems.map((item) => {
+          {navItems.filter((item) => canOpen(item.path)).map((item) => {
             const isActive = location.pathname === item.path
             return (
               <NavLink

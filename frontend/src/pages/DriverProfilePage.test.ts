@@ -45,7 +45,11 @@ vi.mock('../services/driverKycApi', () => ({
     getDocumentAccessUrl: h.getDocumentAccessUrl,
 }))
 
-vi.mock('../services/supabaseApi', () => ({ driverSupabaseApi: { getByUserId: h.getByUserId } }))
+// The owner profile screen loads through getOwnProfileByUserId (payout and licence columns); the alias keeps the
+// existing expectations on h.getByUserId, which stands for both reads here.
+vi.mock('../services/supabaseApi', () => ({
+    driverSupabaseApi: { getByUserId: h.getByUserId, getOwnProfileByUserId: h.getByUserId },
+}))
 
 vi.mock('../stores/authStore', () => ({ useAuthStore: () => ({ user: h.currentUser }) }))
 

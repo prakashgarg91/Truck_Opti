@@ -92,3 +92,13 @@ describe('DriverLayout sign out', () => {
         expect(view.querySelector('[data-testid="login"]')).toBeNull()
     })
 })
+
+describe('DriverLayout bottom nav', () => {
+    it('pads the bottom nav with the defined safe-area class so tabs clear the home indicator', async () => {
+        const view = await mount()
+        const nav = view.querySelector('nav.fixed.bottom-0') as HTMLElement
+        expect(nav).not.toBeNull()
+        expect(nav.classList.contains('safe-area-inset-bottom')).toBe(true)
+        expect(nav.classList.contains('safe-bottom')).toBe(false)
+    })
+})

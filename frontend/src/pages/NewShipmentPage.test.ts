@@ -1,0 +1,96 @@
+import { createElement } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Book shipment (/booking/new). Covers the booking form states and the e-way bill step
+// shown after a booking. The e-way bill "NIC API integration coming soon" copy is pinned
+// on purpose: it documents a known limitation (evidence gap 4) until NIC is wired.
+
+const api = vi.hoisted(() => ({
+    createBooking: vi.fn(),
+    updateEWayBill: vi.fn(),
+    rpc: vi.fn(),
+}))
+
+vi.mock('../lib/supabase', () => ({
+    supabase: { rpc: api.rpc },
+}))
+vi.mock('../services/supabaseApi', () => ({
+    customerShipmentsApi: { createBooking: api.createBooking, updateEWayBill: api.updateEWayBill },
+}))
+vi.mock('../stores/authStore', () => ({
+    useAuthStore: () => ({ user: { id: 'user-1', role: 'user' } }),
+}))
+vi.mock('../hooks/useSubscription', () => ({
+    useSubscription: () => ({ isExpired: false }),
+}))
+vi.mock('react-hot-toast', () => ({
+    default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}))
+
+import NewShipmentPage from './NewShipmentPage'
+
+function renderPage() {
+    return render(createElement(MemoryRouter, null, createElement(NewShipmentPage)))
+}
+
+function fillRequiredFields() {
+    fireEvent.change(document.getElementById('ship-pickup-city') as HTMLElement, { target: { value: 'Mumbai' } })
+    fireEvent.change(document.getElementById('ship-delivery-city') as HTMLElement, { target: { value: 'Pune' } })
+    fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '2000' } })
+    fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+}
+
+beforeEach(() => {
+    api.createBooking.mockResolvedValue({ id: 'ship-uuid-1' })
+    api.rpc.mockResolvedValue({ data: 3, error: null })
+    api.updateEWayBill.mockResolvedValue(undefined)
+})
+
+afterEach(() => cleanup())
+
+describe('NewShipmentPage', () => {
+    it('renders the booking heading, named controls and the submit action', () => {
+        renderPage()
+
+        expect(screen.getByRole('heading', { name: 'Book a Truck' })).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Go back' })).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Book Now' })).toBeTruthy()
+        expect(document.getElementById('ship-weight-kg')).toBeTruthy()
+    })
+
+    it('books the shipment and offers the e-way bill step with the NIC coming-soon message', async () => {
+        renderPage()
+        fillRequiredFields()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+        expect(api.createBooking).toHaveBeenCalledTimes(1)
+
+        fireEvent.click(screen.getByRole('button', { name: 'E-Way Bill (Optional)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Save E-Way Bill' }))
+
+        await waitFor(() => expect(api.updateEWayBill).toHaveBeenCalledWith(
+            'ship-uuid-1',
+            'user-1',
+            expect.objectContaining({ consignor_gstin: null, consignee_gstin: null }),
+        ))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+            'E-way bill saved — NIC API integration coming soon',
+        ))
+    })
+
+    it('shows the error toast and keeps the form when the booking request fails', async () => {
+        api.createBooking.mockRejectedValue(new Error('insert failed'))
+        renderPage()
+        fillRequiredFields()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong'))
+        expect(screen.getByRole('button', { name: 'Book Now' })).toBeTruthy()
+        expect(screen.queryByText('Booking Confirmed!')).toBeNull()
+    })
+})

@@ -187,25 +187,29 @@ export interface Customer {
   created_by?: string
 }
 
+/**
+ * A driver row as the app reads it. The sensitive identity and payout fields are optional because each read
+ * selects only the columns its screen needs: see DRIVER_PUBLIC_COLUMNS and DRIVER_OWNER_PROFILE_COLUMNS.
+ */
 export interface DriverProfile {
   id: string
   user_id: string | null
   full_name: string
   phone: string
-  aadhaar_last4: string | null
-  pan_number: string | null
+  aadhaar_last4?: string | null
+  pan_number?: string | null
   date_of_birth: string | null
   vehicle_type: string
   rc_number: string | null
-  license_number: string | null
+  license_number?: string | null
   vehicle_capacity: number | null
   dl_url: string | null
   rc_url: string | null
   insurance_url: string | null
   selfie_url: string | null
-  bank_account: string | null
-  ifsc_code: string | null
-  upi_id: string | null
+  bank_account?: string | null
+  ifsc_code?: string | null
+  upi_id?: string | null
   status: 'pending' | 'approved' | 'rejected' | 'suspended'
   rejection_reason: string | null
   approved_by: string | null
@@ -466,11 +470,21 @@ export const customersSupabaseApi = {
 }
 
 // ============= DRIVERS API =============
+// Explicit driver column lists. No driver read uses select('*'): the generic reads leave out bank account, IFSC,
+// UPI, PAN, licence number and Aadhaar last 4. Only the owner profile screen reads the payout and licence columns
+// (it masks them in the UI). See evidence/launch/p1-5-sensitive-fields-plan.md, step M0.2.
+// Literal strings (not joined at runtime) so supabase-js keeps the row type for each query.
+const DRIVER_PUBLIC_SELECT = 'id, user_id, full_name, phone, date_of_birth, vehicle_type, rc_number, vehicle_capacity, dl_url, rc_url, insurance_url, selfie_url, status, rejection_reason, approved_by, approved_at, home_city, rating, total_trips, is_online, created_at, updated_at' as const
+const DRIVER_OWNER_PROFILE_SELECT = `${DRIVER_PUBLIC_SELECT}, license_number, bank_account, ifsc_code, upi_id` as const
+
+export const DRIVER_PUBLIC_COLUMNS: readonly string[] = DRIVER_PUBLIC_SELECT.split(', ')
+export const DRIVER_OWNER_PROFILE_COLUMNS: readonly string[] = DRIVER_OWNER_PROFILE_SELECT.split(', ')
+
 export const driverSupabaseApi = {
   async getById(id: string): Promise<DriverProfile | null> {
     const { data, error } = await supabase
       .from('drivers')
-      .select('*')
+      .select(DRIVER_PUBLIC_SELECT)
       .eq('id', id)
       .maybeSingle()
 
@@ -484,7 +498,22 @@ export const driverSupabaseApi = {
   async getByUserId(userId: string): Promise<DriverProfile | null> {
     const { data, error } = await supabase
       .from('drivers')
-      .select('*')
+      .select(DRIVER_PUBLIC_SELECT)
+      .eq('user_id', userId)
+      .maybeSingle()
+
+    if (error) {
+      throw new UserFacingError('Unable to load driver profile right now. Please try again.')
+    }
+
+    return data as DriverProfile | null
+  },
+
+  /** The signed-in driver's own profile, including the payout and licence columns the profile screen masks. */
+  async getOwnProfileByUserId(userId: string): Promise<DriverProfile | null> {
+    const { data, error } = await supabase
+      .from('drivers')
+      .select(DRIVER_OWNER_PROFILE_SELECT)
       .eq('user_id', userId)
       .maybeSingle()
 
@@ -525,7 +554,7 @@ export const driverSupabaseApi = {
         rejection_reason: null,
       })
       .eq('id', id)
-      .select('*')
+      .select(DRIVER_PUBLIC_SELECT)
       .single()
 
     if (error) {
@@ -543,7 +572,7 @@ export const driverSupabaseApi = {
         rejection_reason: rejectionReason,
       })
       .eq('id', id)
-      .select('*')
+      .select(DRIVER_PUBLIC_SELECT)
       .single()
 
     if (error) {
@@ -558,7 +587,7 @@ export const driverSupabaseApi = {
       .from('drivers')
       .update({ status: 'suspended' })
       .eq('id', id)
-      .select('*')
+      .select(DRIVER_PUBLIC_SELECT)
       .single()
 
     if (error) {

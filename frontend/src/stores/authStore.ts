@@ -51,7 +51,6 @@ interface AppUser {
     company?: {
       name?: string
       gstin?: string
-      pan?: string
       address?: string
       address_line1?: string
       address_line2?: string
@@ -75,9 +74,16 @@ interface AuthState {
   isAgencyOwner: boolean
   /** Active staff scopes of a non-owner agency member (dispatcher, fleet_manager, finance, viewer). */
   agencyScopes: string[]
+  /**
+   * Set when the role lookup failed and no earlier role was known. `user.role` is then
+   * UNRESOLVED_ROLE. The UI must show a retry / sign-out state, never a customer page.
+   */
+  accessError: AuthAccessError
 
   // Actions
   initialize: () => Promise<void>
+  /** Re-run the role lookup for the current Supabase session (retry after a failure). */
+  retryAccess: () => Promise<void>
   setUser: (user: AppUser) => void
   setSession: (session: Session | null) => void
   setPendingPhone: (phone: string | null) => void
@@ -93,6 +99,29 @@ export interface AppAccess {
   /** true for the agency owner (and for every non-agency identity, where it is not consulted). */
   isAgencyOwner: boolean
   /** Active staff scopes of a non-owner member; empty for an owner (owner = every scope). */
+  agencyScopes: string[]
+}
+
+/**
+ * Role written to `user.role` when the lookup failed and no earlier role is known.
+ * It is not a real role: every role gate denies it, and the UI must show the
+ * retry / sign-out state (`accessError`) instead of any customer page.
+ */
+export const UNRESOLVED_ROLE = 'unresolved'
+
+const KNOWN_ROLES: readonly string[] = ['admin', 'agency', 'driver', 'user']
+
+/** Thrown when the role tables could not be read. It is not the same as "no role". */
+export class RoleLookupError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'RoleLookupError'
+  }
+}
+
+interface PriorAccess {
+  user: AppUser | null
+  isAgencyOwner: boolean
   agencyScopes: string[]
 }
 
@@ -130,6 +159,13 @@ export async function resolveAppAccess(authUser: Session['user']): Promise<AppAc
         .eq('status', 'active'),
     ])
 
+    // PostgREST reports failures in `error` instead of throwing. A failed lookup
+    // must never be read as "no row": that would grant the customer role.
+    const failed = [roleResult, agencyResult, driverResult, memberResult].find((r) => r.error)
+    if (failed) {
+      throw new RoleLookupError(failed.error?.message ?? 'role lookup returned an error')
+    }
+
     if (roleResult.data?.role === 'admin') {
       return { role: 'admin', isAgencyOwner: true, agencyScopes: [] }
     }
@@ -151,9 +187,11 @@ export async function resolveAppAccess(authUser: Session['user']): Promise<AppAc
       return { role: 'driver', isAgencyOwner: true, agencyScopes: [] }
     }
   } catch (err) {
-    logger.error('Error resolving app role:', err)
+    // Unknown access is not customer access: surface the failure to the caller.
+    throw err instanceof RoleLookupError ? err : new RoleLookupError(String(err))
   }
 
+  // Successful lookups only: no admin/agency/driver row means the customer role.
   return { role: 'user', isAgencyOwner: true, agencyScopes: [] }
 }
 
@@ -161,7 +199,10 @@ export async function resolveAppAccess(authUser: Session['user']): Promise<AppAc
  * Sync user profile to public.users table
  * Called on auth state change to ensure profile exists
  */
-async function syncUserProfile(session: Session | null): Promise<{ user: AppUser; access: AppAccess } | null> {
+async function syncUserProfile(
+  session: Session | null,
+  prior: PriorAccess,
+): Promise<{ user: AppUser; access: AppAccess; accessError: AuthAccessError } | null> {
   if (!session?.user) return null
 
   const authUser = session.user
@@ -212,7 +253,25 @@ async function syncUserProfile(session: Session | null): Promise<{ user: AppUser
     logger.error('Error loading user login ID:', err)
   }
 
-  const access = await resolveAppAccess(authUser)
+  let access: AppAccess
+  let accessError: AuthAccessError = null
+  try {
+    access = await resolveAppAccess(authUser)
+  } catch (err) {
+    logger.error('Role lookup failed; access not granted:', err)
+    const priorUser = prior.user
+    if (priorUser && priorUser.id === authUser.id && KNOWN_ROLES.includes(priorUser.role)) {
+      // Keep the role this same user already had from a successful lookup.
+      access = {
+        role: priorUser.role,
+        isAgencyOwner: prior.isAgencyOwner,
+        agencyScopes: prior.agencyScopes,
+      }
+    } else {
+      access = { role: UNRESOLVED_ROLE, isAgencyOwner: true, agencyScopes: [] }
+      accessError = 'role_lookup_failed'
+    }
+  }
 
   const userData = {
     id: authUser.id,
@@ -227,7 +286,14 @@ async function syncUserProfile(session: Session | null): Promise<{ user: AppUser
     role: access.role
   }
 
-  return { user: userData, access }
+  return { user: userData, access, accessError }
+}
+
+/** 'role_lookup_failed': the role tables could not be read and no earlier role is known. */
+export type AuthAccessError = 'role_lookup_failed' | null
+
+function priorAccessOf(state: { user: AppUser | null; isAgencyOwner: boolean; agencyScopes: string[] }): PriorAccess {
+  return { user: state.user, isAgencyOwner: state.isAgencyOwner, agencyScopes: state.agencyScopes }
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -241,6 +307,7 @@ export const useAuthStore = create<AuthState>()(
       authMode: 'supabase',
       isAgencyOwner: true,
       agencyScopes: [],
+      accessError: null,
 
       initialize: async () => {
         try {
@@ -257,13 +324,14 @@ export const useAuthStore = create<AuthState>()(
 
           if (session) {
             // Sync user profile and get app user data
-            const synced = await syncUserProfile(session)
+            const synced = await syncUserProfile(session, priorAccessOf(get()))
 
             if (synced) {
               set({
                 user: synced.user,
                 isAgencyOwner: synced.access.isAgencyOwner,
                 agencyScopes: synced.access.agencyScopes,
+                accessError: synced.accessError,
                 session,
                 isAuthenticated: true,
                 isLoading: false
@@ -290,12 +358,13 @@ export const useAuthStore = create<AuthState>()(
 
                 if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
                   if (session) {
-                    const synced = await syncUserProfile(session)
+                    const synced = await syncUserProfile(session, priorAccessOf(get()))
                     if (synced) {
                       set({
                         user: synced.user,
                         isAgencyOwner: synced.access.isAgencyOwner,
                         agencyScopes: synced.access.agencyScopes,
+                        accessError: synced.accessError,
                         session,
                         authMode: 'supabase',
                         isAuthenticated: true,
@@ -315,6 +384,7 @@ export const useAuthStore = create<AuthState>()(
                       session: null,
                       isAgencyOwner: true,
                       agencyScopes: [],
+                      accessError: null,
                       authMode: 'supabase',
                       isAuthenticated: false,
                       isLoading: false,
@@ -332,6 +402,20 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
+      retryAccess: async () => {
+        const { session } = get()
+        if (!session) return
+        const synced = await syncUserProfile(session, priorAccessOf(get()))
+        if (synced) {
+          set({
+            user: synced.user,
+            isAgencyOwner: synced.access.isAgencyOwner,
+            agencyScopes: synced.access.agencyScopes,
+            accessError: synced.accessError,
+          })
+        }
+      },
+
       setUser: (user) => set({ user, isAuthenticated: true }),
 
       setSession: (session) => set({ session }),
@@ -343,6 +427,7 @@ export const useAuthStore = create<AuthState>()(
         session,
         isAgencyOwner: true,
         agencyScopes: [],
+        accessError: null,
         authMode: 'supabase',
         isAuthenticated: true,
         pendingPhone: null,
@@ -364,6 +449,7 @@ export const useAuthStore = create<AuthState>()(
         session: null,
         isAgencyOwner: true,
         agencyScopes: [],
+        accessError: null,
         authMode: 'local',
         isAuthenticated: true,
         pendingPhone: null,
@@ -376,6 +462,7 @@ export const useAuthStore = create<AuthState>()(
           session: null,
           isAgencyOwner: true,
           agencyScopes: [],
+          accessError: null,
           authMode: 'supabase',
           isAuthenticated: false,
           isLoading: false,

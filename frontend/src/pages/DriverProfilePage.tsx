@@ -208,7 +208,7 @@ export default function DriverProfilePage() {
 
       setLoading(true)
       try {
-        const data = await driverSupabaseApi.getByUserId(user.id)
+        const data = await driverSupabaseApi.getOwnProfileByUserId(user.id)
         setProfile(data)
       } catch (error) {
         logger.error('[DriverProfilePage] loadProfile', error)
