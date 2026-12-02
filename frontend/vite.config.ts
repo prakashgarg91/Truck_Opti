@@ -45,15 +45,11 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        // Exclude large vendor chunks from precache — they're loaded on-demand and cached at runtime
-        globIgnores: [
-          '**/three-vendor-*.js',
-          '**/excel-vendor-*.js',
-          '**/pdf-vendor-*.js',
-          '**/map-vendor-*.js',
-          '**/pglite-vendor-*.js',
-        ],
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB cap
+        // Precache only the app shell and small chunks. Heavy lazy libraries (3D viewer, PDF, spreadsheet, maps, the
+        // in-browser database) now live in chunks named after the route that imports them, so exclude by SIZE instead of by
+        // vendor name: anything over 600 KB raw is fetched on first use and cached at runtime (see app-chunks below).
+        globIgnores: ['**/node_modules/**', '**/assets/TruckViewer-*.js', '**/assets/xlsx*.js', '**/assets/jspdf*.js', '**/assets/html2canvas*.js', '**/assets/leaflet*.js', '**/assets/pglite*.js', '**/assets/three*.js'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [
           /^\/api(?:\/|$)/,
@@ -61,6 +57,16 @@ export default defineConfig({
           /\/[^/?]+\.(?:js|css|map|json|ico|png|svg|woff2?)$/i,
         ],
         runtimeCaching: [
+          // Any hashed JS chunk not precached (large lazy chunks): cache on first use. Content-hashed, so safe to keep long.
+          {
+            urlPattern: /\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.js$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'app-chunks',
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
           // Large vendor chunks excluded from precache — cache on first use
           {
             urlPattern: /\/assets\/(three-vendor|excel-vendor|pdf-vendor|map-vendor|pglite-vendor)-[^/]+\.js$/i,
