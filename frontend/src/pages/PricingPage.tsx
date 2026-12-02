@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Zap, Crown, Building2, Rocket, Star, ChevronRight, ChevronLeft } from 'lucide-react'
+import SkipLink from '../components/SkipLink'
 import { useQuery } from '@tanstack/react-query'
 import { PRICING_TIERS, featureLabel, supportLevelLabel, type PricingTier } from '../config/pricing'
 import { subscriptionPlansApi } from '../services/subscriptionApi'
@@ -346,6 +347,8 @@ export default function PricingPage() {
       <div className="pointer-events-none absolute -left-20 top-28 h-56 w-56 rounded-full bg-primary-300/15 blur-3xl dark:bg-primary-500/15" />
       <div className="pointer-events-none absolute right-0 top-36 h-72 w-72 rounded-full bg-orange-300/15 blur-3xl dark:bg-orange-500/10" />
 
+      <SkipLink />
+      <main id="main-content" tabIndex={-1}>
       {/* Sticky top bar */}
       <div className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
@@ -622,6 +625,7 @@ export default function PricingPage() {
           </button>
         </div>
       </div>
+      </main>
     </div>
   )
 }

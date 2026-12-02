@@ -309,3 +309,15 @@ describe('AgencyReportsPage', () => {
         }
     })
 })
+
+// Launch a11y audit item 6: the truck cost scroll region has its own accessible name.
+describe('AgencyReportsPage landmarks (a11y audit item 6)', () => {
+    it('names the truck cost scroll region uniquely and makes it keyboard reachable', async () => {
+        await mountPage()
+        const region = q('[aria-label="Truck cost table"]') as HTMLElement | null
+        expect(region).not.toBeNull()
+        expect(region!.getAttribute('role')).toBe('region')
+        expect(region!.getAttribute('tabindex')).toBe('0')
+        expect(q('[role="region"][aria-labelledby="truck-cost-heading"]')).toBeNull()
+    })
+})

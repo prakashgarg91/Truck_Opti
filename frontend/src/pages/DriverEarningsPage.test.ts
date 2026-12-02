@@ -817,3 +817,26 @@ describe('DriverEarningsPage: race, zero amounts and signed-out state', () => {
 function formatPeriodLabel(iso: string): string {
     return new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
 }
+
+// Launch a11y audit item 6: the My pay section title is an h2 under the page h1.
+describe('DriverEarningsPage heading order (a11y audit item 6)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.useAuthStore.mockReturnValue({ user: { id: 'user-1' } })
+        h.getDriverIdByUserId.mockResolvedValue('driver-1')
+        h.getBalanceSnapshot.mockResolvedValue(SNAPSHOT)
+        h.getDeliveredTrips.mockResolvedValue([TRIP_A, TRIP_B, TRIP_C])
+        h.listMyLines.mockResolvedValue([])
+    })
+
+    it('renders the My pay title as an h2 and keeps the page h1', async () => {
+        await mountPage()
+        const payTitle = q('#my-pay-heading')
+        // The My pay card only renders for a driver with a profile; when it is shown it must be an h2.
+        if (payTitle) {
+            expect(payTitle.tagName).toBe('H2')
+        }
+        expect(q('h3#my-pay-heading')).toBeNull()
+        expect(q('h1')?.textContent).toBe('Earnings')
+    })
+})

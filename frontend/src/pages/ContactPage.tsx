@@ -13,6 +13,7 @@ import {
   type StoredContactInquiry,
 } from '../services/contactInquiry'
 import { SUPPORT_EMAIL } from '../config/support'
+import SkipLink from '../components/SkipLink'
 
 const SUBJECTS = ['General', 'Support', 'Sales', 'Partnership']
 
@@ -182,7 +183,8 @@ export default function ContactPage({ variant = 'public' }: ContactPageProps) {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 dark:from-slate-900 dark:to-slate-800 p-4">
-      <div className="max-w-5xl mx-auto lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6 lg:items-start">
+      <SkipLink />
+      <main id="main-content" tabIndex={-1} className="max-w-5xl mx-auto lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6 lg:items-start">
         <div className="max-w-lg mx-auto lg:max-w-none">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6 pt-4">
@@ -398,7 +400,7 @@ export default function ContactPage({ variant = 'public' }: ContactPageProps) {
             {'Copy support email'}
           </button>
         </aside>
-      </div>
+      </main>
     </div>
   )
 }

@@ -447,6 +447,7 @@ export default function DriverDashboardPage() {
   if (loading) {
     return (
       <div role="status" aria-busy="true" className="min-h-screen flex items-center justify-center">
+        <h1 className="sr-only">Driver dashboard</h1>
         <RefreshCw className="animate-spin text-blue-600" size={32} aria-hidden="true" />
         <span className="sr-only">Loading driver dashboard…</span>
       </div>
@@ -457,6 +458,7 @@ export default function DriverDashboardPage() {
     if (loadError) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="sr-only">Driver dashboard</h1>
           <AlertTriangle size={48} className="text-amber-400 mb-4" aria-hidden="true" />
           <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">
             Couldn't load your dashboard
@@ -476,6 +478,7 @@ export default function DriverDashboardPage() {
     }
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="sr-only">Driver dashboard</h1>
         <UserCircle size={64} className="text-slate-300 mb-4" aria-hidden="true" />
         <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">
           No Driver Profile Found
@@ -504,6 +507,7 @@ export default function DriverDashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
+      <h1 className="sr-only">Driver dashboard</h1>
       {/* Withdrawal Request Modal */}
       {showWithdrawalModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">

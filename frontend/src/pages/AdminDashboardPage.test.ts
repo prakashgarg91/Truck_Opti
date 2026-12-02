@@ -366,3 +366,18 @@ describe('AdminDashboardPage', () => {
         expect(q('[data-testid="location"]')?.textContent).toBe('/admin/subscriptions')
     })
 })
+
+// Launch a11y audit item 6: the revenue section title is an h2, so heading levels never skip.
+describe('AdminDashboardPage heading order (a11y audit item 6)', () => {
+    beforeEach(() => {
+        h.auth.user = ADMIN
+        h.getSnapshot.mockResolvedValue(SNAPSHOT)
+    })
+
+    it('renders the revenue trend title as an h2 and never as an h3', async () => {
+        const scope = await renderPage()
+        const titles = Array.from(scope.querySelectorAll('h2, h3')).filter((h) => (h.textContent || '').includes('Revenue Trend'))
+        expect(titles.length).toBeGreaterThan(0)
+        expect(titles.every((h) => h.tagName === 'H2')).toBe(true)
+    })
+})

@@ -282,7 +282,7 @@ export default function MobileLayout() {
       />
 
       {/* Notifications Drawer */}
-      <aside className={clsx(
+      <aside aria-label="Notifications" className={clsx(
         "fixed top-0 right-0 bottom-0 w-full max-w-sm bg-white dark:bg-slate-800 z-50 transform transition-transform duration-300 ease-out shadow-2xl",
         notificationsOpen ? "translate-x-0" : "translate-x-full"
       )}>
@@ -397,7 +397,7 @@ export default function MobileLayout() {
       </aside>
 
       {/* Sidebar */}
-      <aside className={clsx(
+      <aside aria-label="Sidebar navigation" className={clsx(
         "fixed top-0 left-0 bottom-0 w-80 bg-white dark:bg-slate-800 z-50 transform transition-transform duration-300 ease-out shadow-2xl",
         "md:fixed md:translate-x-0 md:w-64 md:shadow-lg md:border-r md:border-slate-200 dark:md:border-slate-700",
         sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
@@ -502,6 +502,7 @@ export default function MobileLayout() {
             </span>
             <button
               onClick={handleOpenNotifications}
+              aria-label="Notifications"
               className="relative p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors"
             >
               <Bell className="w-5 h-5" />

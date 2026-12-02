@@ -215,3 +215,15 @@ describe('AgencyTyresPage load failure and table region', () => {
         expect(region.classList.contains('relative')).toBe(true)
     })
 })
+
+// Launch a11y audit items 3 and 6 (tyres list): keyboard reachable, uniquely named region.
+describe('AgencyTyresPage landmarks (a11y audit items 3 and 6)', () => {
+    it('names the tyre list scroll region uniquely and makes it keyboard reachable', async () => {
+        await mountPage()
+        const region = q('[aria-label="All tyres table"]') as HTMLElement | null
+        expect(region).not.toBeNull()
+        expect(region!.getAttribute('role')).toBe('region')
+        expect(region!.getAttribute('tabindex')).toBe('0')
+        expect(q('[role="region"][aria-labelledby="tyre-list-heading"]')).toBeNull()
+    })
+})

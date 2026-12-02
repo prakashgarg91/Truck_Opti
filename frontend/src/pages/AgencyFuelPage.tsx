@@ -215,7 +215,7 @@ export default function AgencyFuelPage() {
             Mileage appears after a truck has two fills.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div role="region" tabIndex={0} aria-label="Mileage by truck table" className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <caption className="sr-only">Km per litre and fuel cost per km for each truck</caption>
               <thead>
@@ -324,7 +324,7 @@ export default function AgencyFuelPage() {
             No fuel logs yet. Add the first fill above.
           </p>
         ) : (
-          <div role="region" tabIndex={0} aria-labelledby="fuel-history-heading" className="w-full max-w-full overflow-x-auto">
+          <div role="region" tabIndex={0} aria-label="Recent fills table" className="w-full max-w-full overflow-x-auto">
             <table className="min-w-full whitespace-nowrap text-left text-sm">
               <caption className="sr-only">Fuel fills, most recent first</caption>
               <thead>

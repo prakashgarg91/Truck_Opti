@@ -231,3 +231,29 @@ describe('AgencyFuelPage truck retention and fills table', () => {
         expect(table.classList.contains('whitespace-nowrap')).toBe(true)
     })
 })
+
+// Launch a11y audit items 3 and 6: scroll regions are keyboard reachable and named, and
+// no two landmarks on the page share an accessible name.
+describe('AgencyFuelPage landmarks (a11y audit items 3 and 6)', () => {
+    it('makes the mileage scroll region keyboard reachable and named', async () => {
+        await mountPage()
+        const region = q('[aria-label="Mileage by truck table"]') as HTMLElement | null
+        expect(region).not.toBeNull()
+        expect(region!.getAttribute('role')).toBe('region')
+        expect(region!.getAttribute('tabindex')).toBe('0')
+    })
+
+    it('gives the recent fills region its own name and keeps every landmark name unique', async () => {
+        await mountPage()
+        const region = q('[aria-label="Recent fills table"]') as HTMLElement | null
+        expect(region).not.toBeNull()
+        expect(region!.getAttribute('role')).toBe('region')
+        expect(q('[role="region"][aria-labelledby="fuel-history-heading"]')).toBeNull()
+        const names = Array.from((container as HTMLElement).querySelectorAll('section[aria-labelledby], [role="region"]')).map((el) => {
+            const labelledBy = el.getAttribute('aria-labelledby')
+            return el.getAttribute('aria-label') || (labelledBy ? (container as HTMLElement).querySelector(`#${labelledBy}`)?.textContent || '' : '')
+        })
+        expect(names.length).toBeGreaterThan(1)
+        expect(new Set(names).size).toBe(names.length)
+    })
+})

@@ -294,7 +294,7 @@ export default function AgencyTyresPage() {
             No tyres recorded yet. Add the first tyre below.
           </p>
         ) : (
-          <div role="region" tabIndex={0} aria-labelledby="tyre-list-heading" className="relative w-full max-w-full overflow-x-auto">
+          <div role="region" tabIndex={0} aria-label="All tyres table" className="relative w-full max-w-full overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <caption className="sr-only">Tyres with status, truck, position and life in km</caption>
               <thead>

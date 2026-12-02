@@ -194,3 +194,26 @@ describe('AgencyDashboardPage cloud snapshot states', () => {
     expect(text).not.toContain('We could not load your dashboard')
   })
 })
+
+// Launch a11y audit item 6: section titles are h2 under the page heading, never a skipped h3.
+describe('AgencyDashboardPage heading order (a11y audit item 6)', () => {
+  const SUMMARY = { active: 3, today: 1, pending: 2, thirtyDayRevenue: 5000, thirtyDayJobs: 4 }
+  const AGENCY = {
+    id: 'a1', company_name: 'Gupta Logistics', status: 'approved', rating: 4.5,
+    total_jobs: 10, fleet_size: 7, city: 'Pune', gstin: null,
+  }
+
+  beforeEach(() => {
+    supabaseFlag.configured = true
+    authState.user = { id: 'u1', role: 'agency', email: 'a@b.c' }
+    getSnapshotMock.mockReset()
+    getSnapshotMock.mockResolvedValue({ agency: AGENCY, summary: SUMMARY })
+  })
+
+  it('renders Quick Actions as an h2 and never as an h3', async () => {
+    await renderPage()
+    const headings = Array.from((container as HTMLElement).querySelectorAll('h2, h3')).filter((h) => h.textContent === 'Quick Actions')
+    expect(headings.length).toBeGreaterThan(0)
+    expect(headings.every((h) => h.tagName === 'H2')).toBe(true)
+  })
+})

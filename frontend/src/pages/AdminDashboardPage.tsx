@@ -270,10 +270,10 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm">
-        <h3 className="font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
+        <h2 className="font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
           <TrendingUp className="w-4 h-4 text-slate-400" />
           Revenue Trend (6 Months)
-        </h3>
+        </h2>
         {revenueTrend.length > 0 && revenueTrend.some((item) => item.revenue > 0) ? (
           <div className="flex items-end justify-between gap-2 h-40">
             {revenueTrend.map((item) => {

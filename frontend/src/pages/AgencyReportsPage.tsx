@@ -345,7 +345,7 @@ export default function AgencyReportsPage() {
             {costReport.rows.length === 0 ? (
               <Empty testId="reports-truck-cost-empty">Add a truck in Fleet to see its cost.</Empty>
             ) : (
-              <div role="region" tabIndex={0} aria-labelledby="truck-cost-heading" className={SCROLL_REGION}>
+              <div role="region" tabIndex={0} aria-label="Truck cost table" className={SCROLL_REGION}>
                 <table className="min-w-full whitespace-nowrap text-left text-sm">
                   <caption className="sr-only">Cost per truck for {appliedRange.from} to {appliedRange.to}</caption>
                   <thead>

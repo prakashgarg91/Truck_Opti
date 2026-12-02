@@ -391,7 +391,7 @@ export default function DriverEarningsPage() {
             {/* My pay: closed payroll lines from the agency (accounting statement) */}
             <section aria-labelledby="my-pay-heading" className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-                <h3 id="my-pay-heading" className="font-semibold text-slate-700 dark:text-slate-300 text-sm">My pay</h3>
+                <h2 id="my-pay-heading" className="font-semibold text-slate-700 dark:text-slate-300 text-sm">My pay</h2>
                 <p className="text-xs text-slate-400">Statements for closed pay periods, set by your agency</p>
               </div>
               {payState === 'loading' ? (

@@ -337,7 +337,19 @@ describe('AgencyAvailabilityPage accessibility', () => {
         expect(region.tabIndex).toBe(0)
         expect(region.classList.contains('overflow-x-auto')).toBe(true)
         expect(region.classList.contains('relative')).toBe(true)
-        expect(region.getAttribute('aria-labelledby')).toBe('availability-table-heading')
+        expect(region.getAttribute('aria-label')).toBe('By truck table')
         expect(table.classList.contains('whitespace-nowrap')).toBe(true)
+    })
+})
+
+// Launch a11y audit item 6: the by-truck scroll region has its own accessible name.
+describe('AgencyAvailabilityPage landmarks (a11y audit item 6)', () => {
+    it('names the by-truck scroll region uniquely and makes it keyboard reachable', async () => {
+        await mountPage()
+        const region = q('[aria-label="By truck table"]') as HTMLElement | null
+        expect(region).not.toBeNull()
+        expect(region!.getAttribute('role')).toBe('region')
+        expect(region!.getAttribute('tabindex')).toBe('0')
+        expect(q('[role="region"][aria-labelledby="availability-table-heading"]')).toBeNull()
     })
 })

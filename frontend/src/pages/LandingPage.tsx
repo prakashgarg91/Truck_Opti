@@ -1,5 +1,6 @@
 ﻿import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import SkipLink from '../components/SkipLink'
 import {
   Package, Route, MapPin, Building2,
   ArrowRight, Truck, Shield, Clock, CheckCircle2
@@ -115,6 +116,7 @@ export default function LandingPage() {
       <div className="pointer-events-none absolute -left-20 top-24 h-56 w-56 rounded-full bg-orange-300/20 blur-3xl dark:bg-orange-500/15" />
       <div className="pointer-events-none absolute right-0 top-40 h-72 w-72 rounded-full bg-primary-400/15 blur-3xl dark:bg-primary-500/20" />
 
+      <SkipLink />
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
@@ -181,6 +183,7 @@ export default function LandingPage() {
         </div>
       </header>
 
+      <main id="main-content" tabIndex={-1}>
       {/* Mobile navigation: the desktop links above are hidden below md */}
       <nav aria-label="Mobile" className="relative flex gap-1 overflow-x-auto border-b border-slate-200/80 bg-white/80 px-4 py-2 md:hidden dark:border-slate-800 dark:bg-slate-950/80">
         {NAV_LINKS.map((link) => (
@@ -453,6 +456,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      </main>
 
       {/* Footer */}
       <footer className="border-t border-slate-200/70 bg-slate-950 px-4 py-10 text-slate-400 dark:border-slate-800">

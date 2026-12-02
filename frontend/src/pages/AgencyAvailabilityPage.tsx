@@ -259,7 +259,7 @@ export default function AgencyAvailabilityPage() {
 
           <section aria-labelledby="availability-table-heading" className={CARD}>
             <h2 id="availability-table-heading" className="text-base font-bold text-slate-900 dark:text-slate-100">By truck</h2>
-            <div role="region" tabIndex={0} aria-labelledby="availability-table-heading" className="relative w-full max-w-full overflow-x-auto">
+            <div role="region" tabIndex={0} aria-label="By truck table" className="relative w-full max-w-full overflow-x-auto">
               <table className="min-w-full whitespace-nowrap text-left text-sm">
                 <caption className="sr-only">Every truck with an assigned driver, its state, capacity, next free time and expiring documents</caption>
                 <thead>

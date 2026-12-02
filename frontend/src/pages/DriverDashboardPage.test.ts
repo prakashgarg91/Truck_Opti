@@ -1007,3 +1007,14 @@ describe('DriverDashboardPage trips, today figures, offers and online switch', (
         expect(text).not.toMatch(/IFSC|account no|bank/i)
     })
 })
+
+// Launch a11y audit item 6: the driver dashboard has exactly one h1 (visually hidden).
+describe('DriverDashboardPage page heading (a11y audit item 6)', () => {
+    it('has exactly one h1 that names the dashboard', async () => {
+        const view = await mountPage()
+        const h1s = Array.from(view.querySelectorAll('h1'))
+        expect(h1s.length).toBe(1)
+        expect(h1s[0].textContent).toBe('Driver dashboard')
+        expect(h1s[0].className).toContain('sr-only')
+    })
+})

@@ -195,7 +195,7 @@ export default function AgencyDashboardPage() {
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Quick Actions</h3>
+          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Quick Actions</h2>
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => navigate('/management/trucks')}
@@ -363,7 +363,7 @@ export default function AgencyDashboardPage() {
 
       {/* Quick Actions */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Quick Actions</h3>
+        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Quick Actions</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <button
             onClick={() => navigate('/agency/jobs')}

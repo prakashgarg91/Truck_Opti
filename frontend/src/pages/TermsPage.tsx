@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, Truck } from 'lucide-react'
+import SkipLink from '../components/SkipLink'
 
 export default function TermsPage() {
   const navigate = useNavigate()
@@ -11,6 +12,7 @@ export default function TermsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
+      <SkipLink />
       {/* Header */}
       <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-3">
@@ -30,7 +32,7 @@ export default function TermsPage() {
       </div>
 
       {/* Content */}
-      <div className="max-w-4xl mx-auto px-4 py-8 prose prose-slate dark:prose-invert max-w-none">
+      <main id="main-content" tabIndex={-1} className="max-w-4xl mx-auto px-4 py-8 prose prose-slate dark:prose-invert max-w-none">
         <p className="text-slate-500 dark:text-slate-400 text-sm mb-8">
           Last updated: June 2025
         </p>
@@ -74,7 +76,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">5. Data and Privacy</h2>
           <p className="text-slate-600 dark:text-slate-400">
             We collect and process your data in accordance with our{' '}
-            <Link to="/privacy" className="text-primary-600 hover:underline">
+            <Link to="/privacy" className="text-primary-600 underline">
               Privacy Policy
             </Link>
             . By using the Service, you consent to such processing.
@@ -116,7 +118,7 @@ export default function TermsPage() {
             </button>
           </p>
         </section>
-      </div>
+      </main>
     </div>
   )
 }
