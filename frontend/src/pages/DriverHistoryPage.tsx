@@ -169,7 +169,7 @@ export default function DriverHistoryPage() {
                         </div>
                       </>
                     ) : (
-                      <p className="text-sm text-slate-400 dark:text-slate-500 italic">Trip details unavailable</p>
+                      <p className="text-sm text-slate-600 dark:text-slate-500 italic">Trip details unavailable</p>
                     )}
                   </div>
                   <span className={`flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium flex-shrink-0 ${cfg.color}`}>
@@ -179,7 +179,7 @@ export default function DriverHistoryPage() {
                 </div>
 
                 {trip.shipments && (
-                  <div className="flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500 mb-2">
+                  <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-500 mb-2">
                     <div>{trip.shipments.total_weight} kg</div>
                     {trip.shipments.estimated_cost > 0 && (
                       <div className="flex items-center gap-1">
@@ -190,7 +190,7 @@ export default function DriverHistoryPage() {
                   </div>
                 )}
 
-                <p className="text-xs text-slate-400 dark:text-slate-500">
+                <p className="text-xs text-slate-600 dark:text-slate-500">
                   {new Date(trip.offered_at).toLocaleDateString('en-IN', {
                     day: '2-digit', month: 'short', year: 'numeric',
                     hour: '2-digit', minute: '2-digit',

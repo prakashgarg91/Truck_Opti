@@ -781,7 +781,7 @@ export default function AgencyJobsPage() {
         <div className="text-center py-16">
           <Briefcase size={48} className="text-slate-300 mx-auto mb-4" aria-hidden="true" />
           <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">No jobs found</p>
-          <p className="text-slate-400 text-xs mt-1">
+          <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">
             Jobs will appear here once you start receiving bookings.
           </p>
         </div>
@@ -801,7 +801,7 @@ export default function AgencyJobsPage() {
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {job.shipment_ref || 'Shipment'}
                   </p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     {new Date(job.offered_at).toLocaleDateString('en-IN', {
                       day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
                     })}
@@ -824,7 +824,7 @@ export default function AgencyJobsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-slate-400">
+            <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
               {job.vehicle_type && (
                 <>
                   <span className="flex items-center gap-1">
@@ -1108,7 +1108,7 @@ export default function AgencyJobsPage() {
                           <td className="py-3 pr-3">
                             <p className="font-mono font-medium text-slate-700 dark:text-slate-200">{jobRef}</p>
                             <p className="mt-0.5 text-slate-500 dark:text-slate-400">{row.job.origin} → {row.job.destination}</p>
-                            <p className="text-slate-400">{row.job.weight_kg} kg</p>
+                            <p className="text-slate-600 dark:text-slate-400">{row.job.weight_kg} kg</p>
                           </td>
                           <td className="py-3 pr-3">
                             <p className="font-semibold text-slate-800 dark:text-slate-100">{driver?.driver_name ?? 'Unknown driver'}</p>
@@ -1219,7 +1219,7 @@ export default function AgencyJobsPage() {
                 {driverLocation && (
                   <div className="text-right">
                     <p className="text-xs text-green-600 font-medium">● Live</p>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       Updated: {new Date(driverLocation.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
@@ -1244,7 +1244,7 @@ export default function AgencyJobsPage() {
                     <p className="text-sm text-slate-500">
                       Waiting for driver location...
                     </p>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                       Driver hasn't started sharing location yet
                     </p>
                   </div>

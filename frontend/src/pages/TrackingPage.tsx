@@ -575,7 +575,7 @@ export default function TrackingPage() {
                               'bg-blue-100 text-blue-700 dark:bg-blue-900/30'
                           }`}>{s.status.replace('_', ' ')}</span>
                         {s.status === 'in_transit' && (
-                          <p className="text-[10px] text-slate-400 mt-0.5">
+                          <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">
                             {s.latitude ? (s.speed ? `${s.speed}` : '—') : '0'} km/h
                           </p>
                         )}
@@ -586,14 +586,14 @@ export default function TrackingPage() {
                       <div className="flex-1 bg-slate-50 dark:bg-slate-900/50 p-2 rounded-xl flex items-center gap-2">
                         <MapPin className="w-4 h-4 text-primary-500" />
                         <div className="overflow-hidden">
-                          <p className="text-[10px] uppercase text-slate-400 font-bold">Origin</p>
+                          <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Origin</p>
                           <p className="text-xs font-medium truncate">{s.origin || 'Unknown'}</p>
                         </div>
                       </div>
                       <div className="flex-1 bg-slate-50 dark:bg-slate-900/50 p-2 rounded-xl flex items-center gap-2">
                         <Navigation className="w-4 h-4 text-emerald-500" />
                         <div className="overflow-hidden">
-                          <p className="text-[10px] uppercase text-slate-400 font-bold">Destination</p>
+                          <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Destination</p>
                           <p className="text-xs font-medium truncate">{s.destination || 'Unknown'}</p>
                         </div>
                       </div>
@@ -739,14 +739,14 @@ export default function TrackingPage() {
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-2xl">
                   <div className="flex items-center gap-4">
                     <div className="flex-1">
-                      <p className="text-[10px] uppercase text-slate-400 font-bold">{'From'}</p>
+                      <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">{'From'}</p>
                       <p className="font-semibold text-slate-900 dark:text-white">{selectedShipment.origin}</p>
                     </div>
                     <div className="p-2 bg-primary-100 dark:bg-primary-900/30 rounded-full">
                       <ChevronRight className="w-4 h-4 text-primary-600" />
                     </div>
                     <div className="flex-1 text-right">
-                      <p className="text-[10px] uppercase text-slate-400 font-bold">{'To'}</p>
+                      <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">{'To'}</p>
                       <p className="font-semibold text-slate-900 dark:text-white">{selectedShipment.destination}</p>
                     </div>
                   </div>
@@ -779,12 +779,12 @@ export default function TrackingPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl">
                     <Package className="w-5 h-5 text-slate-400 mb-2" />
-                    <p className="text-[10px] uppercase text-slate-400 font-bold">{'Weight'}</p>
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">{'Weight'}</p>
                     <p className="font-semibold text-slate-900 dark:text-white">{selectedShipment.total_weight ? `${selectedShipment.total_weight} kg` : 'N/A'}</p>
                   </div>
                   <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl">
                     <Clock className="w-5 h-5 text-slate-400 mb-2" />
-                    <p className="text-[10px] uppercase text-slate-400 font-bold">{'Volume'}</p>
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">{'Volume'}</p>
                     <p className="font-semibold text-slate-900 dark:text-white">{selectedShipment.total_volume ? `${selectedShipment.total_volume} m³` : 'N/A'}</p>
                   </div>
                 </div>
@@ -792,7 +792,7 @@ export default function TrackingPage() {
                 {/* Current Location */}
                 {selectedShipment.latitude != null && selectedShipment.longitude != null && selectedShipment.status === 'in_transit' && (
                   <div className="p-4 border border-slate-200 dark:border-slate-700 rounded-2xl">
-                    <p className="text-[10px] uppercase text-slate-400 font-bold mb-2">{'Current Location'}</p>
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold mb-2">{'Current Location'}</p>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
                       Lat: {selectedShipment.latitude.toFixed(6)}, Lng: {selectedShipment.longitude.toFixed(6)}
                     </p>
@@ -802,7 +802,7 @@ export default function TrackingPage() {
                 {/* Trip Photos */}
                 {jobPhotos && (jobPhotos.loading_url || jobPhotos.delivery_url) && (
                   <div className="space-y-3">
-                    <p className="text-[10px] uppercase text-slate-400 font-bold">{'Trip Photos'}</p>
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">{'Trip Photos'}</p>
                     <div className="grid grid-cols-2 gap-3">
                       {jobPhotos.loading_url && (
                         <div

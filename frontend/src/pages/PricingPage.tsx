@@ -200,7 +200,7 @@ function PricingCard({ tier, isYearly, L, isCurrent, isUpgrade, isDowngrade, cla
               {tier.name}
             </div>
             {tier.targetAudience && (
-              <div className="text-[11px] text-slate-400 mt-0.5 leading-tight line-clamp-2 sm:line-clamp-1">{tier.targetAudience}</div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-tight line-clamp-2 sm:line-clamp-1">{tier.targetAudience}</div>
             )}
           </div>
         </div>

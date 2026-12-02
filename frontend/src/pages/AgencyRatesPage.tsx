@@ -301,7 +301,7 @@ export default function AgencyRatesPage() {
         <div className="text-center py-12">
           <Tag size={48} className="text-slate-300 mx-auto mb-4" />
           <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">No rate cards yet</p>
-          <p className="text-slate-400 text-xs mt-1">
+          <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">
             Add rate cards to let customers see your freight pricing.
           </p>
         </div>
@@ -318,7 +318,7 @@ export default function AgencyRatesPage() {
               <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
                 {rate.origin_city} → {rate.dest_city}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {VEHICLE_LABELS[rate.vehicle_type] || rate.vehicle_type}
               </p>
             </div>
@@ -346,14 +346,14 @@ export default function AgencyRatesPage() {
               </div>
             )}
             {(rate.min_weight_kg != null || rate.max_weight_kg != null) && (
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {rate.min_weight_kg ?? 0}–{rate.max_weight_kg ?? '∞'} kg
               </div>
             )}
           </div>
 
           {rate.valid_until && (
-            <p className="text-xs text-slate-400 mt-1.5">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1.5">
               Valid until {new Date(rate.valid_until).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
             </p>
           )}

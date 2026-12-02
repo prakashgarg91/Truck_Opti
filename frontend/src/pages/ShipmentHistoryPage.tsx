@@ -157,7 +157,7 @@ export default function ShipmentHistoryPage() {
         <div className="text-center py-16">
           <Package size={48} className="text-slate-300 mx-auto mb-4" />
           <p className="text-slate-500 dark:text-slate-400 font-medium">No shipments found</p>
-          <p className="text-slate-400 text-xs mt-1">
+          <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">
             {search || filter !== 'all' ? 'Try adjusting your filters' : 'Your shipment history will appear here'}
           </p>
         </div>
@@ -190,7 +190,7 @@ export default function ShipmentHistoryPage() {
                       <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                         #{shipment.shipment_id?.slice(-8) || shipment.id.slice(-8)}
                       </p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
                         {new Date(shipment.created_at).toLocaleDateString('en-IN', {
                           day: '2-digit', month: 'short', year: 'numeric'
                         })}
@@ -218,7 +218,7 @@ export default function ShipmentHistoryPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 text-xs text-slate-400">
+                <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
                   <span className="flex items-center gap-1">
                     <Truck size={10} />
                     {shipment.vehicle_type || 'Truck'}

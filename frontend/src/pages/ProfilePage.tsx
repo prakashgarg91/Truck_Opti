@@ -415,7 +415,7 @@ export default function ProfilePage() {
                   {user?.phone_verified ? (
                     <span className="badge badge-success">{t.verified}</span>
                   ) : (
-                    <span className="text-xs text-slate-400">{'Add phone'}</span>
+                    <span className="text-xs text-slate-600 dark:text-slate-400">{'Add phone'}</span>
                   )}
                 </div>
                 <div className="p-4 flex items-center gap-3 border-t border-slate-100 dark:border-slate-700 md:border-l md:border-t-0">
@@ -680,7 +680,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Footer */}
-        <div className="text-center text-xs text-slate-400 pb-4">
+        <div className="text-center text-xs text-slate-600 dark:text-slate-400 pb-4">
           <p>TruckOpti India • Made with ❤️ in India</p>
           <p className="mt-1">© 2026 All Rights Reserved</p>
         </div>

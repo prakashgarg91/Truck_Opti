@@ -574,7 +574,7 @@ export default function Dashboard() {
         </div>
         <div className="h-44 bg-gradient-to-t from-primary-50/80 to-transparent dark:from-primary-900/20 rounded-2xl flex items-end justify-around px-3 pb-4 pt-2 relative">
           {/* Y-axis labels */}
-          <div className="absolute left-0 top-0 bottom-4 flex flex-col justify-between text-[10px] text-slate-400 -ml-1">
+          <div className="absolute left-0 top-0 bottom-4 flex flex-col justify-between text-[10px] text-slate-600 dark:text-slate-400 -ml-1">
             <span>100</span>
             <span>50</span>
             <span>0</span>

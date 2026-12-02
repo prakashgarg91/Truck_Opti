@@ -126,7 +126,7 @@ export default function LandingPage() {
             </div>
             <div>
               <span className="text-xl font-black tracking-tight text-slate-900 dark:text-white">TruckOpti</span>
-              <p className="hidden text-xs font-medium uppercase tracking-[0.2em] text-slate-400 dark:text-slate-500 sm:block">
+              <p className="hidden text-xs font-medium uppercase tracking-[0.2em] text-slate-600 dark:text-slate-500 sm:block">
                 Logistics OS
               </p>
             </div>
@@ -246,7 +246,7 @@ export default function LandingPage() {
             <div className="relative overflow-hidden rounded-[32px] border border-slate-200/80 bg-white/90 p-6 shadow-[0_24px_80px_-40px_rgba(15,23,42,0.55)] backdrop-blur dark:border-slate-700/70 dark:bg-slate-900/85">
               <div className="absolute right-0 top-0 h-24 w-24 rounded-bl-[32px] bg-gradient-to-br from-primary-500 to-primary-700 opacity-95" />
               <div className="relative">
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400 dark:text-slate-500">
+                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-600 dark:text-slate-500">
                   {t.heroPanelEyebrow}
                 </p>
                 <h2 className="mt-3 max-w-xs text-2xl font-bold text-slate-900 dark:text-white">

@@ -186,7 +186,7 @@ export default function AdminContactPage() {
 
               {/* Footer */}
               <div className="flex items-center justify-between">
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {new Date(inquiry.created_at).toLocaleDateString('en-IN', {
                     day: '2-digit', month: 'short', year: 'numeric'
                   })}

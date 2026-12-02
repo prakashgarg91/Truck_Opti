@@ -226,7 +226,7 @@ export default function AgencyAvailabilityPage() {
         <div className="text-center py-16" data-testid="availability-empty">
           <Truck size={48} className="text-slate-300 mx-auto mb-4" aria-hidden="true" />
           <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">No trucks with an assigned driver yet</p>
-          <p className="text-slate-400 text-xs mt-1">Assign a driver to a truck in Drivers to follow its availability here.</p>
+          <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">Assign a driver to a truck in Drivers to follow its availability here.</p>
         </div>
       ) : (
         <>

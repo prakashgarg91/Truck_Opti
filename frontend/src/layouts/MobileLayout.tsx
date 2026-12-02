@@ -372,7 +372,7 @@ export default function MobileLayout() {
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                           {notification.message}
                         </p>
-                        <p className="text-[10px] text-slate-400 mt-2">
+                        <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-2">
                           {new Date(notification.created_at).toLocaleString()}
                         </p>
                       </div>
@@ -516,7 +516,7 @@ export default function MobileLayout() {
 
           {/* Navigation */}
           <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-4 mb-3">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-4 mb-3">
               Menu
             </p>
             {navItems.map((item) => (
@@ -576,7 +576,7 @@ export default function MobileLayout() {
             )}
 
             <div className="pt-4 mt-4 border-t border-slate-200 dark:border-slate-700">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-4 mb-3">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-4 mb-3">
                 {'Settings'}
               </p>
               <button

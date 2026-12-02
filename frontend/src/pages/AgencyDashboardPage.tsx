@@ -340,7 +340,7 @@ export default function AgencyDashboardPage() {
           <p className="text-xl font-bold text-slate-800 dark:text-slate-100">
             {formatCurrency(summary.thirtyDayRevenue)}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5">{summary.thirtyDayJobs} jobs completed</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{summary.thirtyDayJobs} jobs completed</p>
         </div>
       </div>
 
@@ -403,7 +403,7 @@ export default function AgencyDashboardPage() {
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
               {agency.total_jobs} total jobs completed
             </p>
-            <p className="text-xs text-slate-400">Rating: {agency.rating?.toFixed(1) || '—'} ★</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">Rating: {agency.rating?.toFixed(1) || '—'} ★</p>
           </div>
         </div>
       )}

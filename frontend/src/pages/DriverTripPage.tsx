@@ -632,13 +632,13 @@ export default function DriverTripPage() {
                 ? 'bg-green-500 text-white'
                 : idx === currentStepIdx
                   ? 'bg-blue-600 text-white'
-                  : 'bg-slate-200 dark:bg-slate-700 text-slate-400'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
                 }`}>
                 {idx < currentStepIdx ? '✓' : idx + 1}
               </div>
               <span className={`text-xs ${idx === currentStepIdx
                 ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                : 'text-slate-400'
+                : 'text-slate-600 dark:text-slate-400'
                 }`}>
                 {s.label}
               </span>
@@ -661,7 +661,7 @@ export default function DriverTripPage() {
             <div className="flex items-start gap-3">
               <div className="w-2 h-2 rounded-full bg-green-500 mt-1.5 flex-shrink-0" />
               <div>
-                <p className="text-xs text-slate-400">Pickup</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">Pickup</p>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   {shipment?.origin || 'N/A'}
                 </p>
@@ -670,7 +670,7 @@ export default function DriverTripPage() {
             <div className="flex items-start gap-3">
               <div className="w-2 h-2 rounded-full bg-red-500 mt-1.5 flex-shrink-0" />
               <div>
-                <p className="text-xs text-slate-400">Destination</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">Destination</p>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   {shipment?.destination || 'N/A'}
                 </p>
@@ -865,7 +865,7 @@ export default function DriverTripPage() {
               ) : (
                 <div className="w-full h-40 rounded-xl bg-slate-100 dark:bg-slate-700 flex flex-col items-center justify-center mb-3">
                   <Camera size={32} className="text-slate-400 mb-2" />
-                  <p className="text-xs text-slate-400">No photo taken yet</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">No photo taken yet</p>
                 </div>
               )}
               <input
@@ -1071,7 +1071,7 @@ export default function DriverTripPage() {
               ) : (
                 <div className="w-full h-40 rounded-xl bg-slate-100 dark:bg-slate-700 flex flex-col items-center justify-center mb-3">
                   <Camera size={32} className="text-slate-400 mb-2" />
-                  <p className="text-xs text-slate-400">No photo taken yet</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">No photo taken yet</p>
                 </div>
               )}
               <input

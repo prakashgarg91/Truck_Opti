@@ -71,7 +71,7 @@ function InfoCard({
           <Icon className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{title}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">{title}</p>
           <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">{value}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
         </div>
@@ -113,9 +113,9 @@ function KycDocumentRow({ label, kind, status }: { label: string; kind: KycDocKi
 
   let trailing: React.ReactNode
   if (status === null) {
-    trailing = <span className="text-slate-400">Could not check</span>
+    trailing = <span className="text-slate-600 dark:text-slate-400">Could not check</span>
   } else if (status === 'pending') {
-    trailing = <span className="text-slate-400">Not uploaded</span>
+    trailing = <span className="text-slate-600 dark:text-slate-400">Not uploaded</span>
   } else {
     trailing = (
       <div className="flex items-center gap-3">
@@ -155,7 +155,7 @@ function FileOnRecordRow({ label, present }: { label: string; present: boolean }
   return (
     <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900/60">
       <span className="font-medium text-slate-700 dark:text-slate-200">{label}</span>
-      <span className="text-slate-400">{present ? 'On file' : 'Not uploaded'}</span>
+      <span className="text-slate-600 dark:text-slate-400">{present ? 'On file' : 'Not uploaded'}</span>
     </div>
   )
 }
@@ -337,7 +337,7 @@ export default function DriverProfilePage() {
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Quick Actions</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Quick Actions</p>
                   <h2 className="mt-2 text-xl font-bold text-slate-900 dark:text-white">Owned driver settings</h2>
                 </div>
               </div>
@@ -370,10 +370,10 @@ export default function DriverProfilePage() {
             </div>
 
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Driver Record</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Driver Record</p>
               <div className="mt-5 grid gap-4 md:grid-cols-2">
                 <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Contact</p>
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Contact</p>
                   <div className="mt-3 space-y-3 text-sm text-slate-700 dark:text-slate-200">
                     <p className="flex items-center gap-2"><Phone className="h-4 w-4 text-slate-400" /> {profile.phone}</p>
                     <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-slate-400" /> {profile.home_city || 'Home city missing'}</p>
@@ -381,7 +381,7 @@ export default function DriverProfilePage() {
                   </div>
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Vehicle & Payout</p>
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Vehicle & Payout</p>
                   <div className="mt-3 space-y-3 text-sm text-slate-700 dark:text-slate-200">
                     <p>{VEHICLE_LABELS[profile.vehicle_type] || profile.vehicle_type}</p>
                     <p>RC: {profile.rc_number || 'Missing'}</p>
@@ -397,7 +397,7 @@ export default function DriverProfilePage() {
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Compliance</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Compliance</p>
                   <h2 className="mt-2 text-xl font-bold text-slate-900 dark:text-white">Document readiness</h2>
                 </div>
                 <button

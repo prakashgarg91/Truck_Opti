@@ -350,7 +350,7 @@ Carton C,30,20,15,2,20,Bangalore`
               {text.uploadCsv}
             </h3>
             <p className="text-sm text-slate-500">{text.dragDrop}</p>
-            <p className="text-xs text-slate-400 mt-2">{text.supportedFormats}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-2">{text.supportedFormats}</p>
           </div>
 
           <button
@@ -478,7 +478,7 @@ Carton C,30,20,15,2,20,Bangalore`
                     <p className="text-sm text-slate-500 mt-1">
                       {order.total_items} {text.totalItems} • {order.delivery_city}
                     </p>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       {new Date(order.created_at || '').toLocaleDateString()}
                     </p>
                   </div>

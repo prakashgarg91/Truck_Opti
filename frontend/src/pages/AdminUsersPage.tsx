@@ -308,7 +308,7 @@ export default function AdminUsersPage() {
                     </p>
                     <p className="text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
                     {user.phone && (
-                      <p className="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-1 mt-1">
+                      <p className="text-xs text-slate-600 dark:text-slate-500 flex items-center gap-1 mt-1">
                         <Phone size={12} /> {user.phone}
                       </p>
                     )}
@@ -344,7 +344,7 @@ export default function AdminUsersPage() {
                   )}
                 </div>
               </div>
-              <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700 flex items-center gap-4 text-xs text-slate-400">
+              <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700 flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
                 <span className="flex items-center gap-1">
                   <Calendar size={12} />
                   {'Joined'}: {new Date(user.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}

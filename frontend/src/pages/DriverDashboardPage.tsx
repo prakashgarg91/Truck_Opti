@@ -619,7 +619,7 @@ export default function DriverDashboardPage() {
                       <span className="text-green-600 font-semibold">
                         {formatCurrency(incomingJob.shipments.estimated_cost)}
                       </span>
-                      <span className="text-xs text-slate-400"> est.</span>
+                      <span className="text-xs text-slate-600 dark:text-slate-400"> est.</span>
                     </>
                   )}
                 </div>
@@ -807,7 +807,7 @@ export default function DriverDashboardPage() {
                         ? `${trip.shipments.origin} → ${trip.shipments.destination}`
                         : 'Delivered trip'}
                     </p>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       {new Date(trip.offered_at).toLocaleDateString('en-IN', {
                         day: '2-digit', month: 'short'
                       })}
@@ -838,7 +838,7 @@ export default function DriverDashboardPage() {
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                       {formatCurrency(payout.amount)}
                     </p>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       {new Date(payout.requested_at).toLocaleDateString('en-IN', {
                         day: '2-digit', month: 'short', year: 'numeric'
                       })}
@@ -934,7 +934,7 @@ export default function DriverDashboardPage() {
                   <Clock size={16} className="text-slate-400" />
                   Recent Trips
                 </h3>
-                <span className="text-xs text-slate-400">{tripHistory.length} trips</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">{tripHistory.length} trips</span>
               </div>
             </div>
             <div className="divide-y divide-slate-50 dark:divide-slate-700/50">
@@ -949,7 +949,7 @@ export default function DriverDashboardPage() {
                         ? `${trip.shipments.origin} → ${trip.shipments.destination}`
                         : 'Trip details unavailable'}
                     </p>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                       {new Date(trip.offered_at).toLocaleDateString('en-IN', {
                         day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
                       })}
@@ -979,7 +979,7 @@ export default function DriverDashboardPage() {
           <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 text-center shadow-sm">
             <Truck size={40} className="text-slate-200 dark:text-slate-600 mx-auto mb-3" />
             <p className="font-semibold text-slate-600 dark:text-slate-400">No trips yet</p>
-            <p className="text-sm text-slate-400 mt-1">Go online to start receiving job offers</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Go online to start receiving job offers</p>
           </div>
         )}
 

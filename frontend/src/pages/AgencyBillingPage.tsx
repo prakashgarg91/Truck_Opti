@@ -209,7 +209,7 @@ export default function AgencyBillingPage() {
           <div key={card.label} className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
             <card.icon size={16} className={`${card.color} mb-2`} />
             <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{card.value}</p>
-            <p className="text-xs text-slate-400">{card.label}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{card.label}</p>
           </div>
         ))}
       </div>
@@ -240,7 +240,7 @@ export default function AgencyBillingPage() {
             </div>
           ))}
         </div>
-        <p className="text-xs text-slate-400 mt-3">
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-3">
           Full GSTR-1 export with SAC 996511 classification coming in Phase 4
         </p>
       </div>
@@ -274,7 +274,7 @@ export default function AgencyBillingPage() {
                   <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
                     {job.origin} → {job.destination}
                   </p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     {new Date(job.updated_at).toLocaleDateString('en-IN', {
                       day: '2-digit', month: 'short', year: 'numeric'
                     })} • #{(job.shipment_id || job.id).slice(-8)}
@@ -301,7 +301,7 @@ export default function AgencyBillingPage() {
         <div className="text-center py-8">
           <FileText size={40} className="text-slate-300 mx-auto mb-3" />
           <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">No statements yet</p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
             Statements will appear here once you complete your first job
           </p>
         </div>

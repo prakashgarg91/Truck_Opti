@@ -294,7 +294,7 @@ export default function AdminDriversPage() {
         <div className="text-center py-16 bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <p className="text-slate-500 font-medium">{hasMore ? `No loaded ${tab} drivers match this search` : `No ${tab} drivers`}</p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
             {tab === 'pending' ? 'New applications will appear here' : `No drivers with ${tab} status`}
           </p>
         </div>
@@ -330,13 +330,13 @@ export default function AdminDriversPage() {
                     </span>
                   </div>
                   {driver.home_city && (
-                    <p className="text-xs text-slate-400 mt-0.5">📍 {driver.home_city}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">📍 {driver.home_city}</p>
                   )}
                   {driver.pan_number && (
-                    <p className="text-xs text-slate-400">PAN: {driver.pan_number}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">PAN: {driver.pan_number}</p>
                   )}
                   {driver.rc_number && (
-                    <p className="text-xs text-slate-400">RC: {driver.rc_number}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">RC: {driver.rc_number}</p>
                   )}
                   {driver.rejection_reason && (
                     <p className="text-xs text-red-500 mt-1 italic">Reason: {driver.rejection_reason}</p>

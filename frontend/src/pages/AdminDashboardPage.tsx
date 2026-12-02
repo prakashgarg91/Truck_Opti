@@ -188,7 +188,7 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-medium text-slate-500">Delivered Revenue</span>
           </div>
           <p className="text-xl font-bold text-slate-900 dark:text-white">{formatCurrency(analytics.totalRevenue)}</p>
-          <p className="text-xs text-slate-400 mt-1">Agencies + individual drivers</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Agencies + individual drivers</p>
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
@@ -197,7 +197,7 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-medium text-slate-500">Agency Revenue</span>
           </div>
           <p className="text-xl font-bold text-slate-900 dark:text-white">{formatCurrency(analytics.agencyRevenue)}</p>
-          <p className="text-xs text-slate-400 mt-1">Delivered agency jobs</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Delivered agency jobs</p>
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
@@ -206,7 +206,7 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-medium text-slate-500">Driver Revenue</span>
           </div>
           <p className="text-xl font-bold text-slate-900 dark:text-white">{formatCurrency(analytics.driverRevenue)}</p>
-          <p className="text-xs text-slate-400 mt-1">Delivered driver trips</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Delivered driver trips</p>
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
@@ -215,7 +215,7 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-medium text-slate-500">Direct App Revenue</span>
           </div>
           <p className="text-xl font-bold text-slate-900 dark:text-white">{formatCurrency(analytics.directAppRevenue)}</p>
-          <p className="text-xs text-slate-400 mt-1">Direct bookings completed by drivers</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Direct bookings completed by drivers</p>
         </div>
       </div>
 
@@ -250,11 +250,11 @@ export default function AdminDashboardPage() {
             <span className="text-xs font-medium text-slate-500">Direct app shipments</span>
           </div>
           <p className="text-xl font-bold text-slate-900 dark:text-white">{analytics.directAppBookingCount}</p>
-          <p className="text-xs text-slate-400 mt-1">Est. value {formatCurrency(analytics.directAppBookingValue)}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Est. value {formatCurrency(analytics.directAppBookingValue)}</p>
         </div>
       </div>
 
-      <p className="text-xs text-slate-400">Direct-booking figures exclude shipments already attached to agency jobs, so they reflect the app-driven pipeline separately.</p>
+      <p className="text-xs text-slate-600 dark:text-slate-400">Direct-booking figures exclude shipments already attached to agency jobs, so they reflect the app-driven pipeline separately.</p>
 
       <div className="bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-2xl p-5 shadow-lg">
         <div className="flex items-center justify-between">
@@ -297,7 +297,7 @@ export default function AdminDashboardPage() {
             })}
           </div>
         ) : (
-          <div className="h-32 flex items-center justify-center text-slate-400 text-sm text-center px-4">Revenue trend is not available in this view yet. It is not zero.</div>
+          <div className="h-32 flex items-center justify-center text-slate-600 dark:text-slate-400 text-sm text-center px-4">Revenue trend is not available in this view yet. It is not zero.</div>
         )}
       </div>
 
@@ -309,14 +309,14 @@ export default function AdminDashboardPage() {
           </h2>
         </div>
         {driverLeaderboard.length === 0 ? (
-          <div className="text-center py-10 text-sm text-slate-400 px-4">Driver earnings breakdown is not available in this view yet. It is not zero.</div>
+          <div className="text-center py-10 text-sm text-slate-600 dark:text-slate-400 px-4">Driver earnings breakdown is not available in this view yet. It is not zero.</div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-700/50">
             {driverLeaderboard.map((driver) => (
               <div key={driver.driverName} className="px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{driver.driverName}</p>
-                  <p className="text-xs text-slate-400">{driver.trips} completed trip{driver.trips === 1 ? '' : 's'}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{driver.trips} completed trip{driver.trips === 1 ? '' : 's'}</p>
                 </div>
                 <p className="text-sm font-bold text-green-600">{formatCurrency(driver.revenue)}</p>
               </div>
@@ -373,7 +373,7 @@ export default function AdminDashboardPage() {
                       <span className="truncate max-w-[200px] block">{job.origin || '—'} → {job.destination || '—'}</span>
                     </td>
                     <td className="px-4 py-3 text-sm font-semibold text-green-600 text-right">{formatCurrency(job.amount)}</td>
-                    <td className="px-4 py-3 text-sm text-slate-400 text-right">
+                    <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 text-right">
                       {new Date(job.eventDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
                   </tr>

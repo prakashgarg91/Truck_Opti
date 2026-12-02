@@ -41,7 +41,7 @@ export default function DriverLayout() {
             </div>
             <div>
               <p className="font-bold text-slate-800 dark:text-slate-100 leading-none">Driver Portal</p>
-              <p className="text-xs text-slate-400 mt-1 truncate max-w-[140px]">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 truncate max-w-[140px]">
                 {user?.name || user?.email || 'Driver'}
               </p>
             </div>
@@ -50,7 +50,7 @@ export default function DriverLayout() {
 
         {/* Nav */}
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 mb-3">Menu</p>
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-3 mb-3">Menu</p>
           {driverNavItems.map(({ path, icon: Icon, label }) => (
             <NavLink
               key={path}

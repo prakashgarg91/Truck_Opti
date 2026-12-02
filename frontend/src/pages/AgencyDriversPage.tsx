@@ -432,7 +432,7 @@ export default function AgencyDriversPage() {
         <div className="text-center py-12" data-testid="drivers-empty">
           <Users size={48} className="text-slate-300 mx-auto mb-4" />
           <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">No employed drivers yet</p>
-          <p className="text-slate-400 text-xs mt-1">Drivers appear here once they accept an invitation and their employment is active.</p>
+          <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">Drivers appear here once they accept an invitation and their employment is active.</p>
         </div>
       ) : (
         visibleDrivers.map(driver => (
@@ -451,7 +451,7 @@ export default function AgencyDriversPage() {
                     {driver.is_online ? 'Online' : 'Offline'}
                   </span>
                 </div>
-                <div className="flex items-center gap-3 mt-1 text-xs text-slate-400">
+                <div className="flex items-center gap-3 mt-1 text-xs text-slate-600 dark:text-slate-400">
                   <span className="flex items-center gap-1"><Phone size={10} />{driver.phone}</span>
                   {driver.home_city && <span className="flex items-center gap-1"><MapPin size={10} />{driver.home_city}</span>}
                 </div>
@@ -555,14 +555,14 @@ export default function AgencyDriversPage() {
       <div data-testid="employments-panel">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Employment Records</h2>
-          <p className="text-xs text-slate-400">{employments.filter(e => e.status === 'active').length} active</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">{employments.filter(e => e.status === 'active').length} active</p>
         </div>
 
         {employments.filter(e => e.status === 'active').length === 0 && !loadError ? (
           <div className="text-center py-8" data-testid="employments-empty">
             <FileText size={36} className="text-slate-300 mx-auto mb-3" />
             <p className="text-slate-500 dark:text-slate-400 text-sm">No employment records yet.</p>
-            <p className="text-slate-400 text-xs mt-1">Licence and employment records appear here once drivers are onboarded.</p>
+            <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">Licence and employment records appear here once drivers are onboarded.</p>
           </div>
         ) : (
           employments.filter(e => e.status === 'active').map(emp => {
@@ -589,7 +589,7 @@ export default function AgencyDriversPage() {
                           : 'Active'}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                       {emp.licence_class && `Class: ${emp.licence_class}`}
                       {emp.licence_class && emp.contact_phone && ' · '}
                       {emp.contact_phone}

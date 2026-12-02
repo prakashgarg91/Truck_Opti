@@ -358,7 +358,7 @@ export default function AdminAgenciesPage() {
                 </div>
               )}
 
-              <p className="text-xs text-slate-400 dark:text-slate-500 mb-3">
+              <p className="text-xs text-slate-600 dark:text-slate-500 mb-3">
                 Registered: {formatDate(agency.created_at)}
                 {agency.approved_at && ` • Approved: ${formatDate(agency.approved_at)}`}
               </p>

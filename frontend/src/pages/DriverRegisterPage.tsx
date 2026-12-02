@@ -213,7 +213,7 @@ export default function DriverRegisterPage() {
           <p className="text-slate-500 dark:text-slate-400 mb-2">
             Thank you, <strong>{form.full_name}</strong>! Your driver application is under review.
           </p>
-          <p className="text-sm text-slate-400 mb-8">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-8">
             Our team reviews your details and documents. Sign in with this account to check your application status. Your registered mobile number is <strong>{form.phone}</strong>.
           </p>
           <div className="text-left mb-4 space-y-2 text-sm">
@@ -274,11 +274,11 @@ export default function DriverRegisterPage() {
               <div className={`flex flex-col items-center ${i < STEPS.length - 1 ? 'flex-1' : ''}`}>
                 <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all ${step > s.id ? 'bg-emerald-500 text-white'
                   : step === s.id ? 'bg-primary-600 text-white shadow-lg shadow-primary-500/30'
-                    : 'bg-slate-100 dark:bg-slate-700 text-slate-400'
+                    : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
                   }`}>
                   {step > s.id ? <CheckCircle2 className="w-5 h-5" /> : <s.icon className="w-5 h-5" />}
                 </div>
-                <span className={`text-[10px] font-medium mt-1 ${step === s.id ? 'text-primary-600' : 'text-slate-400'}`}>
+                <span className={`text-[10px] font-medium mt-1 ${step === s.id ? 'text-primary-600' : 'text-slate-600 dark:text-slate-400'}`}>
                   {s.label}
                 </span>
               </div>
@@ -500,7 +500,7 @@ export default function DriverRegisterPage() {
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-400 mt-4">
+        <p className="text-center text-xs text-slate-600 dark:text-slate-400 mt-4">
           Already registered? <button onClick={() => navigate('/login?mode=driver')} className="text-primary-600 underline">Sign In</button>
         </p>
       </div>

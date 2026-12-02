@@ -43,7 +43,7 @@ function MetricCard({
           <Icon className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{title}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">{title}</p>
           <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">{value}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
         </div>
@@ -180,7 +180,7 @@ export default function AgencyProfilePage() {
         <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-6">
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Quick Actions</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Quick Actions</p>
               <h2 className="mt-2 text-xl font-bold text-slate-900 dark:text-white">Owned agency settings</h2>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <button
@@ -221,7 +221,7 @@ export default function AgencyProfilePage() {
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Agency Record</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Agency Record</p>
                   <h2 className="mt-2 text-xl font-bold text-slate-900 dark:text-white">Business metadata</h2>
                 </div>
                 <button
@@ -233,7 +233,7 @@ export default function AgencyProfilePage() {
               </div>
               <div className="mt-5 grid gap-4 md:grid-cols-2">
                 <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Company</p>
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Company</p>
                   <div className="mt-3 space-y-3 text-sm text-slate-700 dark:text-slate-200">
                     <p>{agency.company_name}</p>
                     <p>City: {agency.city || 'Missing'}</p>
@@ -242,7 +242,7 @@ export default function AgencyProfilePage() {
                   </div>
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Owner Contact</p>
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Owner Contact</p>
                   <div className="mt-3 space-y-3 text-sm text-slate-700 dark:text-slate-200">
                     <p>Email: {user?.email || 'Missing'}</p>
                     <p>Phone: {user?.phone || 'Missing'}</p>
@@ -256,7 +256,7 @@ export default function AgencyProfilePage() {
 
           <div>
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Operations Snapshot</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Operations Snapshot</p>
               <div className="mt-5 space-y-4">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 dark:border-slate-700 dark:bg-slate-900/60">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">Loads created today</p>

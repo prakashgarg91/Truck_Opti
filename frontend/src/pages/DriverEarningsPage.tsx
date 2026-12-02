@@ -392,7 +392,7 @@ export default function DriverEarningsPage() {
             <section aria-labelledby="my-pay-heading" className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
                 <h2 id="my-pay-heading" className="font-semibold text-slate-700 dark:text-slate-300 text-sm">My pay</h2>
-                <p className="text-xs text-slate-400">Statements for closed pay periods, set by your agency</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">Statements for closed pay periods, set by your agency</p>
               </div>
               {payState === 'loading' ? (
                 <div role="status" className="flex justify-center py-6">
@@ -419,7 +419,7 @@ export default function DriverEarningsPage() {
                           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                             {formatPeriodDate(line.periodStart)} to {formatPeriodDate(line.periodEnd)}
                           </p>
-                          <p className="text-xs text-slate-400">{line.tripCount} trip{line.tripCount !== 1 ? 's' : ''}</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">{line.tripCount} trip{line.tripCount !== 1 ? 's' : ''}</p>
                         </div>
                         <p className="text-sm font-bold text-green-600 dark:text-green-400 whitespace-nowrap">
                           Net {formatPaise(line.netPaise)}
@@ -444,7 +444,7 @@ export default function DriverEarningsPage() {
               <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
                   <h3 className="font-semibold text-slate-700 dark:text-slate-300 text-sm">Delivered trips (customer quote)</h3>
-                  <p className="text-xs text-slate-400">Filtered by the currently selected period</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Filtered by the currently selected period</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {(['csv', 'xlsx', 'json'] as const).map((format) => (
@@ -465,7 +465,7 @@ export default function DriverEarningsPage() {
                     <div key={`${trip.shipmentRef}-${index}`} className="px-4 py-3 flex items-center justify-between gap-4">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{trip.route}</p>
-                        <p className="text-xs text-slate-400">{trip.shipmentRef ? `#${trip.shipmentRef} • ` : ''}{trip.deliveredOn}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">{trip.shipmentRef ? `#${trip.shipmentRef} • ` : ''}{trip.deliveredOn}</p>
                       </div>
                       <p className="text-sm font-bold text-green-600 dark:text-green-400 whitespace-nowrap">{formatCurrency(trip.earning)}</p>
                     </div>
@@ -489,7 +489,7 @@ export default function DriverEarningsPage() {
                     <div key={day.date} className="px-4 py-3 flex items-center justify-between">
                       <div>
                         <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{day.date}</p>
-                        <p className="text-xs text-slate-400">{day.trips} trip{day.trips !== 1 ? 's' : ''}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">{day.trips} trip{day.trips !== 1 ? 's' : ''}</p>
                       </div>
                       <p className="text-sm font-bold text-green-600 dark:text-green-400">{formatCurrency(day.earnings)}</p>
                     </div>

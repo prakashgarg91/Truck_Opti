@@ -250,7 +250,7 @@ export default function RoutesPage() {
                 {i === 0 ? 'Starting Point' : i === allLocations.length - 1 ? 'Destination' : `Stop ${i}`}
               </p>
               {i > 0 && (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   ~{Math.round(selectedRoute.total_distance / (allLocations.length - 1))} km from previous
                 </p>
               )}
@@ -387,7 +387,7 @@ export default function RoutesPage() {
                       <span className="font-medium">{route.destinations[route.destinations.length - 1]}</span>
                     </div>
                     {route.destinations.length > 1 && (
-                      <div className="flex items-center gap-1 mt-1 text-xs text-slate-400">
+                      <div className="flex items-center gap-1 mt-1 text-xs text-slate-600 dark:text-slate-400">
                         <span>Via: {route.destinations.slice(0, -1).join(', ')}</span>
                       </div>
                     )}
@@ -408,19 +408,19 @@ export default function RoutesPage() {
 
                 <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
                   <div className="space-y-1">
-                    <p className="text-[10px] uppercase text-slate-400 font-bold flex items-center gap-1">
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold flex items-center gap-1">
                       <TrendingUp className="w-3 h-3" /> Distance
                     </p>
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{formatDistance(route.total_distance)}</p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-[10px] uppercase text-slate-400 font-bold flex items-center gap-1">
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold flex items-center gap-1">
                       <Clock className="w-3 h-3" /> Duration
                     </p>
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{formatDuration(route.total_time)}</p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-[10px] uppercase text-slate-400 font-bold flex items-center gap-1">
+                    <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold flex items-center gap-1">
                       <IndianRupee className="w-3 h-3" /> Est. Cost
                     </p>
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{formatCurrency(route.total_cost)}</p>

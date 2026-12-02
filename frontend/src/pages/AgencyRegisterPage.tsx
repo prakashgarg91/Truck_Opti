@@ -229,7 +229,7 @@ export default function AgencyRegisterPage() {
               <input id="agencyregister-field-1" value={form.company_name} onChange={set('company_name')} className={inputCls} placeholder="Sharma Transport Co." />
             </div>
             <div>
-              <label htmlFor="agencyregister-field-2" className={labelCls}>GSTIN <span className="text-slate-400 font-normal">(optional)</span></label>
+              <label htmlFor="agencyregister-field-2" className={labelCls}>GSTIN <span className="text-slate-600 dark:text-slate-400 font-normal">(optional)</span></label>
               <input id="agencyregister-field-2" value={form.gstin} onChange={set('gstin')} className={inputCls} placeholder="22AAAAA0000A1Z5" maxLength={15} style={{ textTransform: 'uppercase' }} />
             </div>
             <div>
@@ -239,7 +239,7 @@ export default function AgencyRegisterPage() {
             <div>
               <label htmlFor="agencyregister-field-4" className={labelCls}>PAN Number *</label>
               <input id="agencyregister-field-4" value={form.pan_number} onChange={set('pan_number')} className={inputCls} placeholder="ABCDE1234F" maxLength={10} style={{ textTransform: 'uppercase' }} />
-              <p className="text-xs text-slate-400 mt-1">Required before your agency can be approved for live jobs and payouts.</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Required before your agency can be approved for live jobs and payouts.</p>
             </div>
           </div>
         )}
@@ -261,7 +261,7 @@ export default function AgencyRegisterPage() {
                 <input id="agencyregister-field-6" value={form.contact_phone} onChange={set('contact_phone')} className={inputCls} placeholder="9876543210" maxLength={10} inputMode="numeric" />
               </div>
               <div className="col-span-2">
-                <label htmlFor="agencyregister-field-7" className={labelCls}>Email <span className="text-slate-400 font-normal">(optional)</span></label>
+                <label htmlFor="agencyregister-field-7" className={labelCls}>Email <span className="text-slate-600 dark:text-slate-400 font-normal">(optional)</span></label>
                 <input id="agencyregister-field-7" type="email" value={form.contact_email} onChange={set('contact_email')} className={inputCls} placeholder="agency@example.com" />
               </div>
               <div className="col-span-2">
@@ -288,7 +288,7 @@ export default function AgencyRegisterPage() {
                 <input id="agencyregister-field-12" type="number" min="0" value={form.fleet_size} onChange={set('fleet_size')} className={inputCls} placeholder="10" />
               </div>
               <div className="col-span-2">
-                <label htmlFor="agencyregister-field-13" className={labelCls}>Operating Routes <span className="text-slate-400 font-normal">(optional)</span></label>
+                <label htmlFor="agencyregister-field-13" className={labelCls}>Operating Routes <span className="text-slate-600 dark:text-slate-400 font-normal">(optional)</span></label>
                 <input id="agencyregister-field-13" value={form.operating_routes} onChange={set('operating_routes')} className={inputCls} placeholder="Mumbai–Pune, Delhi–Agra" />
               </div>
             </div>
@@ -312,7 +312,7 @@ export default function AgencyRegisterPage() {
             <div>
               <label htmlFor="agencyregister-field-15" className={labelCls}>IFSC Code *</label>
               <input id="agencyregister-field-15" value={form.ifsc_code} onChange={set('ifsc_code')} className={inputCls} placeholder="SBIN0001234" maxLength={11} style={{ textTransform: 'uppercase' }} />
-              <p className="text-xs text-slate-400 mt-1">11-character code (e.g. SBIN0001234)</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">11-character code (e.g. SBIN0001234)</p>
             </div>
           </div>
         )}

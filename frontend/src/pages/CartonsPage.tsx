@@ -284,15 +284,15 @@ export default function CartonsPage() {
 
               <div className="mt-4 grid grid-cols-3 gap-2">
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Dimensions</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Dimensions</p>
                   <p className="text-sm font-medium">{carton.length}x{carton.width}x{carton.height}</p>
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Weight</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Weight</p>
                   <p className="text-sm font-medium">{carton.weight} kg</p>
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Volume</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Volume</p>
                   <p className="text-sm font-medium">{((carton.length * carton.width * carton.height) / 1000000).toFixed(3)} m³</p>
                 </div>
               </div>

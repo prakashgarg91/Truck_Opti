@@ -277,7 +277,7 @@ export default function AdminSubscriptionsPage() {
                       <span className="font-medium">{agencyLabelFor(item.agency_id)}</span>
                       {` — ${formatRupees(item.amount_paise)} refused: `}
                       <span className="font-mono text-xs">{item.refusal}</span>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
                         {`Payment ${item.payment_id ?? '—'} · Order ${item.order_id ?? '—'} · ${formatDate(item.refused_at)}. Refund or resolve it in Razorpay.`}
                       </p>
                     </li>
@@ -295,7 +295,7 @@ export default function AdminSubscriptionsPage() {
                       <span className="font-medium">{agencyLabelFor(item.agency_id)}</span>
                       {` — ${formatRupees(item.amount_paise)} refunded: `}
                       <span className="font-mono text-xs">{item.reason}</span>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
                         {`Refund ${item.refund_id} · Payment ${item.payment_id} · ${formatDate(item.created_at)}. Reconcile by hand.`}
                       </p>
                     </li>
@@ -429,7 +429,7 @@ export default function AdminSubscriptionsPage() {
                         <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
                           {getAgencyLabel(sub)}
                         </p>
-                        <p className="text-xs text-slate-400">{sub.purchaser?.email || sub.agency?.gstin || '—'}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">{sub.purchaser?.email || sub.agency?.gstin || '—'}</p>
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -438,7 +438,7 @@ export default function AdminSubscriptionsPage() {
                           {getPlanLabel(sub)}
                         </span>
                         {sub.plan?.tier ? (
-                          <p className="text-xs uppercase tracking-wide text-slate-400">
+                          <p className="text-xs uppercase tracking-wide text-slate-600 dark:text-slate-400">
                             {sub.plan.tier}
                           </p>
                         ) : null}
@@ -462,7 +462,7 @@ export default function AdminSubscriptionsPage() {
                           {'Reopen after cancellation'}
                         </button>
                       ) : (
-                        <span className="text-xs text-slate-400">{'—'}</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">{'—'}</span>
                       )}
                     </td>
                   </tr>

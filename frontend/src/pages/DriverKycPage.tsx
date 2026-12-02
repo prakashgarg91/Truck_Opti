@@ -297,7 +297,7 @@ function DocumentCard({
                 {doc.fileName} · {formatSize(doc.fileSizeBytes)}
               </p>
               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">Approved by the verification team</p>
-              <p className="mt-1 flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+              <p className="mt-1 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-500">
                 <Lock className="h-3 w-3" aria-hidden /> Read-only document — no action needed
               </p>
             </div>
@@ -700,7 +700,7 @@ export default function DriverKycPage() {
             <h3 id="kyc-docs-title" className="text-base font-bold text-slate-900 dark:text-white">
               Uploaded Documents
             </h3>
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">4 Requirements</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">4 Requirements</span>
           </div>
           <div className="mt-3 space-y-3">
             {phase !== 'ready' ? (

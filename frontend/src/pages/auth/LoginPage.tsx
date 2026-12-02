@@ -731,7 +731,7 @@ export default function LoginPage() {
       )}
 
       {surface.showTrustBadges ? (
-        <div className="mt-8 flex items-center justify-center gap-6 text-slate-400 animate-fade-in" style={{ animationDelay: '600ms' }}>
+        <div className="mt-8 flex items-center justify-center gap-6 text-slate-600 dark:text-slate-400 animate-fade-in" style={{ animationDelay: '600ms' }}>
           <div className="flex items-center gap-1 text-xs">
             <Shield className="w-4 h-4" />
             <span>Secure</span>

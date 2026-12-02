@@ -147,7 +147,7 @@ export default function ManagementPage() {
           </div>
           <div>
             <h4 className="font-bold">{'System Health'}</h4>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               {'Core catalogs, customer records, and planning tools are available for day-to-day operations.'}
             </p>
           </div>

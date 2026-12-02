@@ -446,19 +446,19 @@ export default function TrucksPage() {
 
               <div className="mt-4 grid grid-cols-4 gap-2">
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Dimensions</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Dimensions</p>
                   <p className="text-xs font-medium">{formatDimension(truck.length)} × {formatDimension(truck.width)} × {formatDimension(truck.height)}</p>
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Capacity</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Capacity</p>
                   <p className="text-xs font-medium">{(truck.capacity / 1000).toFixed(1)}T</p>
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center min-w-0">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Volume</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Volume</p>
                   <p className="text-xs font-medium truncate">{(truck.length * truck.width * truck.height / 1000000).toFixed(1)}m³</p>
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center min-w-0">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Cost/km</p>
+                  <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Cost/km</p>
                   <p className="text-xs font-medium truncate">{formatCurrency(truck.cost_per_km || 0)}</p>
                 </div>
               </div>
