@@ -274,10 +274,10 @@ describe('AgencyProfilePage', () => {
         expect(lastPath).toBe('/agency/billing')
     })
 
-    it('quick action: Rate card navigates to /agency/rates', async () => {
+    it('quick action: Rate card navigates to /agency/clients (the live home of per-client tariffs)', async () => {
         await mountPage()
         await click(buttons(/Rate card/)[0])
-        expect(lastPath).toBe('/agency/rates')
+        expect(lastPath).toBe('/agency/clients')
     })
 
     it('Refresh Snapshot returns to the agency dashboard', async () => {

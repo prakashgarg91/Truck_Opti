@@ -10,9 +10,9 @@
  * device profile present, the dashboard renders the device workspace (company
  * name, local truck/carton counts) and never calls the cloud API.
  */
-import { act, createElement } from 'react'
+import { act, createElement, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const localApi = vi.hoisted(() => ({
@@ -61,15 +61,41 @@ import AgencyDashboardPage from './AgencyDashboardPage'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
+let lastPath = ''
+
+function LocationWatcher() {
+  const location = useLocation()
+  useEffect(() => {
+    lastPath = location.pathname
+  }, [location.pathname])
+  return null
+}
 
 async function renderPage() {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
-    root!.render(createElement(MemoryRouter, null, createElement(AgencyDashboardPage)))
+    root!.render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(AgencyDashboardPage),
+        createElement(LocationWatcher),
+      ),
+    )
   })
   return container
+}
+
+function buttonByText(re: RegExp): HTMLButtonElement | undefined {
+  return Array.from(document.body.querySelectorAll('button')).find((b) => re.test(b.textContent ?? ''))
+}
+
+async function clickButton(button: HTMLButtonElement) {
+  await act(async () => {
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  })
 }
 
 afterEach(async () => {
@@ -119,6 +145,19 @@ describe('AgencyDashboardPage device-local branch (TO-139)', () => {
     expect(text).not.toContain('No Agency Profile Found')
     expect(text).not.toContain('Register your transport agency')
     expect(getSnapshotMock).not.toHaveBeenCalled()
+  })
+
+  it('Manage fleet tile opens the agency cloud fleet, not the device-only trucks screen', async () => {
+    lastPath = ''
+    await renderPage()
+    await clickButton(buttonByText(/Manage fleet/)!)
+    expect(lastPath).toBe('/agency/fleet')
+  })
+
+  it('has no Manage Cartons tile: there is no agency cloud cartons route', async () => {
+    await renderPage()
+    expect(buttonByText(/Manage Cartons/)).toBeUndefined()
+    expect(document.body.textContent ?? '').not.toContain('Manage Cartons')
   })
 })
 
@@ -215,5 +254,36 @@ describe('AgencyDashboardPage heading order (a11y audit item 6)', () => {
     const headings = Array.from((container as HTMLElement).querySelectorAll('h2, h3')).filter((h) => h.textContent === 'Quick Actions')
     expect(headings.length).toBeGreaterThan(0)
     expect(headings.every((h) => h.tagName === 'H2')).toBe(true)
+  })
+})
+
+describe('AgencyDashboardPage cloud quick-action routes (role-screen gap 10)', () => {
+  const SUMMARY = { active: 3, today: 1, pending: 2, thirtyDayRevenue: 5000, thirtyDayJobs: 4 }
+  const AGENCY = {
+    id: 'a1', company_name: 'Gupta Logistics', status: 'approved', rating: 4.5,
+    total_jobs: 10, fleet_size: 7, city: 'Pune', gstin: null,
+  }
+
+  beforeEach(() => {
+    supabaseFlag.configured = true
+    authState.user = { id: 'u1', role: 'agency', email: 'a@b.c' }
+    getSnapshotMock.mockReset()
+    getSnapshotMock.mockResolvedValue({ agency: AGENCY, summary: SUMMARY })
+    lastPath = ''
+  })
+  afterEach(() => {
+    supabaseFlag.configured = false
+  })
+
+  it('Rate card quick action goes to /agency/clients, not the orphan /agency/rates redirect', async () => {
+    await renderPage()
+    await clickButton(buttonByText(/Rate card/)!)
+    expect(lastPath).toBe('/agency/clients')
+  })
+
+  it('Manage Fleet quick action goes to /agency/fleet', async () => {
+    await renderPage()
+    await clickButton(buttonByText(/Manage Fleet/)!)
+    expect(lastPath).toBe('/agency/fleet')
   })
 })

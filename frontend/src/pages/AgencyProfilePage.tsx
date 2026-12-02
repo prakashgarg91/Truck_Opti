@@ -208,7 +208,7 @@ export default function AgencyProfilePage() {
                   <ChevronRight className="mt-4 h-4 w-4 text-slate-400" />
                 </button>
                 <button
-                  onClick={() => navigate('/agency/rates')}
+                  onClick={() => navigate('/agency/clients')}
                   className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-left hover:border-primary-300 hover:bg-primary-50/40 dark:border-slate-700 dark:bg-slate-900/50 dark:hover:border-primary-500/40"
                 >
                   <p className="font-semibold text-slate-900 dark:text-white">Rate card</p>

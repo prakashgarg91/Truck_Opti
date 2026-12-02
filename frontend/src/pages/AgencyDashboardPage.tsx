@@ -198,18 +198,11 @@ export default function AgencyDashboardPage() {
           <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Quick Actions</h2>
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={() => navigate('/management/trucks')}
+              onClick={() => navigate('/agency/fleet')}
               className="flex items-center gap-2 py-3 px-3 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 rounded-xl text-sm font-medium"
             >
               <Truck size={16} />
               Manage fleet
-            </button>
-            <button
-              onClick={() => navigate('/management/cartons')}
-              className="flex items-center gap-2 py-3 px-3 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 rounded-xl text-sm font-medium"
-            >
-              <BarChart3 size={16} />
-              Manage Cartons
             </button>
           </div>
         </div>
@@ -387,7 +380,7 @@ export default function AgencyDashboardPage() {
             Earnings
           </button>
           <button
-            onClick={() => navigate('/agency/rates')}
+            onClick={() => navigate('/agency/clients')}
             className="flex items-center gap-2 py-3 px-3 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 rounded-xl text-sm font-medium"
           >
             <TrendingUp size={16} />
