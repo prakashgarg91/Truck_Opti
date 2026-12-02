@@ -364,3 +364,11 @@ These need a check on the real system or a decision from you:
 | Credit note format | `TO/26-27/...` and `CN/26-27/...` in one place, `CN/yy-yy/nnnnnn` in another. | `PILOT-SUPPORT-RUNBOOK.md` 1.9 |
 | Growth limits | 5 users in landing copy. 10 staff in seed and draft. | `SUBSCRIPTION-POLICY-DRAFT.md` open question 1 |
 | Tagged versions | Cutover says redeploy "last tagged version". The repo has no tags. | `PRODUCTION-CUTOVER.md` step 15 |
+
+## Facts checked by the main session (2026-12-02)
+- The Android sign-in return address `in.truckopti.app://auth/callback` IS in the pilot's Supabase redirect list (added 2026-11-30). The pilot Site URL is https://app.truckopti.in and the Google client allows that origin.
+- The pilot site is built with `VITE_SUPPORT_EMAIL=support@truckopti.in`. Cloudflare Email Routing for support@truckopti.in forwards to the owner's Gmail; delivery of Cloudflare's own notice through the domain was seen. A test mail from a different address has not been confirmed by the owner.
+- The old www/apex addresses redirect (307) to app.truckopti.in; deleting the Cloudflare rule "Send apex and www to app.truckopti.in (pilot)" rolls that back.
+- Migrations are applied to STAGING and PILOT through the Supabase connector when the CLI login has expired (both at 85 migrations, latest 20261130040000). Run `npx supabase login` once, then `db push` works as before.
+- Pilot read-only checks: `scripts/prod/production_checks.mjs` passes 25 of 26; the only failure is the Razorpay webhook, which waits for its secret.
+- Cloudflare Pages rollback for Direct Upload: previous deployments stay listed under Deployments and can be re-promoted; not rehearsed.
