@@ -44,7 +44,7 @@
 | `getAuthErrorMessage(error, fallback)` | Maps Supabase auth error codes to user-friendly messages |
 | `getPasswordAuthErrorMessage(error, fallback)` | Maps password-specific error codes |
 | `normalizeEmailAddress(email)` | `trim().toLowerCase()` |
-| `resolvePasswordLoginEmail(identifier, opts?)` | Resolves login ID or email via `resolve_login_identifier` RPC |
+| `resolvePasswordLoginEmail(identifier, opts?)` | Resolves login ID or email via the `resolve-login-identifier` Edge Function (rate-limited) |
 | `getSafeAuthFailureMessage(error, fallback)` | Catches network/OTP/token errors and returns safe UI strings |
 
 ---

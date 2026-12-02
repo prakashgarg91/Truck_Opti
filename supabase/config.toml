@@ -433,3 +433,8 @@ verify_jwt = false
 
 [functions.erp-ingest]
 verify_jwt = false
+
+# Login screen lookup (audit P1-2): called before sign-in, so no session exists. Abuse is limited
+# by the function's own per-IP and per-identifier counters (migration 20261203010000).
+[functions.resolve-login-identifier]
+verify_jwt = false

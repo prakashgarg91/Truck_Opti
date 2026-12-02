@@ -62,6 +62,10 @@ const getPasswordAuthErrorMessage = (
 
 const normalizeEmailAddress = (email: string) => email.trim().toLowerCase()
 
+// Audit P1-2: login-ID lookup goes through this Edge Function (rate-limited, generic not-found),
+// not through the anon-callable resolve_login_identifier RPC.
+const LOGIN_RESOLVER_FUNCTION = 'resolve-login-identifier'
+
 const resolvePasswordLoginEmail = async (
   identifier: string,
   options?: { allowMissing?: boolean }
@@ -72,17 +76,28 @@ const resolvePasswordLoginEmail = async (
     return normalizeEmailAddress(normalizedIdentifier)
   }
 
-  const { data, error } = await supabase.rpc('resolve_login_identifier', {
-    p_identifier: normalizedIdentifier.toLowerCase(),
-  })
+  const { data, error } = await supabase.functions.invoke<{ email?: unknown }>(
+    LOGIN_RESOLVER_FUNCTION,
+    { body: { identifier: normalizedIdentifier.toLowerCase() } }
+  )
 
-  if (error) {
+  // 400 means the identifier is not shaped like a login ID. The old RPC returned no row for such
+  // input, so it takes the same "not found" path as an unknown ID.
+  const failureStatus = error ? (error as { context?: { status?: number } }).context?.status : undefined
+
+  if (error && failureStatus !== 400) {
+    if (failureStatus === 429) {
+      throw new UserFacingError('Too many sign-in attempts. Please wait a few minutes and try again.')
+    }
+
     throw new UserFacingError(
       getPasswordAuthErrorMessage(error, 'Unable to resolve this login ID right now. Please try again later.')
     )
   }
 
-  if (!data || typeof data !== 'string') {
+  const email = !error && data && typeof data.email === 'string' ? data.email : null
+
+  if (!email) {
     if (options?.allowMissing) {
       return null
     }
@@ -90,7 +105,7 @@ const resolvePasswordLoginEmail = async (
     throw new UserFacingError('Incorrect login ID, email, or password. Please try again.')
   }
 
-  return normalizeEmailAddress(data)
+  return normalizeEmailAddress(email)
 }
 
 const getSafeAuthFailureMessage = (error: unknown, fallback: string): string => {
