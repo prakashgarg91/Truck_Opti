@@ -355,3 +355,12 @@ NOT done: the Starter migration is not yet pushed to staging (Supabase CLI login
 
 ## 2026-12-01 checkpoint 9 (final): jobs refusal fix on the pilot
 - 8f3d5864 (a 401/403 from the jobs read stays a denial message) is live: pilot bundle index-DpOHOf1b.js on app.truckopti.in and pages.dev. Everything agent-doable from the day is now on main and on the pilot. Nothing is left that an agent can do without the owner or a vendor.
+
+## 2026-12-02 checkpoint 10: launch audits, security fix, perf, a11y, copy, Android polish
+- Audits in evidence/launch/ (security, performance, a11y, copy); plan in docs/LAUNCH-PLAN-5-DAYS.md (ten owner gates G1-G10).
+- P0 fixed: drivers could self-approve and users could rewrite protected columns through the API. Migration 20261202020000 (guard triggers, revoked TRUNCATE/REFERENCES/TRIGGER and anon DML except contact_inquiries) plus 20261202010000 (truthful plan features) and 20261203000000 (32 foreign-key indexes) applied to staging and pilot (both now at 20261203000000). Hosted smoke 135/135 and four-role sign-in passed after the guards.
+- Perf: first-paint transfer -62%; service-worker precache returns to 3.2 MiB (heavy lazy chunks excluded, runtime-cached) in a51b99e2.
+- A11y/copy: structural WCAG fixes, skip links, readable helper text contrast (c87c7f64). Staging axe audit NOT re-run after the contrast change; date-input focus ring still needs a real-browser look.
+- Android: icons, splash, network security config, debug APK builds from a clean copy (about 12 MB); NOT installed on a phone (adb sees only an offline emulator).
+- Pilot redeployed from HEAD c87c7f64 (index-Byp6xfmr.js on app.truckopti.in); production_checks 25/26 with the legacy anon JWT (webhook awaits Razorpay secret). Note: app.truckopti.in serves /sw-v2.js with max-age=14400 (zone Browser Cache TTL overrides _headers); pages.dev serves no-cache.
+- Open: resolve_login_identifier anon email oracle (needs an Edge Function with rate limiting), leaked-password protection toggle (owner), plaintext bank/Aadhaar/PAN, remaining owner gates.
