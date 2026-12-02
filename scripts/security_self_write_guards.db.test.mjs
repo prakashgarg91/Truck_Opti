@@ -3,7 +3,7 @@
  * Self-write guards and API-role privileges (launch security audit P0-1, P1-1, P1-3) — PGlite battery.
  *
  * LEVEL: SQL-level proof on a REAL PostgreSQL engine (PGlite WASM). It replays the full
- * supabase/migrations chain (including 20261202000000_security_self_write_guards.sql) and acts the way
+ * supabase/migrations chain (including 20261202020000_security_self_write_guards.sql) and acts the way
  * PostgREST does per request: `SET ROLE authenticated` with `request.jwt.claims` set to the caller's sub,
  * `SET ROLE anon` for anonymous calls, `SET ROLE service_role` for service-role calls, and plain superuser
  * for seeding and for SECURITY DEFINER owner-context checks.
@@ -164,8 +164,8 @@ const asService = (sql, params) => asRole('service_role', sql, params, null)
 // ---------------------------------------------------------------------------
 async function applyMigrations() {
   const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
-  if (!files.includes('20261202000000_security_self_write_guards.sql')) {
-    throw new Error('migration 20261202000000_security_self_write_guards.sql is missing')
+  if (!files.includes('20261202020000_security_self_write_guards.sql')) {
+    throw new Error('migration 20261202020000_security_self_write_guards.sql is missing')
   }
   // The Supabase-shaped roles/schemas the platform pre-creates.
   await db.exec(BOOTSTRAP)

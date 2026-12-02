@@ -398,9 +398,9 @@ describe('LoginPage offline and password flows (TO-123)', () => {
 })
 
 // Launch a11y audit item 1: the icon-only password visibility toggle has a state-dependent
-// accessible name and exposes its pressed state.
+// fixed accessible name (the label never changes) and exposes its pressed state with aria-pressed.
 describe('LoginPage password visibility toggle (a11y audit item 1)', () => {
-    it('names the toggle Show or Hide password by state and reports aria-pressed', async () => {
+    it('keeps the fixed name Show password and reports the state with aria-pressed', async () => {
         h.caps = capabilities({ password: true })
         const Page = await freshPage()
         const { container, root } = renderPage(Page, '/login?mode=office')
@@ -415,7 +415,7 @@ describe('LoginPage password visibility toggle (a11y audit item 1)', () => {
 
         act(() => toggle().click())
 
-        expect(toggle().getAttribute('aria-label')).toBe('Hide password')
+        expect(toggle().getAttribute('aria-label')).toBe('Show password')
         expect(toggle().getAttribute('aria-pressed')).toBe('true')
         expect(passwordInput.getAttribute('type')).toBe('text')
         root.unmount()

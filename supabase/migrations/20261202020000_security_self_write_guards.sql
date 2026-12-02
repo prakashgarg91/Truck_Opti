@@ -1,4 +1,4 @@
--- Migration: 20261202000000_security_self_write_guards.sql
+-- Migration: 20261202020000_security_self_write_guards.sql
 -- Launch security audit (evidence/launch/security-audit.md, P0-1 and P1-1/P1-3).
 --
 -- Problem 1: the policy "Drivers: own record" (20260418003000) is FOR ALL with no column
