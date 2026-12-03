@@ -16,6 +16,7 @@ import { usePackingWorker } from '../hooks/usePackingWorker'
 import { useSubscription } from '../hooks/useSubscription'
 import { useAuthStore } from '../stores/authStore'
 import { AdvancedBinPacker, PACKING_COLORS, createTruckRecommendation, recommendTrucks, type PackedBox, type SaleOrderItem, type TruckRecommendation, type TruckType } from '../lib/packing'
+import { isUsableTruck, mapCloudTruck, type CloudTruckRow } from '../lib/cloudTruck'
 import { logger } from '../utils/logger'
 import { formatPercent, formatCurrency } from '../utils/formatters'
 import { generateShipmentId } from '../utils/shipmentId'
@@ -287,22 +288,10 @@ export default function PackingPage() {
       setLoadingTrucks(true)
       setTrucksLoadError(false)
       const data = await trucksSupabaseApi.getAll()
+      // Catalog rows are in metres (see lib/cloudTruck.ts); no /100 here.
       const mappedTrucks: TruckType[] = data
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DB result shape matches TruckType but lacks precise TS type
-        .map((t: any) => ({
-          id: t.id,
-          name: t.name,
-          dimensions: { length: t.length / 100, width: t.width / 100, height: t.height / 100 },
-          capacity: t.capacity,
-          costPerKm: t.cost_per_km,
-          available: t.available
-        }))
-        .filter((truck: TruckType) =>
-          truck.dimensions.length > 0 &&
-          truck.dimensions.width > 0 &&
-          truck.dimensions.height > 0 &&
-          truck.capacity > 0
-        )
+        .map((t) => mapCloudTruck(t as unknown as CloudTruckRow))
+        .filter(isUsableTruck)
       setTrucks(mappedTrucks)
     } catch (error) {
       logger.error('Failed to fetch trucks:', error)
