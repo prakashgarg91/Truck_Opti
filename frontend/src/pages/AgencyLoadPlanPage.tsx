@@ -362,7 +362,18 @@ export default function AgencyLoadPlanPage() {
           : await agencyLoadPlansApi.cancelPlan(plan.id, plan.version)
       setConfirm(null)
       if (result.ok) {
-        toast.success(kind === 'approve' ? `Plan "${plan.name}" approved` : `Plan "${plan.name}" cancelled`)
+        if (kind === 'approve') {
+          const n = result.jobsCreated
+          toast.success(
+            n === undefined
+              ? `Plan "${plan.name}" approved`
+              : n === 0
+                ? `Plan "${plan.name}" approved. No jobs were created because no load has a truck.`
+                : `Plan "${plan.name}" approved. ${n} ${n === 1 ? 'job is' : 'jobs are'} on the Jobs page.`,
+          )
+        } else {
+          toast.success(`Plan "${plan.name}" cancelled`)
+        }
       } else {
         setNotice({
           id: plan.id,
@@ -722,8 +733,15 @@ export default function AgencyLoadPlanPage() {
                     >
                       <p className="text-sm text-slate-900">
                         {prior
-                          ? `Approving version ${p.plan_version} of "${p.name}" supersedes the earlier approved plan of the same name (version ${prior.plan_version}). That plan will no longer be in force.`
+                          ? `Approving version ${p.plan_version} of "${p.name}" supersedes the earlier approved plan of the same name (version ${prior.plan_version}). That plan will no longer be in force, and its jobs that have no driver yet are cancelled.`
                           : `Approve version ${p.plan_version} of "${p.name}"? No earlier approved plan of this name will be replaced.`}
+                      </p>
+                      <p className="text-sm text-slate-700" data-testid={`loadplan-approve-jobs-${p.id}`}>
+                        Approving puts one job per truck on the{' '}
+                        <a href="/agency/jobs" className={`font-semibold text-emerald-800 underline ${FOCUS_RING}`}>
+                          Jobs page
+                        </a>
+                        , ready for you to assign a driver.
                       </p>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <button
@@ -759,6 +777,7 @@ export default function AgencyLoadPlanPage() {
                     >
                       <p className="text-sm text-slate-900">
                         Cancel version {p.plan_version} of &quot;{p.name}&quot;? A cancelled plan cannot be approved again.
+                        {p.status === 'approved' && ' Its jobs that have no driver yet are cancelled too.'}
                       </p>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <button

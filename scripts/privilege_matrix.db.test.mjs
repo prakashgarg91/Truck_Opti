@@ -84,7 +84,7 @@ const SERVICE_ONLY_FN = [
   'subscription_place_of_supply', 'subscription_quote_order', 'subscription_record_refund', 'subscription_row_for_user',
   'subscription_support_reopen', 'subscription_tax_checked', 'subscription_tax_split',
   'subscription_verify_webhook_signature', 'subscription_webhook_process', 'agency_caller_email',
-  'consume_login_resolver_quota',
+  'consume_login_resolver_quota', 'agency_load_plan_release_jobs',
 ]
 
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is

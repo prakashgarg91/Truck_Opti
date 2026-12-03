@@ -148,6 +148,13 @@ describe('agencyLoadPlansApi', () => {
             expect(rpcMock).toHaveBeenLastCalledWith('agency_load_plan_cancel', { p_plan_id: 'p-1', p_expected_version: 1 })
         })
 
+        it('passes on how many jobs approval created', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, state: 'approved', version: 2, jobs_created: 3, job_ids: ['j1', 'j2', 'j3'] }, error: null })
+            expect(await agencyLoadPlansApi.approvePlan('p-1', 1)).toEqual({ ok: true, state: 'approved', version: 2, jobsCreated: 3 })
+            rpcMock.mockResolvedValue({ data: { ok: true, state: 'approved', version: 2, jobs_created: 'lots' }, error: null })
+            expect(await agencyLoadPlansApi.approvePlan('p-1', 1)).toEqual({ ok: true, state: 'approved', version: 2 })
+        })
+
         it('returns stale_plan with the offending lines and problems', async () => {
             rpcMock.mockResolvedValue({
                 data: {
@@ -181,6 +188,8 @@ describe('agencyLoadPlansApi', () => {
             ['empty_plan', /no loads/],
             ['line_already_planned', /another approved plan/],
             ['has_consignments', /GR was already created/],
+            ['jobs_started', /Cancel that job on the Jobs page first/],
+            ['previous_plan_started', /already has a job with a driver/],
             ['forbidden_scope', /role does not allow/],
             ['concurrent_conflict', /same moment/],
         ])('maps %s to plain language', async (code, pattern) => {

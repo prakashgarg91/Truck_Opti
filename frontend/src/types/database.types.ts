@@ -1952,6 +1952,43 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"agency_load_plan_jobs": {
+                  Row: {
+                    "agency_id": string,"agency_job_id": string,"created_at": string,"load_id": string,"plan_id": string,"shipment_id": string
+                  }
+                  Insert: {
+                    "agency_id": string,"agency_job_id": string,"created_at"?: string,"load_id": string,"plan_id": string,"shipment_id": string
+                  }
+                  Update: {
+                    "agency_id"?: string,"agency_job_id"?: string,"created_at"?: string,"load_id"?: string,"plan_id"?: string,"shipment_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_load_plan_jobs_agency_job_id_fkey"
+      columns: ["agency_job_id"]
+isOneToOne: true
+      referencedRelation: "agency_jobs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_load_plan_jobs_load_fk"
+      columns: ["load_id", "plan_id"]
+isOneToOne: false
+      referencedRelation: "agency_load_plan_loads"
+      referencedColumns: ["id", "plan_id"]
+    },{
+      foreignKeyName: "agency_load_plan_jobs_shipment_id_fkey"
+      columns: ["shipment_id"]
+isOneToOne: true
+      referencedRelation: "shipments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_load_plan_jobs_tenant_fk"
+      columns: ["load_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_load_plan_loads"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2372,6 +2409,9 @@ isOneToOne: false
                            },
 "consume_login_resolver_quota":
 { Args: { "p_bucket_key": string,"p_max_hits": number,"p_window_seconds": number }; Returns: boolean
+                           },
+"agency_load_plan_release_jobs":
+{ Args: { "p_plan_id": string,"p_reason": string }; Returns: number
                            }
           }
           Enums: {

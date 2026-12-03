@@ -284,6 +284,52 @@ describe('AgencyLoadPlanPage', () => {
         expect(h.listPlans).toHaveBeenCalledTimes(2)
     })
 
+    it('says approval puts jobs on the Jobs page, cancels the old plan\'s unassigned jobs, and counts the jobs made', async () => {
+        h.listPlans.mockResolvedValue([plan('p-1', 'Mon', 'approved', 1, 2), plan('p-2', 'Mon', 'draft', 2, 1)])
+        h.approvePlan.mockResolvedValue({ ok: true, state: 'approved', version: 2, jobsCreated: 3 })
+        await mountPage()
+        await click(button(/Approve Mon version 2/))
+        const confirm = q('[data-testid="loadplan-confirm-p-2"]')!
+        expect(confirm.textContent).toContain('its jobs that have no driver yet are cancelled')
+        const jobsNote = q('[data-testid="loadplan-approve-jobs-p-2"]')!
+        expect(jobsNote.textContent).toContain('one job per truck')
+        expect(jobsNote.querySelector('a')!.getAttribute('href')).toBe('/agency/jobs')
+        await click(button(/Confirm approval/))
+        expect(h.toastSuccess).toHaveBeenCalledWith('Plan "Mon" approved. 3 jobs are on the Jobs page.')
+    })
+
+    it('says so when approval made no jobs, and uses the singular for one job', async () => {
+        h.listPlans.mockResolvedValue([plan('p-2', 'Mon', 'draft', 1), plan('p-3', 'Tue', 'draft', 1)])
+        h.approvePlan.mockResolvedValueOnce({ ok: true, state: 'approved', version: 2, jobsCreated: 0 })
+        h.approvePlan.mockResolvedValueOnce({ ok: true, state: 'approved', version: 2, jobsCreated: 1 })
+        await mountPage()
+        await click(button(/Approve Mon/))
+        await click(button(/Confirm approval/))
+        expect(h.toastSuccess).toHaveBeenCalledWith('Plan "Mon" approved. No jobs were created because no load has a truck.')
+        await click(button(/Approve Tue/))
+        await click(button(/Confirm approval/))
+        expect(h.toastSuccess).toHaveBeenCalledWith('Plan "Tue" approved. 1 job is on the Jobs page.')
+    })
+
+    it('warns that cancelling an approved plan cancels its unassigned jobs, and shows jobs_started', async () => {
+        h.listPlans.mockResolvedValue([plan('p-1', 'Mon', 'approved', 1, 3)])
+        h.cancelPlan.mockResolvedValue({
+            ok: false, error: 'jobs_started', message: 'A job from this plan already has a driver or is on the road. Cancel that job on the Jobs page first.', problems: [], orderLineIds: [],
+        })
+        await mountPage()
+        await click(button(/Cancel Mon version 1/))
+        expect(q('[data-testid="loadplan-confirm-p-1"]')!.textContent).toContain('Its jobs that have no driver yet are cancelled too.')
+        await click(button(/Confirm cancel/))
+        expect(q('[data-testid="loadplan-notice-p-1"]')!.textContent).toContain('already has a driver or is on the road')
+    })
+
+    it('does not mention jobs when cancelling a draft', async () => {
+        h.listPlans.mockResolvedValue([plan('p-2', 'Mon', 'draft', 1)])
+        await mountPage()
+        await click(button(/Cancel Mon/))
+        expect(q('[data-testid="loadplan-confirm-p-2"]')!.textContent).not.toContain('jobs')
+    })
+
     it('says nothing is replaced when no earlier plan of the name is approved, and Escape closes the confirm step', async () => {
         h.listPlans.mockResolvedValue([plan('p-2', 'Mon', 'draft', 1)])
         await mountPage()

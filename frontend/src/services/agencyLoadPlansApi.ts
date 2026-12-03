@@ -115,6 +115,8 @@ export type LoadPlanErrorCode =
     | 'stale_plan'
     | 'line_already_planned'
     | 'has_consignments'
+    | 'jobs_started'
+    | 'previous_plan_started'
     | 'unknown'
 
 /** One entry of the server's `problems` array (indexes are zero based, as sent). */
@@ -154,7 +156,8 @@ export type SaveResult =
     | { ok: true; replay: boolean; planId: string; planVersion: number; status: PlanStatus; version: number }
     | PlanRefusal
 
-export type TransitionResult = { ok: true; state: PlanStatus; version: number } | PlanRefusal
+/** jobsCreated: jobs that approval put on the Jobs board (one per truck load); absent on cancel. */
+export type TransitionResult = { ok: true; state: PlanStatus; version: number; jobsCreated?: number } | PlanRefusal
 
 const ERROR_MESSAGES: Readonly<Record<Exclude<LoadPlanErrorCode, 'unknown'>, string>> = Object.freeze({
     forbidden_scope: 'Your role does not allow this action. Ask the agency owner for dispatcher access.',
@@ -183,6 +186,9 @@ const ERROR_MESSAGES: Readonly<Record<Exclude<LoadPlanErrorCode, 'unknown'>, str
     stale_plan: 'Orders or trucks changed since this plan was saved. Propose the plan again.',
     line_already_planned: 'Some order lines already sit in another approved plan. Cancel that plan first.',
     has_consignments: 'A GR was already created for an order in this plan, so it cannot be cancelled.',
+    jobs_started: 'A job from this plan already has a driver or is on the road. Cancel that job on the Jobs page first.',
+    previous_plan_started:
+        'The approved plan of this name already has a job with a driver or on the road. Cancel that job on the Jobs page first.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -355,8 +361,12 @@ const toNumber = (v: unknown): number => (typeof v === 'number' ? v : Number(v))
 
 function transition(envelope: Envelope, fallback: string, expected: PlanStatus): TransitionResult {
     if (envelope.ok === true) {
-        const { state, version } = envelope
-        if (state === expected && typeof version === 'number') return { ok: true, state: expected, version }
+        const { state, version, jobs_created: jobsCreated } = envelope
+        if (state === expected && typeof version === 'number') {
+            return typeof jobsCreated === 'number' && Number.isInteger(jobsCreated) && jobsCreated >= 0
+                ? { ok: true, state: expected, version, jobsCreated }
+                : { ok: true, state: expected, version }
+        }
         throw new UserFacingError(fallback)
     }
     return refusal(envelope, fallback)
