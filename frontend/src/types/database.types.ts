@@ -2271,6 +2271,9 @@ isOneToOne: false
 "agency_consignment_qr":
 { Args: { "p_consignment_id": string }; Returns: Json
                            },
+"agency_consignment_goods_invoices_read":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           },
 "agency_consignment_set_goods_invoices":
 { Args: { "p_consignment_id": string,"p_expected_revision": number,"p_invoices": Json }; Returns: Json
                            },

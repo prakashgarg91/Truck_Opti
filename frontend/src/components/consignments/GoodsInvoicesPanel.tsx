@@ -62,6 +62,10 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
   const [editing, setEditing] = useState(false)
   const [drafts, setDrafts] = useState<GoodsInvoiceDraft[]>([])
   const [saving, setSaving] = useState(false)
+  const [opening, setOpening] = useState(false)
+  // The revision the open editor was read at. Saves always use this, never the list's revision prop,
+  // which can move on while the editor is open (another LR saved, the page reloaded).
+  const [editRevision, setEditRevision] = useState<number | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [badField, setBadField] = useState<{ index: number; field: GoodsInvoiceField } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -84,11 +88,32 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [badField])
 
-  const startEditing = () => {
-    setDrafts(invoices.length > 0 ? invoices.map(draftFromInvoice) : [emptyDraft()])
+  // The editor opens from a fresh read of this one LR (list and revision from one snapshot), never
+  // from the page's list, which may be older or cut short.
+  const startEditing = async () => {
     setMessage(null)
     setBadField(null)
-    setEditing(true)
+    setOpening(true)
+    try {
+      const result = await agencyConsignmentsApi.readGoodsInvoices(consignmentId)
+      if (!result.ok) {
+        setMessage(result.message)
+        return
+      }
+      if (LOCKED_STATES.has(result.status)) {
+        setMessage('Invoices are locked once the consignment is delivered.')
+        await onChanged()
+        return
+      }
+      setDrafts(result.invoices.length > 0 ? result.invoices.map(draftFromInvoice) : [emptyDraft()])
+      setEditRevision(result.revision)
+      setEditing(true)
+    } catch (e) {
+      logger.error('[GoodsInvoicesPanel] open failed:', e)
+      setMessage(toUserFacingErrorMessage(e, 'Failed to load invoices'))
+    } finally {
+      setOpening(false)
+    }
   }
 
   const update = (index: number, key: keyof GoodsInvoiceDraft, value: string) => {
@@ -101,7 +126,7 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
   }
 
   const handleSave = async () => {
-    if (typeof revision !== 'number') return
+    if (editRevision === null) return
     setMessage(null)
     setBadField(null)
     const today = indiaCalendarDate(new Date()) ?? '9999-12-31'
@@ -113,7 +138,7 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
     }
     setSaving(true)
     try {
-      const result = await agencyConsignmentsApi.setGoodsInvoices({ consignmentId, invoices: checked.invoices, expectedRevision: revision })
+      const result = await agencyConsignmentsApi.setGoodsInvoices({ consignmentId, invoices: checked.invoices, expectedRevision: editRevision })
       if (result.ok) {
         toast.success(result.invoices.length === 0 ? 'Invoices removed' : 'Invoices saved')
         setEditing(false)
@@ -146,10 +171,11 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
             ref={triggerRef}
             type="button"
             onClick={startEditing}
+            disabled={opening}
             aria-label={`${invoices.length > 0 ? 'Edit' : 'Add'} invoices for ${grNumber}`}
-            className={`min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 ${FOCUS_RING}`}
+            className={`min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 disabled:opacity-60 ${FOCUS_RING}`}
           >
-            {invoices.length > 0 ? 'Edit invoices' : 'Add invoices'}
+            {opening ? 'Loading…' : invoices.length > 0 ? 'Edit invoices' : 'Add invoices'}
           </button>
         )}
       </div>

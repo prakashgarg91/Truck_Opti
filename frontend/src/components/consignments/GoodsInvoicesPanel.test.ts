@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
     setGoodsInvoices: vi.fn(),
+    readGoodsInvoices: vi.fn(),
     toastSuccess: vi.fn(),
     toastError: vi.fn(),
 }))
@@ -14,7 +15,7 @@ const h = vi.hoisted(() => ({
 vi.mock('react-hot-toast', () => ({ default: { success: h.toastSuccess, error: h.toastError } }))
 vi.mock('../../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
 vi.mock('../../services/agencyConsignmentsApi', () => ({
-    agencyConsignmentsApi: { setGoodsInvoices: h.setGoodsInvoices },
+    agencyConsignmentsApi: { setGoodsInvoices: h.setGoodsInvoices, readGoodsInvoices: h.readGoodsInvoices },
 }))
 vi.mock('../../lib/indiaDate', () => ({ indiaCalendarDate: () => '2026-12-03' }))
 
@@ -37,8 +38,22 @@ async function mount(over: Partial<GoodsInvoicesPanelProps> = {}) {
     const props: GoodsInvoicesPanelProps = {
         consignmentId: 'c-1', grNumber: 'AGY/2026-27/000001', status: 'in_transit', revision: 2, invoices: [], onChanged, ...over,
     }
+    lastProps = props
+    // The editor opens from its own read, at revision 7, not from the list's revision 2.
+    if (!h.readGoodsInvoices.getMockImplementation()) {
+        h.readGoodsInvoices.mockResolvedValue({ ok: true, revision: 7, status: props.status, invoices: props.invoices })
+    }
     await act(async () => {
         root!.render(createElement(GoodsInvoicesPanel, props))
+    })
+}
+
+let lastProps: GoodsInvoicesPanelProps
+
+async function rerender(over: Partial<GoodsInvoicesPanelProps>) {
+    lastProps = { ...lastProps, ...over }
+    await act(async () => {
+        root!.render(createElement(GoodsInvoicesPanel, lastProps))
     })
 }
 
@@ -64,7 +79,7 @@ async function type(el: HTMLInputElement, value: string) {
 }
 
 beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     onChanged = vi.fn().mockResolvedValue(undefined)
 })
 
@@ -113,7 +128,7 @@ describe('GoodsInvoicesPanel', () => {
         await type(input(0, 'packages'), '12')
         await type(input(0, 'ewayBillNumber'), '1234 5678 9012')
         await click(button(/^Save invoices/)!)
-        expect(h.setGoodsInvoices).toHaveBeenCalledWith({ consignmentId: 'c-1', invoices: [INV], expectedRevision: 2 })
+        expect(h.setGoodsInvoices).toHaveBeenCalledWith({ consignmentId: 'c-1', invoices: [INV], expectedRevision: 7 })
         expect(h.toastSuccess).toHaveBeenCalledWith('Invoices saved')
         expect(onChanged).toHaveBeenCalledTimes(1)
         expect(input(0, 'invoiceNumber')).toBeNull()
@@ -140,7 +155,7 @@ describe('GoodsInvoicesPanel', () => {
         await click(button(/Remove invoice 1/)!)
         expect(text()).toContain('Saving will clear the list')
         await click(button(/^Save invoices/)!)
-        expect(h.setGoodsInvoices).toHaveBeenCalledWith({ consignmentId: 'c-1', invoices: [], expectedRevision: 2 })
+        expect(h.setGoodsInvoices).toHaveBeenCalledWith({ consignmentId: 'c-1', invoices: [], expectedRevision: 7 })
         expect(h.toastSuccess).toHaveBeenCalledWith('Invoices removed')
     })
 
@@ -175,5 +190,39 @@ describe('GoodsInvoicesPanel', () => {
         expect(text()).toContain('INV-1')
         expect(text()).not.toContain('CHANGED')
         expect(document.activeElement).toBe(button(/Edit invoices/))
+    })
+
+    it('saves against the revision it opened at, even if the list reloads underneath', async () => {
+        h.setGoodsInvoices.mockResolvedValue({ ok: true, revision: 8, invoices: [INV] })
+        await mount({ invoices: [INV] })
+        await click(button(/Edit invoices/)!)
+        expect(h.readGoodsInvoices).toHaveBeenCalledWith('c-1')
+        await rerender({ revision: 9, invoices: [BIG_NO_EWB] })
+        expect(input(0, 'invoiceNumber').value).toBe('INV-1')
+        await click(button(/^Save invoices/)!)
+        expect(h.setGoodsInvoices).toHaveBeenCalledWith({ consignmentId: 'c-1', invoices: [INV], expectedRevision: 7 })
+    })
+
+    it('opens with what the database holds now, not the possibly older list', async () => {
+        h.readGoodsInvoices.mockResolvedValue({ ok: true, revision: 7, status: 'in_transit', invoices: [INV, BIG_NO_EWB] })
+        await mount({ invoices: [INV] })
+        await click(button(/Edit invoices/)!)
+        expect(input(1, 'invoiceNumber').value).toBe('INV-2')
+    })
+
+    it('does not open the editor when the read is refused, fails or finds the LR delivered', async () => {
+        h.readGoodsInvoices.mockResolvedValueOnce({ ok: false, error: 'not_found', message: 'This consignment could not be found. Reload to continue.' })
+        await mount({ invoices: [INV] })
+        await click(button(/Edit invoices/)!)
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('This consignment could not be found. Reload to continue.')
+        expect(input(0, 'invoiceNumber')).toBeNull()
+        h.readGoodsInvoices.mockRejectedValueOnce(new UserFacingError('Failed to load invoices'))
+        await click(button(/Edit invoices/)!)
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Failed to load invoices')
+        h.readGoodsInvoices.mockResolvedValueOnce({ ok: true, revision: 7, status: 'delivered', invoices: [INV] })
+        await click(button(/Edit invoices/)!)
+        expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Invoices are locked once the consignment is delivered.')
+        expect(onChanged).toHaveBeenCalledTimes(1)
+        expect(input(0, 'invoiceNumber')).toBeNull()
     })
 })

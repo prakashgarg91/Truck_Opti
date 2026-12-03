@@ -13,6 +13,8 @@
  *   - A stale revision gets version_conflict with the current revision.
  *   - Bad input is refused with the item index and field; duplicates are refused.
  *   - Once delivered (or receipt-confirmed / disputed) the list is locked.
+ *   - agency_consignment_goods_invoices_read returns one LR's list and its revision together, to every
+ *     consignment reader of that agency, and not_found to another agency.
  *   - The public tracking read does not expose invoices.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour.
@@ -357,6 +359,22 @@ async function main() {
   await testCase('G13. a suspended agency cannot save', async () => {
     await su(`UPDATE public.transport_agencies SET status = 'suspended' WHERE id = $1`, [agencyB])
     await expectRaises(setAs(dispatcherB, cB.id, [], 0), 'Agency approval is required')
+  })
+
+  await testCase('G14. the read returns the list and its revision together, for every reader scope', async () => {
+    const rev = await revisionOf(c1.id)
+    for (const who of [dispatcherA, fleetA, financeA, viewerA, ownerA]) {
+      const r = (await asUser(who, `SELECT public.agency_consignment_goods_invoices_read($1::uuid) AS r`, [c1.id])).rows[0].r
+      expect(r.ok === true && r.revision === rev && r.status === 'created' && r.invoices.length === 50, JSON.stringify(r).slice(0, 200))
+      expect(r.invoices[0].invoice_number === 'N-1' && r.invoices[49].invoice_number === 'N-50', 'order lost')
+    }
+  })
+
+  await testCase('G15. another agency and anon cannot read one LR\'s invoices', async () => {
+    await su(`UPDATE public.transport_agencies SET status = 'approved' WHERE id = $1`, [agencyB])
+    const r = (await asUser(dispatcherB, `SELECT public.agency_consignment_goods_invoices_read($1::uuid) AS r`, [c1.id])).rows[0].r
+    expect(r.ok === false && r.error === 'not_found', JSON.stringify(r))
+    await expectRaises(asAnon(`SELECT public.agency_consignment_goods_invoices_read($1::uuid)`, [c1.id]), 'permission denied')
   })
 
   const failed = results.filter((r) => !r.pass)

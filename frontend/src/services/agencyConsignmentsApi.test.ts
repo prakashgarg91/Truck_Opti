@@ -224,12 +224,68 @@ describe('agencyConsignmentsApi', () => {
             invoice_value: 62500.5, eway_bill_number: '123456789012', packages: 12, ...over,
         })
 
+        // Paged reads: select().order()...range(from, to). Each table answers from its row list by range.
+        const rangeCalls: Array<[string, number, number]> = []
+        const orderCalls: Array<[string, string]> = []
         function mockTables(tables: Record<string, { data: unknown; error: unknown }>) {
             fromMock.mockImplementation((table: string) => {
-                const order = vi.fn().mockResolvedValue(tables[table] ?? { data: [], error: null })
-                return { select: vi.fn().mockReturnValue({ order }) }
+                const answer = tables[table] ?? { data: [], error: null }
+                const builder: Record<string, unknown> = {}
+                builder.order = vi.fn((col: string) => {
+                    orderCalls.push([table, col])
+                    return builder
+                })
+                builder.range = vi.fn(async (from: number, to: number) => {
+                    rangeCalls.push([table, from, to])
+                    return Array.isArray(answer.data) ? { data: answer.data.slice(from, to + 1), error: answer.error } : answer
+                })
+                return { select: vi.fn().mockReturnValue(builder) }
             })
         }
+
+        beforeEach(() => {
+            rangeCalls.length = 0
+            orderCalls.length = 0
+        })
+
+        it('reads every page in a fixed order, past the 1,000-row API limit', async () => {
+            const many = Array.from({ length: 2100 }, (_, i) =>
+                savedRow({ consignment_id: `c-${Math.floor(i / 50)}`, position: (i % 50) + 1, invoice_number: `N-${i}` })
+            )
+            mockTables({
+                agency_consignments: { data: [{ id: 'c-0', goods_revision: 1 }], error: null },
+                agency_consignment_goods_invoices: { data: many, error: null },
+            })
+            const r = await agencyConsignmentsApi.listGoodsInvoices()
+            const total = [...r.invoices.values()].reduce((n, list) => n + list.length, 0)
+            expect(total).toBe(2100)
+            expect(r.invoices.get('c-41')?.length).toBe(50)
+            expect(rangeCalls.filter(([t]) => t === 'agency_consignment_goods_invoices').map(([, f, to]) => [f, to])).toEqual([
+                [0, 999],
+                [1000, 1999],
+                [2000, 2999],
+            ])
+            expect(orderCalls.filter(([t]) => t === 'agency_consignment_goods_invoices').map(([, c]) => c).slice(0, 2)).toEqual([
+                'consignment_id',
+                'position',
+            ])
+        })
+
+        it('reads one LR with its revision and status for the editor', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, revision: 4, status: 'in_transit', invoices: [{ invoice_number: 'A', invoice_date: null, invoice_value: 10, eway_bill_number: null, packages: 2 }] },
+                error: null,
+            })
+            expect(await agencyConsignmentsApi.readGoodsInvoices('c-1')).toEqual({
+                ok: true, revision: 4, status: 'in_transit',
+                invoices: [{ invoiceNumber: 'A', invoiceDate: null, invoiceValue: 10, ewayBillNumber: null, packages: 2 }],
+            })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_goods_invoices_read', { p_consignment_id: 'c-1' })
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'not_found' }, error: null })
+            expect(await agencyConsignmentsApi.readGoodsInvoices('c-1')).toMatchObject({ ok: false, error: 'not_found' })
+            rpcMock.mockResolvedValueOnce({ data: { ok: true, revision: 4, status: 'lost', invoices: [] }, error: null })
+            await expect(agencyConsignmentsApi.readGoodsInvoices('c-1')).rejects.toThrow('Failed to load invoices')
+        })
 
         it('groups invoices by consignment in position order and reads each revision', async () => {
             mockTables({

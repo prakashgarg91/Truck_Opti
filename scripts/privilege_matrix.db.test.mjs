@@ -71,6 +71,7 @@ const AUTHENTICATED_RPC = [
   'agency_consignment_tracking_link', // dispatcher or fleet manager: read the public tracking link token (#70)
   'public_track_consignment', // public tracking link reader: token in, GR, status and trail out (#70)
   'agency_consignment_set_goods_invoices', // dispatcher or fleet manager: goods invoices and e-way bills on an LR (#70)
+  'agency_consignment_goods_invoices_read', // consignment readers: one LR's invoices and revision from one snapshot (#70)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)

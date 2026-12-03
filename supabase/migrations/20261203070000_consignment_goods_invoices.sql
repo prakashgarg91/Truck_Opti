@@ -12,9 +12,11 @@
 -- * agency_consignment_set_goods_invoices(id, invoices, expected_revision): dispatcher or fleet manager
 --   (and the owner) replaces the whole list in one step while the consignment is booked, picked up or
 --   in transit. Once delivered, receipt-confirmed or disputed the list is locked.
+-- * agency_consignment_goods_invoices_read(id): any consignment reader gets one LR's list and its revision
+--   from one snapshot; the editor opens from it, so a save never pairs an old list with a newer revision.
 -- * The public tracking link does not show invoices: they stay inside the agency.
 --
--- Additive only: one table, one column with a default, one function. Nothing is dropped or rewritten.
+-- Additive only: one table, one column with a default, two functions. Nothing is dropped or rewritten.
 
 ALTER TABLE public.agency_consignments
   ADD COLUMN IF NOT EXISTS goods_revision INTEGER NOT NULL DEFAULT 0;
@@ -270,3 +272,51 @@ $$;
 
 REVOKE ALL ON FUNCTION public.agency_consignment_set_goods_invoices(uuid, jsonb, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.agency_consignment_set_goods_invoices(uuid, jsonb, integer) TO authenticated, service_role;
+
+-- Reads one consignment's invoices and goods revision in a single statement, so the revision always
+-- describes exactly the list returned. The editor opens from this read and saves against its revision.
+CREATE OR REPLACE FUNCTION public.agency_consignment_goods_invoices_read(p_consignment_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_agency_id uuid;
+  v_c public.agency_consignments%ROWTYPE;
+  v_list jsonb;
+BEGIN
+  v_agency_id := public.resolve_caller_agency_for_scopes(
+    ARRAY['dispatcher', 'fleet_manager', 'finance', 'viewer']::text[]
+  );
+
+  IF NOT public.agency_is_operational(v_agency_id) THEN
+    RAISE EXCEPTION 'Agency approval is required.';
+  END IF;
+
+  SELECT * INTO v_c
+  FROM public.agency_consignments
+  WHERE id = p_consignment_id AND agency_id = v_agency_id;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_found');
+  END IF;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'invoice_number', g.invoice_number,
+           'invoice_date', g.invoice_date,
+           'invoice_value', g.invoice_value,
+           'eway_bill_number', g.eway_bill_number,
+           'packages', g.packages
+         ) ORDER BY g.position), '[]'::jsonb)
+  INTO v_list
+  FROM public.agency_consignment_goods_invoices g
+  WHERE g.consignment_id = v_c.id AND g.agency_id = v_agency_id;
+
+  RETURN jsonb_build_object('ok', true, 'revision', v_c.goods_revision, 'status', v_c.status, 'invoices', v_list);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.agency_consignment_goods_invoices_read(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.agency_consignment_goods_invoices_read(uuid) TO authenticated, service_role;
