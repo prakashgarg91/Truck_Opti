@@ -1,0 +1,7 @@
+src/components/GoogleMapView.tsx
+src/components/MapView.tsx
+src/components/TruckViewer.tsx
+src/lib/localDb.ts
+src/pages/SaleOrdersPage.tsx
+src/pages/SubscriptionPage.tsx
+src/utils/invoiceGenerator.ts

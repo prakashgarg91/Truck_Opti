@@ -1,0 +1,24 @@
+allow: frontend/src/pages/AgencyReportsPage.tsx, frontend/src/pages/AgencyReportsPage.test.ts
+depends: 01-report-truck-cost, 02-report-fuel-efficiency, 03-report-tyres, 04-report-expense-summary
+Goal: a new agency page `AgencyReportsPage` ("Reports") with a date range (default last 90 days, validation that from <= to), four report tabs (Truck cost, Fuel efficiency, Tyres, Expense summary) built from the report functions in frontend/src/lib/reports/. Load data with the existing services: agencyFleetCareApi (fuel logs, tyres, tyre events, trucks) and agencyExpensesApi (expenses): read frontend/src/pages/AgencyFuelPage.tsx and AgencyExpensesPage.tsx for how they load, handle loading, empty, error (with Try again) and permission states, and copy that pattern. Each tab shows a table and a 'Download CSV' button using the report's CSV function (download mechanism: copy what AgencyExpensesPage uses). Keyboard accessible tabs (role=tablist, arrow keys), table in a focusable overflow-x-auto region with `relative` positioning, labels with sufficient contrast (text-slate-600 or darker). Do NOT edit App.tsx or any layout file; the main session wires the route. Tests in createElement style following frontend/src/pages/AgencyFuelPage.test.ts: loading, empty, error+retry, tab switching, CSV button present and disabled when there are no rows.
+
+Rules: work only in frontend/ files listed in `allow`. Read the named existing files first and follow their style (TypeScript, 2-space, no semicolons, tests are *.test.ts using vitest; React tests use createElement, not tsx). No new npm dependencies. No network calls. Pure functions must be deterministic and never throw on empty or malformed input. Money in the app is rupees (numbers) unless the source type says paise. Done-test (run from the frontend folder, all must exit 0): npx vitest run src/pages/AgencyReportsPage; `npx tsc --noEmit -p .`; `npx eslint src/pages/AgencyReportsPage.tsx src/pages/AgencyReportsPage.test.ts --max-warnings 0`.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-swarm3 (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-swarm3); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: frontend/src/pages/AgencyReportsPage.tsx, frontend/src/pages/AgencyReportsPage.test.ts.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

@@ -1,0 +1,32 @@
+{
+  "id": "01-starter-limits-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-p1\\01-starter-limits-a1\\wt",
+  "baseline": "5c54d9de46ee056d25c742f80a27617695d517f9",
+  "pid": 37640,
+  "allow": [
+    "supabase/migrations/20261129000000_starter_limits.sql",
+    "scripts/subscription_starter_limits.db.test.mjs",
+    "scripts/subscription_limits.db.test.mjs",
+    "scripts/subscription_agency.db.test.mjs",
+    "scripts/subscription_journey.db.test.mjs",
+    "scripts/subscription_activation.db.test.mjs",
+    "scripts/subscription_webhook.db.test.mjs",
+    "scripts/subscription_write_guards.db.test.mjs",
+    "scripts/subscription_no_gst.db.test.mjs",
+    "scripts/admin_billing_ops.db.test.mjs",
+    "scripts/customer_journey_isolation.db.test.mjs",
+    "frontend/src/config/pricing.ts",
+    "frontend/src/config/pricing.test.ts",
+    "frontend/src/types/database.types.ts",
+    "docs/TO-152-rulings.md"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796008721.0178893,
+  "state": "DONE",
+  "plan": "start"
+}

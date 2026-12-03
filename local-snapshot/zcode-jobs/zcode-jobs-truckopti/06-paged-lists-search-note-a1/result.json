@@ -1,0 +1,21 @@
+{
+  "id": "06-paged-lists-search-note-a1",
+  "state": "DONE",
+  "changed": [
+    "frontend/src/pages/AdminAgenciesPage.test.ts",
+    "frontend/src/pages/AdminAgenciesPage.tsx",
+    "frontend/src/pages/AdminContactPage.test.ts",
+    "frontend/src/pages/AdminContactPage.tsx",
+    "frontend/src/pages/AdminDriversPage.test.ts",
+    "frontend/src/pages/AdminDriversPage.tsx",
+    "frontend/src/pages/AdminUsersPage.test.ts",
+    "frontend/src/pages/AdminUsersPage.tsx"
+  ],
+  "scope_violations": [],
+  "patch": "E:\\scratch\\zcode-jobs-truckopti\\06-paged-lists-search-note-a1\\patch.diff",
+  "check": null,
+  "tokens": 1525040,
+  "response": "Done. All checks pass and only the eight allowed files are modified.\n\n**What changed**\n\nEach of the four admin list pages now renders one polite, display-only line \u2014 `Search and export cover the rows loaded so far. Load more to include the rest.` \u2014 as a `<p role=\"status\">` in the page's existing muted `text-xs text-slate-500 dark:text-slate-400` style, gated on `!loading && !loadError && hasMore`. Paging behaviour is untouched.\n\n- `frontend/src/pages/AdminAgenciesPage.tsx` \u2014 note under the search box inside the sticky header.\n- `frontend/src/pages/AdminUsersPage.tsx` \u2014 note directly below the search/role-filter row.\n- `frontend/src/pages/AdminDriversPage.tsx` \u2014 note below the search box (kept outside the `relative` search div so the absolutely-positioned icon stays aligned); CSV button in the header is untouched.\n- `frontend/src/pages/AdminContactPage.tsx` \u2014 note below the filter tabs (this page has no search box or export; text kept verbatim per the brief).\n\n**Tests added** \u2014 one new `describe` per test file (16 tests total): has_more true \u2192 note shown with exact text; false \u2192 hidden; plus hidden while loading and in the error state, matching the brief's visibility rule.\n\n**Verification (real results)**\n\n- `npx vitest run` on the four page tests: **4 files, 124 tests passed** (up from 108 before my additions).\n- `npx tsc --noEmit`: clean.\n- `npx eslint` on all eight files with `--max-warnings 0`: clean.\n- `git status --short`: exactly the eight allowed files, nothing else.\n\n**Not verified / notes:** no browser screenshot pass (not part of the done-test). The `act(...)` environment warnings in the Drivers test output are pre-existing (that file predates this change and doesn't set `IS_REACT_ACT_ENVIRONMENT`). No MCP context tools were needed \u2014 the brief's allow-list named the files exactly, so I read them directly.",
+  "response_file": "E:\\scratch\\zcode-jobs-truckopti\\06-paged-lists-search-note-a1\\response.md",
+  "stderr_tail": ""
+}

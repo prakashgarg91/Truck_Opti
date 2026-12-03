@@ -1,0 +1,26 @@
+{
+  "sessionId": "sess_f94cef26-976a-4827-afc5-fb80b59f04bf",
+  "traceId": "1200e3cd-abd8-4670-8160-a9162a268f0d",
+  "turnId": "turn_9bed78ee-a45d-4851-a30f-b5d422f873aa",
+  "response": "Done. The fleet availability library is implemented and all three done-tests exit 0.\n\n**Files changed** (both new, within the allow list; `git status` shows nothing else touched):\n- `frontend/src/lib/fleetAvailability.ts` — `classifyTrucks(trucks, now, busyIds)` and `summarise(rows)`\n- `frontend/src/lib/fleetAvailability.test.ts` — 19 tests\n\n**Implementation notes:**\n- The input type `FleetTruckInput` reads both spellings structurally, so `TruckCandidate` (camelCase) and `AssignableTruckRpcRow` / the mapped modal row (snake_case, `payload_kg` as number or string) all pass without an adapter; both are exercised in tests via type-only imports from `scoreTrucks` and `agencyPortalApi`.\n- Priority is exactly as specified: maintenance → blocked_documents (any doc expired *before* today, so expiry-today stays valid) → on_job (id in `busyIds`) → reserved (window covers `now`, half-open like `scoreTrucks`) → unavailable (`is_available === false` or status `'inactive'`) → available. Each row carries the human `reason`, `capacityKg`, `nextFreeAt` (latest end among covering reservations, ISO, else null) and `docsExpiringSoon` (not-yet-lapsed docs within 30 days inclusive of day 30, in insurance/fitness/PUC/permit order).\n- Dates compare as UTC calendar days, matching `scoreTrucks`. Everything is defensive and deterministic: null/blank-id rows and unreadable windows/dates are dropped rather than guessed, and an unparseable `now` leaves the reservation and document checks unevaluated instead of throwing or reading the clock.\n\n**Tests added:** every state, the full priority cascade on one truck, expiry-today validity, the 30-day boundary (day 30 in, day 31 out), empty/null input, null expiries, plus half-open reservation boundaries, multi-window `nextFreeAt`, malformed rows, and `summarise` counts/capacity.\n\n**Verification (run from `frontend/`):** `npx vitest run src/lib/fleetAvailability` → 19 passed; `npx tsc --noEmit -p .` → exit 0; `npx eslint src/lib/fleetAvailability.ts src/lib/fleetAvailability.test.ts --max-warnings 0` → exit 0.\n\n**Not verified:** nothing beyond these gates — no UI consumer was wired (out of scope for this brief), and codegraph was unavailable for the primary checkout (not indexed), so I read the two named source files directly instead.",
+  "usage": {
+    "source": "provider",
+    "modelRequestCount": 21,
+    "inputTokens": 1820115,
+    "outputTokens": 35052,
+    "totalTokens": 1855167,
+    "cacheReadTokens": 1711168,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+  },
+  "eventCount": 28218,
+  "projection": {
+    "status": "idle",
+    "turnCount": 1,
+    "totalTokenCount": 1855167,
+    "contextUsed": 108970,
+    "contextWindow": 200000
+  }
+}

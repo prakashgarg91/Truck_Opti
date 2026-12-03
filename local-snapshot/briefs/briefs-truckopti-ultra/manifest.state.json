@@ -1,0 +1,103 @@
+{
+  "jobs": {
+    "01-billing-gst-due": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "01-billing-gst-due-a1",
+      "started": 1795407074.2341547,
+      "response": "Done. The made-up GST figure is removed from the billing function, tests prove it, and the full harness passes (267/267).\n\n**Files changed** (only the two allowed):\n- `supabase/functions/agency-portal-billing/index.ts:78` \u2014 `gstDue` is now `const gstDue = 0` with a comment explaining that the platform seller is not GST-registered and freight GST is the agency's own business, so TruckOpti never invents a figure; the key is kept for the frontend.\n- `scripts/edge-harness/agency-portal-billing.test.mjs` \u2014 new file (none existed for this function), styled after `agency-portal-scopes.test.mjs`. Three tests: gstDue is 0 for a non-zero month total (12350.5, where the old formula would have said 618), gstDue is 0 for a large total (500000 \u2192 old formula 25000) while thisMonth/pending/totalPaid still sum correctly, and delivered jobs still map with unwrapped shipment fields.\n\n**Verification:** `npm run test:edge-harness` \u2192 typecheck clean, 267 tests pass, 0 fail. Running the new file alone: 3/3 pass. `git status` confirms no other files touched.\n\n**Frontend finding (reported, not edited \u2014 out of scope):** `frontend/src/pages/AgencyBillingPage.tsx:207` unconditionally renders a summary card labeled **\"GST Due (5%)\"** from `summary.gstDue`. With gstDue now always 0, the page will show a red \"GST Due (5%)\" card reading \u20b90.00, which looks wrong and should be removed or relabeled. Relatedly, the same page still invents 5% figures client-side: export rows include a \"GST 5% (INR)\" column computed at `AgencyBillingPage.tsx:84`, and the PDF statement prints a \"GST (5%)\" line at `AgencyBillingPage.tsx:152` \u2014 same class of made-up GST, flagged for the supervisor to decide on.\n\n**Not verified:** nothing skipped; I did not run the frontend build/tests since no frontend file changed.",
+      "commit": "2af09bd1"
+    },
+    "02-admin-dashboard-aggregates": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "02-admin-dashboard-aggregates-a1",
+      "started": 1795407138.2172878,
+      "response": "",
+      "commit": "0b004887"
+    },
+    "03-gr-toast-wording": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "03-gr-toast-wording-a1",
+      "started": 1795407233.9392543,
+      "response": "Glossary pass complete and verified. All three done-tests pass: vitest **56/56 tests** (25 consignments + 31 invoices), `tsc --noEmit` clean, `eslint --max-warnings 0` clean on the four changed files. The diff touches exactly the four allowed files (10 insertions, 10 deletions).\n\n**The guarded string \u2014 changed, with grep evidence.** `Freight for GR ${gr.grNumber}` has no reader or matcher anywhere: a repo-wide grep across frontend, scripts, and supabase (ts/tsx/js/sql/py/sh/ps1/bat, node_modules excluded) found only the producer itself, the comment above it, and the test asserting the producer's output. The SQL migrations link invoices to consignments via the `gr_number`/`consignment_id` columns, never by parsing line descriptions, and no code anywhere does `description.includes/startsWith/LIKE` on it. Since nothing reads or matches it, the brief's condition for leaving it unchanged did not apply, so it was renamed (old rows already stored in the database keep their old text; they are displayed as-is and matched by column, not by text).\n\n**Every old \u2192 new string (visible copy):**\n\n*AgencyConsignmentsPage.tsx (toast, line 204)*\n1. `` `GR ${result.grNumber} created` `` \u2192 `` `Consignment note ${result.grNumber} created` ``\n2. `` `GR ${result.grNumber} was already created` `` \u2192 `` `Consignment note ${result.grNumber} was already created` ``\n\n*AgencyInvoicesPage.tsx (notes and prefilled line description)*\n3. `` `GR ${gr.grNumber} already has invoice ${billedBy.invoice_number}. Open that invoice instead of issuing another.` `` \u2192 `` `Consignment note ${gr.grNumber} already has invoice \u2026` ``\n4. `` `Freight for GR ${gr.grNumber}` `` \u2192 `` `Freight for Consignment note ${gr.grNumber}` ``\n5. `` `The invoice in progress is for another client. Issue it or clear its lines first, then choose GR ${gr.grNumber} again.` `` \u2192 `` `\u2026 then choose Consignment note ${gr.grNumber} again.` ``\n6. `` `GR ${gr.grNumber} belongs to a client with no agreement on the Clients page.` `` \u2192 `` `Consignment note ${gr.grNumber} belongs to a client \u2026` ``\n7. `` `One invoice bills one GR. Issue the invoice in progress or clear its lines first, then choose GR ${gr.grNumber} again.` `` \u2192 `` `One invoice bills one consignment. \u2026 then choose Consignment note ${gr.grNumber} again.` `` \u2014 this is the second occurrence of the listed \"choose GR X again\" pattern (same note); the bare \"one GR\" also named the record, so it became \"one consignment\"\n\n*Non-visible, same file:* the doc comment `one \"Freight for GR\" line` \u2192 `one \"Freight for Consignment note\" line` (kept accurate above the changed producer).\n\n*Test expectations updated to match:*\n8. `'GR AGY/2026-27/000001 created'` \u2192 `'Consignment note AGY/2026-27/000001 created'`\n9. `'Freight for GR AGY/2026-27/000001'` \u2192 `'Freight for Consignment note AGY/2026-27/000001'`\n10. `'One invoice bills one GR'` \u2192 `'One invoice bills one consignment'`\n\n**Left unchanged, deliberately:** bare \"GR\" prose that names the paper document rather than the record and w",
+      "commit": "426a1ce6"
+    },
+    "04-admin-driver-docs-columns": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "04-admin-driver-docs-columns-a1",
+      "started": 1795407577.6145134,
+      "response": "Done \u2014 all checks pass. One important finding up front: **no server change is needed** \u2014 the admin can already read KYC rows with existing code (the `driver-kyc` edge function's `state` action serves an authorized admin passing `driverId`, exposed as `driverKycApi.getDriverKycState`), so I proceeded with the frontend work.\n\n**Key finding that reshaped the task:** the brief's premise was partially outdated. The routed admin detail page is `DriverDetailPage.tsx` (`/admin/drivers/:id`), and it already shows server-authoritative KYC documents (TO-128). `dl_url`/`rc_url` were never rendered by any page \u2014 they only existed in the `AdminDriverProfile` type. The real gap was the **legacy fallback**: pre-KYC drivers with only url columns show \"Not uploaded\" today. Also, `AdminDriverDetailPage.tsx` did not exist; the allow list expected it, so I created it new.\n\n**Files changed (exactly the four allowed):**\n- `frontend/src/services/adminSupabaseApi.ts` \u2014 added `AdminDriverDocumentSummary`, a pure `buildDriverDocumentSummaries(driver, kyc)` (KYC row wins per kind; `dl_url`/`rc_url` used only when the kind has no KYC row, presence-only, never as a link \u2014 matching the repo's private-docs stance), and `getDriverKycDocuments(driverId)` which fetches the driver row + KYC state and throws `UserFacingError` on any failure (never an empty list).\n- `frontend/src/pages/AdminDriverDetailPage.tsx` \u2014 new page: per-kind rows with title, version chip, status badge (Accepted / Pending review / Review Needed / On file (legacy) / Not uploaded), uploaded and reviewed timestamps, rejection reason; loading spinner; error card with Retry.\n- `frontend/src/services/adminSupabaseApi.test.ts` \u2014 8 new tests: builder unit tests (new driver with KYC rows, legacy url-only driver, driver with neither, KYC-wins-over-legacy) and service tests (merged read via both edge functions, legacy fallback, driver-not-found, KYC-read failure throws).\n- `frontend/src/pages/AdminDriverDetailPage.test.ts` \u2014 new, 5 tests covering the three required driver cases plus error/Retry and not-found; asserts the legacy stored path is never rendered.\n\n**Verification (real counts):** done-test `npx vitest run src/services/adminSupabaseApi.test.ts src/pages/AdminDriverDetailPage.test.ts` \u2192 66 passed (2 files); the 7 other suites importing the modified module \u2192 123 passed; `npx tsc --noEmit -p .` \u2192 exit 0; `npx eslint` on all four files \u2192 exit 0. `git status` shows only the four allowed files.\n\n**What I could not verify / integrator notes:** the new page is not routed \u2014 `App.tsx` is outside my allowed files, so `AdminDriverDetailPage` is currently an unwired component. The integrator should either route it at `/admin/drivers/:id` (one line in `App.tsx`) or, probably better, feed `getDriverKycDocuments`'s summaries into the existing `DriverDetailPage.tsx` KYC section so the legacy fallback lands on the page admins already use. Legacy copies are presence-only by design: signed access exists only for KYC rows (`driver-",
+      "commit": "da1b2685"
+    },
+    "05-leftover-sale-orders-3d": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "05-leftover-sale-orders-3d-a1",
+      "started": 1795407737.202508,
+      "response": "Done. All three glossary leftovers are fixed, verified, and the change stays exactly within the six allowed files (5 modified + 1 new).\n\n## Changes (old -> new, visible text only)\n\n**Source files:**\n- `SaleOrdersPage.tsx` \u2014 document title: `Sale Orders - TruckOpti` -> `Sale orders - TruckOpti`\n- `Dashboard.tsx` \u2014 section heading: `Recent Sale Orders` -> `Recent sale orders`\n- `LandingPage.tsx` \u2014 feature card title: `3D Bin Packing` -> `Packing`\n\n**Kept on purpose (capability prose, per the brief):** LandingPage's card description \"3D bin packing with three optimisation methods\", the hero subtitle, the \"3D\" hero stat, the \"3D load plans before dispatch\" checklist item, and the \"3D packing plan\" how-it-works step. Also left the non-visible JSX comment `{/* Recent Sale Orders */}` in Dashboard.tsx and the internal `recentSaleOrders` identifiers untouched, since the brief scoped to visible text.\n\n**Tests:**\n- `SaleOrdersPage.test.ts` \u2014 **new file** (none existed). Mounts the page with mocked `saleOrdersSupabaseApi`/`useSubscription` and asserts the document title plus the on-screen \"Sale orders\" heading with no title-case \"Sale Orders\" remaining.\n- `Dashboard.test.ts` \u2014 added a test locking in `Recent sale orders` and asserting `Recent Sale Orders` no longer appears.\n- `LandingPage.test.ts` \u2014 added a test asserting a feature-card heading equals `Packing`, `3D Bin Packing` is gone, and the lowercase capability prose survives.\n\n## Verification (all run in `frontend/`)\n\n- `npx vitest run src/pages/SaleOrdersPage.test.ts src/pages/Dashboard.test.ts src/pages/LandingPage.test.ts` \u2014 **3 files, 54 tests, all passed**\n- `npx tsc --noEmit` \u2014 exit 0\n- `npx eslint <the six files> --report-unused-disable-directives --max-warnings 0` \u2014 exit 0\n- `git status` shows only the six allowed paths changed.\n\nOne note: the `act(...)` environment warnings in LandingPage.test.ts are pre-existing (that file never sets `IS_REACT_ACT_ENVIRONMENT`) and are unrelated to this change; my new test file follows Dashboard.test.ts and sets the flag. No commits were made, per the factory rules.",
+      "commit": "976f53b4"
+    },
+    "06-paged-lists-search-note": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "06-paged-lists-search-note-a1",
+      "started": 1795407928.3221812,
+      "response": "Done. All checks pass and only the eight allowed files are modified.\n\n**What changed**\n\nEach of the four admin list pages now renders one polite, display-only line \u2014 `Search and export cover the rows loaded so far. Load more to include the rest.` \u2014 as a `<p role=\"status\">` in the page's existing muted `text-xs text-slate-500 dark:text-slate-400` style, gated on `!loading && !loadError && hasMore`. Paging behaviour is untouched.\n\n- `frontend/src/pages/AdminAgenciesPage.tsx` \u2014 note under the search box inside the sticky header.\n- `frontend/src/pages/AdminUsersPage.tsx` \u2014 note directly below the search/role-filter row.\n- `frontend/src/pages/AdminDriversPage.tsx` \u2014 note below the search box (kept outside the `relative` search div so the absolutely-positioned icon stays aligned); CSV button in the header is untouched.\n- `frontend/src/pages/AdminContactPage.tsx` \u2014 note below the filter tabs (this page has no search box or export; text kept verbatim per the brief).\n\n**Tests added** \u2014 one new `describe` per test file (16 tests total): has_more true \u2192 note shown with exact text; false \u2192 hidden; plus hidden while loading and in the error state, matching the brief's visibility rule.\n\n**Verification (real results)**\n\n- `npx vitest run` on the four page tests: **4 files, 124 tests passed** (up from 108 before my additions).\n- `npx tsc --noEmit`: clean.\n- `npx eslint` on all eight files with `--max-warnings 0`: clean.\n- `git status --short`: exactly the eight allowed files, nothing else.\n\n**Not verified / notes:** no browser screenshot pass (not part of the done-test). The `act(...)` environment warnings in the Drivers test output are pre-existing (that file predates this change and doesn't set `IS_REACT_ACT_ENVIRONMENT`). No MCP context tools were needed \u2014 the brief's allow-list named the files exactly, so I read them directly.",
+      "commit": "4fa92db6"
+    }
+  },
+  "tests": [
+    {
+      "tests": 267,
+      "pass": 267,
+      "fail": 0,
+      "failed_names": [],
+      "parsed": true,
+      "compiled": true,
+      "reason": "",
+      "exit": 0,
+      "timed_out": false,
+      "green": true,
+      "first_run_failures": [],
+      "at": "2026-11-23 10:00",
+      "head": "4fa92db6"
+    }
+  ],
+  "reviews": [
+    {
+      "round": 1,
+      "report": "E:/scratch/swarm-reviews-truckopti\\truckopti-ultra-1\\REVIEW.md",
+      "head": "4fa92db6",
+      "at": "2026-11-23 10:00",
+      "codex_exit": 127,
+      "model": "gpt-6.2-sol",
+      "codex": "codex",
+      "verdict": "NO_REPORT",
+      "note": "could not start: [WinError 2] The system cannot find the file specified"
+    }
+  ],
+  "round": 0,
+  "planned_rounds": [],
+  "plan_seq": 0
+}

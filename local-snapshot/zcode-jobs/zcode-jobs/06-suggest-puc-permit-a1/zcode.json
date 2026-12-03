@@ -1,0 +1,26 @@
+{
+  "sessionId": "sess_0196c9a1-0f3e-43b1-a2b7-685f8c0be053",
+  "traceId": "0a0cb4e7-c982-4ee9-b759-80a4ea151922",
+  "turnId": "turn_06b15411-d9ee-4466-9fa4-e8bf95156568",
+  "response": "All done-tests pass and only the four allowed files changed. Work complete.\n\n**Summary**\n\nFiles changed (all in `frontend/src/lib/truckSelection/`):\n- **`scoreTrucks.ts`** — `TruckCandidate` gains optional `pucExpiry`/`permitExpiry` (YYYY-MM-DD; null/undefined never blocks), and two new hard filters excluding with reasons `PUC expired on <date>` / `Permit expired on <date>` when the date is strictly before the drop day — identical semantics to insurance/fitness, so an expiry exactly on the drop day stays valid. Header doc comment updated to name the new documents.\n- **`candidates.ts`** — `AssignableTruckInput` gains `pucExpiry`/`permitExpiry`; `candidateFromAssignableTruck` maps them through the same `dateOrNull` helper as insurance/fitness (blank string → null).\n- **`scoreTrucks.test.ts`** — new tests: PUC filter, permit filter, and expiry-on-drop-day + null/undefined never blocks.\n- **`candidates.test.ts`** — new tests: passthrough with blank-date handling, and two end-to-end tests where an expired PUC/permit date from the table excludes the truck through the scorer.\n\nOne existing test needed a minimal edit: the full-object `toEqual` in `candidates.test.ts` now expects `pucExpiry: null, permitExpiry: null`, because the mapper always returns those keys (`toEqual` compares non-undefined keys, so the test would fail otherwise). The assertion's intent is unchanged.\n\nVerification (run from `frontend/`, all exit 0): `npx vitest run src/lib/truckSelection src/pages/AgencyJobsPage` — 3 files, 102 tests passed; `npx tsc --noEmit -p .` — clean; `npx eslint src/lib/truckSelection --max-warnings 0` — clean.\n\nCould not verify / needs a follow-up outside my scope: the feature is not yet wired into the page. `AgencyJobsPage.tsx:140-151` calls `candidateFromAssignableTruck` without passing `d.puc_expiry`/`d.permit_expiry`, and its caveat at line 755 still reads \"Not checked here: PUC and permit expiry…\" (asserted by `AgencyJobsPage.test.ts:756`). That file is outside my allow list, so the filters stay dormant there until the master adds `pucExpiry: d.puc_expiry, permitExpiry: d.permit_expiry` and updates the caveat text with its test in one slice.\n\n```\nClosing report\nGoal: PUC and permit expiry block truck suggestions exactly like insurance and fitness\nPending before the goal: 1 point\n1. Wire pucExpiry/permitExpiry into AgencyJobsPage.tsx suggestion call and update the \"Not checked here\" caveat + its page test | owner: agent (master slice; file outside this brief) | for Prakash: approve the page-wiring slice, recommendation yes — it is the last step\nWaiting on Prakash: 0\nWorkspace: clean (only the 4 allowed files modified, verified via git status)\nDone this session: PUC/permit hard filters + mapping + 7 new tests, all done-tests exit 0\n```",
+  "usage": {
+    "source": "provider",
+    "modelRequestCount": 17,
+    "inputTokens": 1446678,
+    "outputTokens": 11472,
+    "totalTokens": 1458150,
+    "cacheReadTokens": 1353728,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+  },
+  "eventCount": 8103,
+  "projection": {
+    "status": "idle",
+    "turnCount": 1,
+    "totalTokenCount": 1458150,
+    "contextUsed": 93576,
+    "contextWindow": 200000
+  }
+}

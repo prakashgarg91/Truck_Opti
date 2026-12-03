@@ -1,0 +1,250 @@
+diff --git a/frontend/src/pages/AdminAgenciesPage.test.ts b/frontend/src/pages/AdminAgenciesPage.test.ts
+index 80b76884..0fed7119 100644
+--- a/frontend/src/pages/AdminAgenciesPage.test.ts
++++ b/frontend/src/pages/AdminAgenciesPage.test.ts
+@@ -593,3 +593,41 @@ describe('AdminAgenciesPage paging', () => {
+         expect(loadMoreButton()).toBeUndefined()
+     })
+ })
++
++describe('AdminAgenciesPage search/export scope note', () => {
++    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
++
++    beforeEach(() => {
++        vi.clearAllMocks()
++        vi.useFakeTimers({ shouldAdvanceTime: true })
++        vi.setSystemTime(new Date('2026-11-07T10:00:00Z'))
++        h.currentUser = { ...CURRENT_ADMIN }
++    })
++
++    it('shows the scope note next to the search box while has_more is true', async () => {
++        h.getSnapshot.mockResolvedValue({ agencies: [KAVERI, GANGA], counts: COUNTS, hasMore: true })
++        await mountPage()
++        expect(q('[role="status"]')?.textContent).toBe(NOTE)
++        expect(buttons(/^Load more$/)).toHaveLength(1)
++    })
++
++    it('hides the scope note when has_more is false', async () => {
++        h.getSnapshot.mockResolvedValue({ agencies: [KAVERI, GANGA], counts: COUNTS, hasMore: false })
++        await mountPage()
++        expect(q('[role="status"]')).toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note while loading', async () => {
++        h.getSnapshot.mockReturnValue(new Promise(() => {}))
++        await mountPage()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note in the error state', async () => {
++        h.getSnapshot.mockRejectedValue(new Error('network down'))
++        await mountPage()
++        expect(q('[data-testid="admin-load-error"]')).not.toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++})
+diff --git a/frontend/src/pages/AdminAgenciesPage.tsx b/frontend/src/pages/AdminAgenciesPage.tsx
+index f01d669f..7648172b 100644
+--- a/frontend/src/pages/AdminAgenciesPage.tsx
++++ b/frontend/src/pages/AdminAgenciesPage.tsx
+@@ -256,6 +256,11 @@ export default function AdminAgenciesPage() {
+               className="flex-1 bg-transparent text-sm text-slate-700 dark:text-slate-200 placeholder-slate-400 outline-none"
+             />
+           </div>
++          {!loading && !loadError && hasMore && (
++            <p role="status" className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
++              {'Search and export cover the rows loaded so far. Load more to include the rest.'}
++            </p>
++          )}
+         </div>
+       </div>
+ 
+diff --git a/frontend/src/pages/AdminContactPage.test.ts b/frontend/src/pages/AdminContactPage.test.ts
+index 0d7fb753..d234b986 100644
+--- a/frontend/src/pages/AdminContactPage.test.ts
++++ b/frontend/src/pages/AdminContactPage.test.ts
+@@ -321,3 +321,42 @@ describe('AdminContactPage Load more', () => {
+         expect(loadMoreButton()).toBeTruthy()
+     })
+ })
++
++describe('AdminContactPage search/export scope note', () => {
++    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
++
++    beforeEach(() => {
++        vi.resetAllMocks()
++        h.getContactInquiriesPage.mockImplementation(servePage)
++        h.resolveContactInquiry.mockResolvedValue(undefined)
++    })
++
++    it('shows the scope note under the filter tabs while has_more is true', async () => {
++        h.getContactInquiries.mockResolvedValue(inquiryRows(450))
++        await mountPage()
++        expect(q('[role="status"]')?.textContent).toBe(NOTE)
++        expect(loadMoreButton()).toBeTruthy()
++    })
++
++    it('hides the scope note when has_more is false', async () => {
++        h.getContactInquiries.mockResolvedValue(inquiryRows(199))
++        await mountPage()
++        expect(q('[role="status"]')).toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note while loading', async () => {
++        h.getContactInquiries.mockReturnValue(new Promise(() => {}))
++        await mountPage()
++        // the loading region is the only status role; the scope note stays absent
++        expect(q('[role="status"]')?.getAttribute('aria-label')).toBe('Loading contact inquiries')
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note in the error state', async () => {
++        h.getContactInquiries.mockRejectedValue(new Error('network down'))
++        await mountPage()
++        expect(q('[data-testid="admin-load-error"]')).toBeTruthy()
++        expect(text()).not.toContain('Search and export cover')
++    })
++})
+diff --git a/frontend/src/pages/AdminContactPage.tsx b/frontend/src/pages/AdminContactPage.tsx
+index 25c1efea..c76e92c4 100644
+--- a/frontend/src/pages/AdminContactPage.tsx
++++ b/frontend/src/pages/AdminContactPage.tsx
+@@ -133,6 +133,11 @@ export default function AdminContactPage() {
+           </button>
+         ))}
+       </div>
++      {!loading && !loadError && hasMore && (
++        <p role="status" className="text-xs text-slate-500 dark:text-slate-400">
++          {'Search and export cover the rows loaded so far. Load more to include the rest.'}
++        </p>
++      )}
+ 
+       {/* List */}
+       {loading ? (
+diff --git a/frontend/src/pages/AdminDriversPage.test.ts b/frontend/src/pages/AdminDriversPage.test.ts
+index cfbd37bb..5c59b908 100644
+--- a/frontend/src/pages/AdminDriversPage.test.ts
++++ b/frontend/src/pages/AdminDriversPage.test.ts
+@@ -678,3 +678,42 @@ describe('AdminDriversPage Load more', () => {
+         expect(loadMoreButton()).toBeUndefined()
+     })
+ })
++
++describe('AdminDriversPage search/export scope note', () => {
++    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
++
++    beforeEach(() => {
++        vi.useFakeTimers({ shouldAdvanceTime: true })
++        vi.setSystemTime(PINNED_NOW)
++        vi.clearAllMocks()
++        h.getDriversPage.mockImplementation(servePage)
++    })
++
++    it('shows the scope note next to the search box and CSV export while has_more is true', async () => {
++        h.getDriversByStatus.mockResolvedValue(driverRows(450))
++        await mountPage()
++        expect(q('[role="status"]')?.textContent).toBe(NOTE)
++        expect(exact('CSV')).toHaveLength(1)
++        expect(loadMoreButton()?.textContent).toBe('Load more')
++    })
++
++    it('hides the scope note when has_more is false', async () => {
++        h.getDriversByStatus.mockResolvedValue(driverRows(199))
++        await mountPage()
++        expect(q('[role="status"]')).toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note while loading', async () => {
++        h.getDriversByStatus.mockReturnValue(new Promise(() => {}))
++        await mountPage()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note in the error state', async () => {
++        h.getDriversByStatus.mockRejectedValue(new Error('network down'))
++        await mountPage()
++        expect(q('[data-testid="admin-load-error"]')).not.toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++})
+diff --git a/frontend/src/pages/AdminDriversPage.tsx b/frontend/src/pages/AdminDriversPage.tsx
+index 27f4833d..0f0c8b52 100644
+--- a/frontend/src/pages/AdminDriversPage.tsx
++++ b/frontend/src/pages/AdminDriversPage.tsx
+@@ -277,6 +277,11 @@ export default function AdminDriversPage() {
+           placeholder="Search by name, phone, city..."
+           className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary-500 outline-none text-sm" />
+       </div>
++      {!loading && !loadError && hasMore && (
++        <p role="status" className="text-xs text-slate-500 dark:text-slate-400">
++          {'Search and export cover the rows loaded so far. Load more to include the rest.'}
++        </p>
++      )}
+ 
+       {/* List */}
+       {loading ? (
+diff --git a/frontend/src/pages/AdminUsersPage.test.ts b/frontend/src/pages/AdminUsersPage.test.ts
+index cd238b85..7c79ed5f 100644
+--- a/frontend/src/pages/AdminUsersPage.test.ts
++++ b/frontend/src/pages/AdminUsersPage.test.ts
+@@ -597,3 +597,41 @@ describe('AdminUsersPage paging', () => {
+         expect(loadMoreButton()).toBeDefined()
+     })
+ })
++
++describe('AdminUsersPage search/export scope note', () => {
++    const NOTE = 'Search and export cover the rows loaded so far. Load more to include the rest.'
++
++    beforeEach(() => {
++        vi.clearAllMocks()
++        vi.useFakeTimers({ shouldAdvanceTime: true })
++        vi.setSystemTime(new Date('2026-11-07T10:00:00Z'))
++        h.currentUser = { ...CURRENT_ADMIN }
++    })
++
++    it('shows the scope note next to the search box while has_more is true', async () => {
++        h.getAdminUsersPage.mockResolvedValue({ users: USERS, hasMore: true })
++        await mountPage()
++        expect(q('[role="status"]')?.textContent).toBe(NOTE)
++        expect(buttons(/^Load more$/)).toHaveLength(1)
++    })
++
++    it('hides the scope note when has_more is false', async () => {
++        h.getAdminUsersPage.mockResolvedValue({ users: USERS, hasMore: false })
++        await mountPage()
++        expect(q('[role="status"]')).toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note while loading', async () => {
++        h.getAdminUsersPage.mockReturnValue(new Promise(() => {}))
++        await mountPage()
++        expect(text()).not.toContain('Search and export cover')
++    })
++
++    it('hides the scope note in the error state', async () => {
++        h.getAdminUsersPage.mockRejectedValue(new Error('network down'))
++        await mountPage()
++        expect(q('[data-testid="admin-load-error"]')).not.toBeNull()
++        expect(text()).not.toContain('Search and export cover')
++    })
++})
+diff --git a/frontend/src/pages/AdminUsersPage.tsx b/frontend/src/pages/AdminUsersPage.tsx
+index aafb390f..af9383a6 100644
+--- a/frontend/src/pages/AdminUsersPage.tsx
++++ b/frontend/src/pages/AdminUsersPage.tsx
+@@ -263,6 +263,11 @@ export default function AdminUsersPage() {
+           ))}
+         </div>
+       </div>
++      {!loading && !loadError && hasMore && (
++        <p role="status" className="mb-6 text-xs text-slate-500 dark:text-slate-400">
++          {'Search and export cover the rows loaded so far. Load more to include the rest.'}
++        </p>
++      )}
+ 
+       {/* Users List */}
+       {loading ? (

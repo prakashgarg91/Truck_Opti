@@ -1,0 +1,19 @@
+{
+  "id": "10-fleet-availability-lib-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\10-fleet-availability-lib-a1\\wt",
+  "baseline": "032f25393cbff0893874a740c43d7d0a283b13b9",
+  "pid": 26720,
+  "allow": [
+    "frontend/src/lib/fleetAvailability.ts",
+    "frontend/src/lib/fleetAvailability.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796099059.8030581,
+  "state": "DONE",
+  "plan": "start"
+}

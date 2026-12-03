@@ -1,0 +1,16 @@
+{
+  "id": "plan-truckopti-p1-r1-s1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-p1\\plan-truckopti-p1-r1-s1\\wt",
+  "baseline": "da5eec03e8a6738099b8198c058c430f7a26ebef",
+  "pid": 44804,
+  "allow": [],
+  "check": null,
+  "readonly": true,
+  "timeout": 900,
+  "started": 1796011017.6527653,
+  "state": "DONE",
+  "plan": "start"
+}

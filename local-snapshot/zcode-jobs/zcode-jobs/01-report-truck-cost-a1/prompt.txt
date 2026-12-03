@@ -1,0 +1,23 @@
+allow: frontend/src/lib/reports/truckCostReport.ts, frontend/src/lib/reports/truckCostReport.test.ts
+Goal: a pure function `truckCostReport(input)` returning one row per truck for a date range (from,to as YYYY-MM-DD, inclusive): litres, fuel cost, other expenses cost, tyre purchase cost for tyres fitted on that truck in the range, total cost, km run (max odometer minus min odometer across that truck's fuel logs in the range, 0 if fewer than 2), cost per km (null when km is 0), plus a totals row. Inputs are the existing row types: FuelLogRow, TruckRow, TyreRow, TyreEventRow from frontend/src/services/agencyFleetCareApi.ts and ExpenseRow from frontend/src/services/agencyExpensesApi.ts (read both to see the exact fields, units and whether money is paise or rupees, and convert to rupees with two decimals). Also export `truckCostReportCsv(report)` returning CSV text (header row, one row per truck, totals row) using csvSafe from frontend/src/lib/accounting/csvSafe.ts so values starting with = + - @ are neutralised. Tests: empty input, a truck with no activity still listed with zeros, date range filtering at both boundaries, cost per km maths, CSV escaping of a truck RC containing a comma and one starting with '='.
+
+Rules: work only in frontend/ files listed in `allow`. Read the named existing files first and follow their style (TypeScript, 2-space, no semicolons, tests are *.test.ts using vitest; React tests use createElement, not tsx). No new npm dependencies. No network calls. Pure functions must be deterministic and never throw on empty or malformed input. Money in the app is rupees (numbers) unless the source type says paise. Done-test (run from the frontend folder, all must exit 0): npx vitest run src/lib/reports/truckCostReport; `npx tsc --noEmit -p .`; `npx eslint src/lib/reports/truckCostReport.ts src/lib/reports/truckCostReport.test.ts --max-warnings 0`.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-swarm3 (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-swarm3); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: frontend/src/lib/reports/truckCostReport.ts, frontend/src/lib/reports/truckCostReport.test.ts.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

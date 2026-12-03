@@ -1,0 +1,21 @@
+{
+  "id": "04-admin-driver-docs-columns-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-truckopti\\04-admin-driver-docs-columns-a1\\wt",
+  "baseline": "0b004887bf07ce4acf99980cf67fd893a5f0b88d",
+  "pid": 37744,
+  "allow": [
+    "frontend/src/services/adminSupabaseApi.ts",
+    "frontend/src/services/adminSupabaseApi.test.ts",
+    "frontend/src/pages/AdminDriverDetailPage.tsx",
+    "frontend/src/pages/AdminDriverDetailPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795407580.1626961,
+  "state": "DONE",
+  "plan": "coding"
+}

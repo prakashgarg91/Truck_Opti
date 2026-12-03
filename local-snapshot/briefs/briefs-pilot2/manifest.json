@@ -1,0 +1,55 @@
+{
+  "name": "truckopti-p1",
+  "integration_repo": "E:/scratch/truckopti-ultra",
+  "jobs_dir": "E:/scratch/zcode-jobs-p1",
+  "tmp": "E:/tmp",
+  "concurrency": 2,
+  "stagger_s": 50,
+  "max_attempts": 3,
+  "job_timeout_s": 2700,
+  "test": {
+    "cmd": "node -e 0",
+    "cwd": ".",
+    "timeout_s": 1800
+  },
+  "review": {
+    "base": "E:/scratch/truckopti-base3",
+    "dir": "E:/scratch/swarm-reviews-p1",
+    "minutes": 25,
+    "codex": "E:/tools/codex-latest/node_modules/.bin/codex.cmd",
+    "model": "gpt-6.2-sol"
+  },
+  "jobs": [
+    {
+      "id": "01-starter-limits",
+      "brief": "D:/tmp/briefs-pilot2/01-starter-limits.md",
+      "depends": [],
+      "allow": [
+        "supabase/migrations/20261129000000_starter_limits.sql",
+        "scripts/subscription_starter_limits.db.test.mjs",
+        "scripts/subscription_limits.db.test.mjs",
+        "scripts/subscription_agency.db.test.mjs",
+        "scripts/subscription_journey.db.test.mjs",
+        "scripts/subscription_activation.db.test.mjs",
+        "scripts/subscription_webhook.db.test.mjs",
+        "scripts/subscription_write_guards.db.test.mjs",
+        "scripts/subscription_no_gst.db.test.mjs",
+        "scripts/admin_billing_ops.db.test.mjs",
+        "scripts/customer_journey_isolation.db.test.mjs",
+        "frontend/src/config/pricing.ts",
+        "frontend/src/config/pricing.test.ts",
+        "frontend/src/types/database.types.ts",
+        "docs/TO-152-rulings.md"
+      ]
+    }
+  ],
+  "workdir": ".",
+  "land": {
+    "target_repo": "D:/Github/Truck_Opti",
+    "base_commit": "5c54d9de46ee056d25c742f80a27617695d517f9",
+    "test_cmd": "node -e 0",
+    "message": "feat: truckopti-p1 (swarm landing)",
+    "base_tree": "E:/scratch/truckopti-base3/.",
+    "lock_cmd": "node -e 0"
+  }
+}

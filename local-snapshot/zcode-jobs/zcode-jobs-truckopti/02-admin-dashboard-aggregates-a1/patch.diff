@@ -1,0 +1,45 @@
+diff --git a/supabase/functions/admin-portal-dashboard/index.ts b/supabase/functions/admin-portal-dashboard/index.ts
+index f744d918..af0cf0be 100644
+--- a/supabase/functions/admin-portal-dashboard/index.ts
++++ b/supabase/functions/admin-portal-dashboard/index.ts
+@@ -13,6 +13,40 @@ type DashboardRequest = { action: 'snapshot'; limit?: number }
+ /** Upper bound on recent-activity rows, so a large client limit cannot pull unbounded data. */
+ const MAX_RECENT_ROWS = 200
+ 
++/** PostgREST caps every response at max_rows (1000 in supabase/config.toml); page size matches that cap. */
++const PAGE_SIZE = 1000
++/** Refuse to summarise beyond this many pages per table rather than return a wrong total. */
++const MAX_PAGES = 200
++
++type PagedQuery = { data: any[] | null; error: any }
++
++/**
++ * Reads a query's full result set in stable primary-key pages (`.order('id').range(from, to)`),
++ * accumulating in memory and stopping at the first short page, so whole-table sums stay correct
++ * past the PostgREST row cap.
++ */
++async function fetchAllPages(buildPage: (from: number, to: number) => PromiseLike<PagedQuery>): Promise<PagedQuery> {
++  const rows: any[] = []
++
++  for (let page = 0; page < MAX_PAGES; page += 1) {
++    const from = page * PAGE_SIZE
++    const res = await buildPage(from, from + PAGE_SIZE - 1)
++
++    if (res.error) {
++      return { data: null, error: res.error }
++    }
++
++    const chunk = res.data ?? []
++    rows.push(...chunk)
++
++    if (chunk.length < PAGE_SIZE) {
++      return { data: rows, error: null }
++    }
++  }
++
++  throw new RequestError('Dashboard data is too large to summarise right now.', 500)
++}
++
+ async function readJsonBody(req: Request): Promise<unknown> {
+   try {
+     return await req.json()

@@ -1,0 +1,19 @@
+{
+  "id": "09-auto-plan-ui-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\09-auto-plan-ui-a1\\wt",
+  "baseline": "08ae6f28e8c5a907b62aca588af679c245d33153",
+  "pid": 23168,
+  "allow": [
+    "frontend/src/pages/AgencyJobsPage.tsx",
+    "frontend/src/pages/AgencyJobsPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796099494.1901765,
+  "state": "DONE",
+  "plan": "start"
+}

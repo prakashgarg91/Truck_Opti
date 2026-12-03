@@ -1,0 +1,23 @@
+{
+  "id": "05-leftover-sale-orders-3d-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-truckopti\\05-leftover-sale-orders-3d-a1\\wt",
+  "baseline": "426a1ce617adc2fb46fe33c0c31ca7b9ba3ccd5d",
+  "pid": 3392,
+  "allow": [
+    "frontend/src/pages/SaleOrdersPage.tsx",
+    "frontend/src/pages/SaleOrdersPage.test.ts",
+    "frontend/src/pages/Dashboard.tsx",
+    "frontend/src/pages/Dashboard.test.ts",
+    "frontend/src/pages/LandingPage.tsx",
+    "frontend/src/pages/LandingPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795407740.9238834,
+  "state": "DONE",
+  "plan": "coding"
+}

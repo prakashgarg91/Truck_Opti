@@ -1,0 +1,5 @@
+[
+{"file":"frontend/src/pages/LandingPage.test.ts","old":"expect(document.title).toBe('TruckOpti - Smart Logistics')","new":"expect(document.title).toBe('TruckOpti: Load Planning and Dispatch for Indian Transport Agencies')"},
+{"file":"frontend/src/pages/LandingPage.test.ts","old":"expect(text()).toContain('3D bin packing with three optimisation methods')","new":"expect(text()).toContain('3D bin packing heuristics with a 3D view of each truck load')"},
+{"file":"frontend/src/pages/LandingPage.test.ts","old":"        expect(body).not.toContain('Takes under 2 minutes')\n","new":"        expect(body).not.toContain('Takes under 2 minutes')\n        expect(body).not.toMatch(/in real time|Always-on|high-volume|warehouse|packing intelligence|live field visibility|Straight-line routes with estimated toll/i)\n"}
+]

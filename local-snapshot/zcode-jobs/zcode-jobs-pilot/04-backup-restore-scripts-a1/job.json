@@ -1,0 +1,21 @@
+{
+  "id": "04-backup-restore-scripts-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-pilot\\04-backup-restore-scripts-a1\\wt",
+  "baseline": "270c91a47f6ea1fbb4749fe5fe66c615a7b4d66b",
+  "pid": 40992,
+  "allow": [
+    "scripts/prod/backup_db.mjs",
+    "scripts/prod/restore_db.mjs",
+    "scripts/prod/backup_restore.test.mjs",
+    "docs/BACKUP-AND-RESTORE.md"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795935168.5423605,
+  "state": "DONE",
+  "plan": "start"
+}

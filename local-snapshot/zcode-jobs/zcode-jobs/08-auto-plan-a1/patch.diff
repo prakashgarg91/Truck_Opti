@@ -1,0 +1,349 @@
+diff --git a/frontend/src/lib/truckSelection/autoPlan.test.ts b/frontend/src/lib/truckSelection/autoPlan.test.ts
+new file mode 100644
+index 00000000..9656b065
+--- /dev/null
++++ b/frontend/src/lib/truckSelection/autoPlan.test.ts
+@@ -0,0 +1,185 @@
++import { describe, expect, it } from 'vitest'
++import { autoPlan, type PlannableOrder } from './autoPlan'
++import type { TruckCandidate } from './scoreTrucks'
++
++function order(over: Partial<PlannableOrder> & { orderId: string }): PlannableOrder {
++  return {
++    weightKg: 2000,
++    volumeCbm: null,
++    pickup: { city: 'Mumbai' },
++    drop: { city: 'Pune' },
++    requiredType: null,
++    pickupAt: '2026-11-10T06:00:00Z',
++    dropBy: null,
++    ...over,
++  }
++}
++
++function truck(over: Partial<TruckCandidate> & { id: string }): TruckCandidate {
++  return {
++    type: null,
++    status: 'available',
++    capacityKg: 3000,
++    reservedWindows: [],
++    location: null,
++    homeBase: null,
++    ...over,
++  }
++}
++
++describe('autoPlan assignment', () => {
++  it('plans heaviest first and sends the leftover orders to unassigned when there are more orders than trucks', () => {
++    const result = autoPlan(
++      [order({ orderId: 'o1', weightKg: 2800 }), order({ orderId: 'o2', weightKg: 2300 }), order({ orderId: 'o3', weightKg: 1000 })],
++      [truck({ id: 't1', capacityKg: 3000 }), truck({ id: 't2', capacityKg: 2400 })]
++    )
++    expect(result.assignments.map((a) => [a.orderId, a.truckId])).toEqual([
++      ['o1', 't1'],
++      ['o2', 't2'],
++    ])
++    expect(result.unassigned).toEqual([
++      { orderId: 'o3', reason: 'No free truck left: 2 trucks were taken by heavier orders in this plan' },
++    ])
++  })
++
++  it('never books the same truck twice in one plan', () => {
++    const result = autoPlan(
++      [1, 2, 3, 4].map((n) => order({ orderId: `o${n}`, weightKg: 100 * n })),
++      [truck({ id: 'only', capacityKg: 3000 })]
++    )
++    const truckIds = result.assignments.map((a) => a.truckId)
++    expect(truckIds).toEqual(['only'])
++    expect(new Set(truckIds).size).toBe(truckIds.length)
++  })
++
++  it('gives the single truck to the heaviest order, not to the small one that arrived first', () => {
++    const result = autoPlan(
++      [order({ orderId: 'light', weightKg: 800 }), order({ orderId: 'heavy', weightKg: 2500 })],
++      [truck({ id: 'solo', capacityKg: 3000 })]
++    )
++    expect(result.assignments).toEqual([
++      {
++        orderId: 'heavy',
++        truckId: 'solo',
++        reasons: [
++          'Carries 83% of rated capacity (2,500 kg of 3,000 kg)',
++          'Truck location not recorded, so deadhead distance to pickup is unknown',
++          'Return distance from drop to home base is unknown',
++        ],
++      },
++    ])
++    expect(result.unassigned).toEqual([
++      { orderId: 'light', reason: 'No free truck left: 1 truck was taken by heavier orders in this plan' },
++    ])
++  })
++
++  it('carries rankTrucks reasons for the truck that was taken', () => {
++    const result = autoPlan([order({ orderId: 'o1', weightKg: 2800 })], [truck({ id: 't1', capacityKg: 3000 })])
++    expect(result.assignments[0].reasons[0]).toBe('Carries 93% of rated capacity (2,800 kg of 3,000 kg)')
++  })
++})
++
++describe('autoPlan busy trucks', () => {
++  it('excludes busy trucks up front and names them with the busy reason', () => {
++    const result = autoPlan([order({ orderId: 'o1' })], [truck({ id: 't1', label: 'Ashok • MH01' })], {
++      busyTruckIds: new Set(['t1']),
++    })
++    expect(result.assignments).toEqual([])
++    expect(result.unassigned).toEqual([{ orderId: 'o1', reason: 'Ashok • MH01: Already on a job' }])
++  })
++
++  it('accepts busyTruckIds as an array as well as a set', () => {
++    const result = autoPlan([order({ orderId: 'o1' })], [truck({ id: 't1' })], { busyTruckIds: ['t1'] })
++    expect(result.unassigned).toEqual([{ orderId: 'o1', reason: 't1: Already on a job' }])
++  })
++
++  it('mixes the exhaustion reason with the busy reason when the free pool ran out', () => {
++    const result = autoPlan(
++      [order({ orderId: 'o1', weightKg: 2000 }), order({ orderId: 'o2', weightKg: 1500 })],
++      [truck({ id: 't1' }), truck({ id: 't2', capacityKg: 2400 })],
++      { busyTruckIds: new Set(['t1']) }
++    )
++    expect(result.assignments.map((a) => [a.orderId, a.truckId])).toEqual([['o1', 't2']])
++    expect(result.unassigned).toEqual([
++      {
++        orderId: 'o2',
++        reason: 'No free truck left: 1 truck was taken by heavier orders in this plan. t1: Already on a job',
++      },
++    ])
++  })
++})
++
++describe('autoPlan empty and malformed input', () => {
++  it('returns empty results for empty or null inputs without throwing', () => {
++    expect(autoPlan([], [])).toEqual({ assignments: [], unassigned: [] })
++    expect(autoPlan(null, null)).toEqual({ assignments: [], unassigned: [] })
++    expect(autoPlan(undefined, undefined, {})).toEqual({ assignments: [], unassigned: [] })
++  })
++
++  it('explains an order when the fleet itself is empty', () => {
++    const result = autoPlan([order({ orderId: 'o1' })], [])
++    expect(result.assignments).toEqual([])
++    expect(result.unassigned).toEqual([
++      { orderId: 'o1', reason: 'No trucks in the fleet yet. Add a vehicle before assigning a job.' },
++    ])
++  })
++
++  it('lands a malformed order in unassigned instead of throwing', () => {
++    const result = autoPlan([order({ orderId: 'bad', weightKg: 0 })], [truck({ id: 't1' })])
++    expect(result.assignments).toEqual([])
++    expect(result.unassigned).toEqual([
++      {
++        orderId: 'bad',
++        reason: 'The order weight is not recorded, so trucks cannot be checked for capacity.',
++      },
++    ])
++  })
++})
++
++describe('autoPlan determinism', () => {
++  const fleet = [truck({ id: 't1', capacityKg: 3000 }), truck({ id: 't2', capacityKg: 2400 }), truck({ id: 't3', capacityKg: 1000 })]
++  const orders = [
++    order({ orderId: 'd', weightKg: 100 }),
++    order({ orderId: 'c', weightKg: 900 }),
++    order({ orderId: 'b', weightKg: 2300 }),
++    order({ orderId: 'a', weightKg: 2800 }),
++  ]
++
++  it('returns an identical plan on repeated calls with the same input', () => {
++    expect(autoPlan(orders, fleet)).toEqual(autoPlan(orders, fleet))
++  })
++
++  it('gives the same plan whatever order the inputs arrive in', () => {
++    expect(autoPlan([...orders].reverse(), [...fleet].reverse())).toEqual(autoPlan(orders, fleet))
++  })
++})
++
++describe('autoPlan unassigned reasons', () => {
++  it('carries rankTrucks split suggestion for an order too heavy for every truck', () => {
++    const result = autoPlan(
++      [order({ orderId: 'h', weightKg: 12000 })],
++      [truck({ id: 'a', capacityKg: 3000 }), truck({ id: 'b', capacityKg: 5000 })]
++    )
++    expect(result.assignments).toEqual([])
++    expect(result.unassigned).toEqual([
++      {
++        orderId: 'h',
++        reason: 'No single truck can carry 12,000 kg. The eligible fleet covers 8,000 kg, short by 4,000 kg.',
++      },
++    ])
++  })
++
++  it('carries rankTrucks exclusion reasons when trucks fail other rules', () => {
++    const result = autoPlan(
++      [order({ orderId: 'typed', requiredType: 'eicher_14ft' })],
++      [truck({ id: 't1', type: 'eicher_17ft' }), truck({ id: 't2', type: 'volvo_40ft' })]
++    )
++    expect(result.unassigned).toEqual([
++      {
++        orderId: 'typed',
++        reason:
++          't1: Vehicle type is eicher_17ft, the job needs eicher_14ft | t2: Vehicle type is volvo_40ft, the job needs eicher_14ft',
++      },
++    ])
++  })
++})
+diff --git a/frontend/src/lib/truckSelection/autoPlan.ts b/frontend/src/lib/truckSelection/autoPlan.ts
+new file mode 100644
+index 00000000..2f032faf
+--- /dev/null
++++ b/frontend/src/lib/truckSelection/autoPlan.ts
+@@ -0,0 +1,152 @@
++import {
++  rankTrucks,
++  type RankOptions,
++  type RankResult,
++  type RankedTruck,
++  type TruckCandidate,
++  type TruckOrder,
++} from './scoreTrucks'
++
++/**
++ * One-shot dispatch proposal: a truck for every order that can get one, without
++ * double-booking. Pure library: no I/O, no clock reads, no randomness, and it
++ * never throws on empty or malformed input (rows without a usable id are
++ * skipped, the way busyTrucks skips them).
++ *
++ * Orders are planned heaviest first so the biggest loads claim the fleet before
++ * the small ones. Each order is ranked with rankTrucks against the trucks still
++ * free in this plan, takes the top-ranked truck, and that truck then leaves the
++ * pool (one order per truck per plan). Truck ties break inside rankTrucks by
++ * truck id; equal-weight orders plan in orderId order, so the same input always
++ * gives the same plan and both output lists follow that heaviest-first order.
++ *
++ * Trucks whose ids are in options.busyTruckIds (the set busyTruckIds from
++ * busyTrucks.ts returns) never enter the pool. When an order misses only
++ * because such a truck is busy, its unassigned reason names the truck with
++ * 'Already on a job'.
++ */
++
++export interface PlannableOrder extends TruckOrder {
++  readonly orderId: string
++}
++
++export interface AutoPlanOptions extends RankOptions {
++  /** Trucks already committed to an active job (busyTruckIds from busyTrucks.ts). */
++  readonly busyTruckIds?: ReadonlySet<string> | readonly string[] | null
++}
++
++export interface AutoPlanAssignment {
++  readonly orderId: string
++  readonly truckId: string
++  /** rankTrucks' reasons for the truck that was taken. */
++  readonly reasons: readonly string[]
++}
++
++export interface AutoPlanUnassigned {
++  readonly orderId: string
++  readonly reason: string
++}
++
++export interface AutoPlanResult {
++  readonly assignments: readonly AutoPlanAssignment[]
++  readonly unassigned: readonly AutoPlanUnassigned[]
++}
++
++function compareTextAsc(a: string, b: string): number {
++  return a < b ? -1 : a > b ? 1 : 0
++}
++
++/** Sort weight that treats a missing or unreadable weight as zero. */
++function weightOf(order: PlannableOrder): number {
++  return Number.isFinite(order.weightKg) ? order.weightKg : 0
++}
++
++function usableId(value: unknown): value is string {
++  return typeof value === 'string' && value.trim() !== ''
++}
++
++function toBusySet(value: AutoPlanOptions['busyTruckIds']): ReadonlySet<string> {
++  if (value instanceof Set) return value
++  if (Array.isArray(value)) return new Set(value.filter((id): id is string => usableId(id)))
++  return new Set<string>()
++}
++
++/**
++ * Why one order could not be placed: the split proposal or the per-truck
++ * exclusion reasons from ranking the free pool, then the pool state (trucks
++ * taken by heavier orders), then every busy truck that would have been
++ * suggested had its driver been free.
++ */
++function unassignedReason(
++  rank: RankResult,
++  freeCount: number,
++  truckCount: number,
++  takenCount: number,
++  busyQualified: readonly RankedTruck[]
++): string {
++  const parts: string[] = []
++  if (rank.split !== null) {
++    parts.push(rank.split.explanation)
++  } else if (rank.excluded.length > 0) {
++    parts.push(rank.excluded.map((e) => `${e.label}: ${e.reasons.join('; ')}`).join(' | '))
++  } else if (freeCount > 0 || truckCount === 0) {
++    // Free trucks existed yet not one was excluded (so the order itself is
++    // unusable), or there is no fleet at all: rankTrucks' explanation covers both.
++    if (rank.explanation !== null) parts.push(rank.explanation)
++  } else if (takenCount > 0) {
++    parts.push(
++      `No free truck left: ${takenCount} ${takenCount === 1 ? 'truck was' : 'trucks were'} taken by heavier orders in this plan`
++    )
++  } else if (busyQualified.length === 0) {
++    parts.push('Every truck in the fleet is already on a job')
++  }
++  for (const truck of busyQualified) parts.push(`${truck.label}: Already on a job`)
++  return parts.length > 0 ? parts.join('. ') : 'No truck is available for this order.'
++}
++
++/**
++ * Proposes a truck for many orders at once. Heaviest order first, each against
++ * the trucks still free in this plan; the top-ranked truck is assigned and
++ * removed from the pool. Deterministic, and malformed rows never throw.
++ */
++export function autoPlan(
++  orders: readonly PlannableOrder[] | null | undefined,
++  trucks: readonly TruckCandidate[] | null | undefined,
++  options: AutoPlanOptions = {}
++): AutoPlanResult {
++  const orderList = (Array.isArray(orders) ? orders : []).filter((o) => usableId(o?.orderId))
++  const truckList = (Array.isArray(trucks) ? trucks : []).filter((t) => usableId(t?.id))
++  const busy = toBusySet(options.busyTruckIds)
++
++  const freePool: TruckCandidate[] = []
++  const busyTrucks: TruckCandidate[] = []
++  for (const truck of truckList) {
++    if (busy.has(truck.id)) busyTrucks.push(truck)
++    else freePool.push(truck)
++  }
++
++  const queue = [...orderList].sort(
++    (a, b) => weightOf(b) - weightOf(a) || compareTextAsc(a.orderId, b.orderId)
++  )
++
++  const assignments: AutoPlanAssignment[] = []
++  const unassigned: AutoPlanUnassigned[] = []
++
++  for (const order of queue) {
++    const rank = rankTrucks(order, freePool, options)
++    if (rank.ranked.length > 0) {
++      const top = rank.ranked[0]
++      assignments.push({ orderId: order.orderId, truckId: top.truckId, reasons: top.reasons })
++      const takenIndex = freePool.findIndex((t) => t.id === top.truckId)
++      if (takenIndex >= 0) freePool.splice(takenIndex, 1)
++      continue
++    }
++    const busyQualified = busyTrucks.length > 0 ? rankTrucks(order, busyTrucks, options).ranked : []
++    unassigned.push({
++      orderId: order.orderId,
++      reason: unassignedReason(rank, freePool.length, truckList.length, assignments.length, busyQualified),
++    })
++  }
++
++  return { assignments, unassigned }
++}

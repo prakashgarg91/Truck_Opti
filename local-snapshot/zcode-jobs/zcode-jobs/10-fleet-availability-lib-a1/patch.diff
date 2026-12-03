@@ -1,0 +1,588 @@
+diff --git a/frontend/src/lib/fleetAvailability.test.ts b/frontend/src/lib/fleetAvailability.test.ts
+new file mode 100644
+index 00000000..a04c2e01
+--- /dev/null
++++ b/frontend/src/lib/fleetAvailability.test.ts
+@@ -0,0 +1,283 @@
++import { describe, expect, it } from 'vitest'
++import type { AssignableTruckRpcRow } from '../services/agencyPortalApi'
++import type { TruckCandidate } from './truckSelection/scoreTrucks'
++import {
++  classifyTrucks,
++  type FleetAvailabilitySummary,
++  type FleetTruckInput,
++  summarise,
++} from './fleetAvailability'
++
++/** 2026-12-01T10:00Z: today is 2026-12-01, so today+30 days is 2026-12-31. */
++const NOW = '2026-12-01T10:00:00.000Z'
++
++function truck(over: Partial<FleetTruckInput> = {}): FleetTruckInput {
++  return { id: 'truck-1', ...over }
++}
++
++describe('classifyTrucks', () => {
++  it('returns one row per truck in input order, and nothing for empty or missing input', () => {
++    expect(classifyTrucks([], NOW, [])).toEqual([])
++    expect(classifyTrucks(null, NOW, null)).toEqual([])
++    expect(classifyTrucks(undefined, NOW, undefined)).toEqual([])
++    expect(classifyTrucks([truck({ id: 'a' }), truck({ id: 'b' })], NOW, []).map((r) => r.truckId)).toEqual(['a', 'b'])
++  })
++
++  it('classifies a ready truck as available with its capacity', () => {
++    expect(classifyTrucks([truck({ capacityKg: 3000 })], NOW, [])).toEqual([
++      {
++        truckId: 'truck-1',
++        state: 'available',
++        reason: 'Ready for dispatch',
++        capacityKg: 3000,
++        nextFreeAt: null,
++        docsExpiringSoon: [],
++      },
++    ])
++  })
++
++  it('accepts TruckCandidate rows (camelCase) and marks a covering reservation reserved', () => {
++    const candidate: TruckCandidate = {
++      id: 'truck-candidate',
++      type: 'tata_407',
++      status: 'available',
++      capacityKg: 1000,
++      reservedWindows: [{ start: '2026-12-01T08:00:00.000Z', end: '2026-12-01T12:00:00.000Z' }],
++    }
++    const rows = classifyTrucks([candidate], NOW, [])
++    expect(rows[0]).toMatchObject({ state: 'reserved', nextFreeAt: '2026-12-01T12:00:00.000Z' })
++    expect(rows[0].reason).toBe('Reserved until 2026-12-01T12:00:00.000Z')
++    // A Date instance means the same instant as the ISO string.
++    expect(classifyTrucks([candidate], new Date(NOW), [])[0].state).toBe('reserved')
++  })
++
++  it('accepts AssignableTruckRpcRow rows (snake_case) with the payload as a string', () => {
++    const rpc: AssignableTruckRpcRow = {
++      truck_id: 'truck-rpc',
++      vehicle_type: 'eicher_14ft',
++      rc_number: 'MH01AB1234',
++      payload_kg: '5000',
++      is_available: false,
++      maintenance_blocked: false,
++      maintenance_blocked_until: null,
++      insurance_expiry: '2026-12-15',
++      fitness_expiry: null,
++      permit_expiry: null,
++      puc_expiry: null,
++      driver_id: null,
++      driver_full_name: null,
++      driver_phone: null,
++      driver_rating: null,
++      reserved_windows: [{ start: '2026-12-05T09:00:00.000Z', end: '2026-12-06T09:00:00.000Z' }],
++    }
++    // The 12-05 reservation does not cover now, so is_available false decides.
++    expect(classifyTrucks([rpc], NOW, [])).toEqual([
++      {
++        truckId: 'truck-rpc',
++        state: 'unavailable',
++        reason: 'Truck is inactive',
++        capacityKg: 5000,
++        nextFreeAt: null,
++        docsExpiringSoon: [{ kind: 'insurance', expiry: '2026-12-15' }],
++      },
++    ])
++  })
++
++  it('marks maintenance from the candidate flag, the effective RPC flag or the candidate status', () => {
++    expect(classifyTrucks([truck({ maintenanceBlocked: true })], NOW, [])[0].state).toBe('maintenance')
++    expect(classifyTrucks([truck({ maintenance_blocked: true })], NOW, [])[0].state).toBe('maintenance')
++    expect(classifyTrucks([truck({ status: 'maintenance' })], NOW, [])[0].state).toBe('maintenance')
++    const until = classifyTrucks(
++      [truck({ maintenance_blocked: true, maintenance_blocked_until: '2026-12-03T18:00:00.000Z' })],
++      NOW,
++      []
++    )[0]
++    expect(until.reason).toBe('In maintenance until 2026-12-03T18:00:00.000Z')
++  })
++
++  it('blocks on any expired document and lists every expired one in the reason', () => {
++    const rows = classifyTrucks(
++      [
++        truck({ id: 't-ins', insurance_expiry: '2026-11-30' }),
++        truck({ id: 't-fit', fitnessExpiry: '2026-10-31' }),
++        truck({ id: 't-puc', pucExpiry: '2026-11-01' }),
++        truck({ id: 't-permit', permitExpiry: '2025-12-31' }),
++        truck({ id: 't-many', pucExpiry: '2026-11-20', permitExpiry: '2026-11-25' }),
++      ],
++      NOW,
++      []
++    )
++    expect(rows.map((r) => r.state)).toEqual([
++      'blocked_documents',
++      'blocked_documents',
++      'blocked_documents',
++      'blocked_documents',
++      'blocked_documents',
++    ])
++    expect(rows[4].reason).toBe('PUC expired 2026-11-20, Permit expired 2026-11-25')
++  })
++
++  it('marks a truck on a job when its id is in the busy set, given as a Set or an array', () => {
++    expect(classifyTrucks([truck()], NOW, new Set(['truck-1']))[0]).toMatchObject({
++      state: 'on_job',
++      reason: 'Already on a job',
++    })
++    expect(classifyTrucks([truck()], NOW, ['truck-1'])[0].state).toBe('on_job')
++    expect(classifyTrucks([truck()], NOW, new Set(['other']))[0].state).toBe('available')
++  })
++
++  it('treats a reservation as covering now half-open: starting now counts, ending now does not', () => {
++    const ended = truck({ reservedWindows: [{ start: '2026-12-01T06:00:00.000Z', end: '2026-12-01T10:00:00.000Z' }] })
++    const started = truck({ reservedWindows: [{ start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T15:00:00.000Z' }] })
++    expect(classifyTrucks([ended], NOW, [])[0].state).toBe('available')
++    expect(classifyTrucks([started], NOW, [])[0]).toMatchObject({
++      state: 'reserved',
++      nextFreeAt: '2026-12-01T15:00:00.000Z',
++    })
++  })
++
++  it('reports the latest end when several reservations cover now', () => {
++    const two = truck({
++      reservedWindows: [
++        { start: '2026-12-01T08:00:00.000Z', end: '2026-12-01T12:00:00.000Z' },
++        { start: '2026-12-01T09:00:00.000Z', end: '2026-12-02T06:00:00.000Z' },
++      ],
++    })
++    expect(classifyTrucks([two], NOW, [])[0].nextFreeAt).toBe('2026-12-02T06:00:00.000Z')
++  })
++
++  it('marks a switched-off truck unavailable from is_available false or candidate status inactive', () => {
++    expect(classifyTrucks([truck({ is_available: false })], NOW, [])[0]).toMatchObject({
++      state: 'unavailable',
++      reason: 'Truck is inactive',
++    })
++    expect(classifyTrucks([truck({ status: 'inactive' })], NOW, [])[0].state).toBe('unavailable')
++  })
++
++  it('applies the priority order maintenance, blocked_documents, on_job, reserved, unavailable, available', () => {
++    const base: FleetTruckInput = {
++      id: 'truck-all',
++      is_available: false,
++      maintenance_blocked: true,
++      insurance_expiry: '2026-11-01',
++      reserved_windows: [{ start: '2026-11-30T00:00:00.000Z', end: '2026-12-02T00:00:00.000Z' }],
++    }
++    const busy = new Set(['truck-all'])
++    const stateOf = (over: Partial<FleetTruckInput>, busyIds: ReadonlySet<string> = busy) =>
++      classifyTrucks([{ ...base, ...over }], NOW, busyIds)[0].state
++    expect(stateOf({})).toBe('maintenance')
++    expect(stateOf({ maintenance_blocked: false })).toBe('blocked_documents')
++    expect(stateOf({ maintenance_blocked: false, insurance_expiry: '2027-06-01' })).toBe('on_job')
++    const docOk: Partial<FleetTruckInput> = { maintenance_blocked: false, insurance_expiry: '2027-06-01' }
++    expect(stateOf(docOk, new Set())).toBe('reserved')
++    expect(stateOf({ ...docOk, reserved_windows: [] }, new Set())).toBe('unavailable')
++    expect(stateOf({ ...docOk, reserved_windows: [], is_available: true }, new Set())).toBe('available')
++  })
++
++  it('keeps a document dated today valid and counts it as expiring soon', () => {
++    const rows = classifyTrucks([truck({ insurance_expiry: '2026-12-01', puc_expiry: '2026-12-01' })], NOW, [])
++    expect(rows[0].state).toBe('available')
++    expect(rows[0].docsExpiringSoon).toEqual([
++      { kind: 'insurance', expiry: '2026-12-01' },
++      { kind: 'puc', expiry: '2026-12-01' },
++    ])
++  })
++
++  it('ends the expiring-soon window at 30 days inclusive', () => {
++    const rows = classifyTrucks(
++      [truck({ id: 'edge-in', insurance_expiry: '2026-12-31' }), truck({ id: 'edge-out', insurance_expiry: '2027-01-01' })],
++      NOW,
++      []
++    )
++    expect(rows.map((r) => r.state)).toEqual(['available', 'available'])
++    expect(rows[0].docsExpiringSoon).toEqual([{ kind: 'insurance', expiry: '2026-12-31' }])
++    expect(rows[1].docsExpiringSoon).toEqual([])
++  })
++
++  it('treats null and missing expiries as not recorded: nothing blocks, nothing warns', () => {
++    const rows = classifyTrucks(
++      [truck({ insuranceExpiry: null, fitnessExpiry: null, pucExpiry: null, permitExpiry: null })],
++      NOW,
++      []
++    )
++    expect(rows[0].state).toBe('available')
++    expect(rows[0].docsExpiringSoon).toEqual([])
++  })
++
++  it('never throws on malformed rows and drops the ones without a usable id', () => {
++    const malformed = [null, { id: '   ' }, { truck_id: '' }, 42] as unknown as readonly FleetTruckInput[]
++    expect(() => classifyTrucks(malformed, NOW, ['truck-1'])).not.toThrow()
++    expect(classifyTrucks(malformed, NOW, ['truck-1'])).toEqual([])
++  })
++
++  it('ignores unreadable document dates, payloads and reservation windows instead of guessing', () => {
++    const weird = truck({
++      insurance_expiry: 'not-a-date',
++      reserved_windows: [{ start: 'garbage', end: '2026-12-02T00:00:00.000Z' }, { start: 5, end: 7 }],
++      payload_kg: 'nonsense',
++    })
++    expect(classifyTrucks([weird], NOW, [])[0]).toMatchObject({
++      state: 'available',
++      capacityKg: null,
++      nextFreeAt: null,
++      docsExpiringSoon: [],
++    })
++  })
++
++  it('leaves the reservation and document checks unevaluated when now cannot be parsed', () => {
++    const rows = classifyTrucks(
++      [
++        truck({
++          insurance_expiry: '2026-11-01',
++          reserved_windows: [{ start: '2026-11-30T00:00:00.000Z', end: '2026-12-02T00:00:00.000Z' }],
++        }),
++      ],
++      'not-a-date',
++      []
++    )
++    expect(rows[0]).toMatchObject({ state: 'available', nextFreeAt: null, docsExpiringSoon: [] })
++  })
++})
++
++describe('summarise', () => {
++  it('returns all-zero counts and zero capacity for no rows', () => {
++    const empty: FleetAvailabilitySummary = summarise([])
++    expect(empty.counts).toEqual({
++      available: 0,
++      reserved: 0,
++      on_job: 0,
++      maintenance: 0,
++      blocked_documents: 0,
++      unavailable: 0,
++    })
++    expect(empty.availableCapacityKg).toBe(0)
++    expect(summarise(null).availableCapacityKg).toBe(0)
++    expect(summarise(undefined).counts.available).toBe(0)
++  })
++
++  it('counts each state and sums only the capacity that is available now', () => {
++    const rows = classifyTrucks(
++      [
++        truck({ id: 'a1', capacityKg: 3000 }),
++        truck({ id: 'a2', payload_kg: '5000' }),
++        truck({ id: 'a3' }), // available, but capacity not recorded adds nothing
++        truck({ id: 'r1', reserved_windows: [{ start: '2026-12-01T09:00:00.000Z', end: '2026-12-01T18:00:00.000Z' }] }),
++        truck({ id: 'j1' }),
++        truck({ id: 'm1', maintenanceBlocked: true }),
++        truck({ id: 'd1', insurance_expiry: '2026-11-30' }),
++        truck({ id: 'u1', is_available: false }),
++      ],
++      NOW,
++      ['j1']
++    )
++    expect(summarise(rows).counts).toEqual({
++      available: 3,
++      reserved: 1,
++      on_job: 1,
++      maintenance: 1,
++      blocked_documents: 1,
++      unavailable: 1,
++    })
++    expect(summarise(rows).availableCapacityKg).toBe(8000)
++  })
++})
+diff --git a/frontend/src/lib/fleetAvailability.ts b/frontend/src/lib/fleetAvailability.ts
+new file mode 100644
+index 00000000..863f4ad9
+--- /dev/null
++++ b/frontend/src/lib/fleetAvailability.ts
+@@ -0,0 +1,293 @@
++/**
++ * Point-in-time availability classification of the assignable fleet. Pure
++ * library: no I/O, no clock reads (the caller supplies `now`), deterministic,
++ * and it never throws on empty or malformed input (rows reach the portal
++ * through unchecked casts, so every field is read defensively).
++ *
++ * Every truck gets exactly one state, decided by this priority:
++ * 1. maintenance (flagged, or candidate status 'maintenance');
++ * 2. blocked_documents (insurance, fitness, PUC or permit expired before today);
++ * 3. on_job (the truck id is in the caller's busy-id set);
++ * 4. reserved (a reservation window covers `now`, half-open [start, end));
++ * 5. unavailable (is_available false, or candidate status 'inactive');
++ * 6. available.
++ *
++ * A document dated today is still valid: it blocks only before today, and it
++ * counts as expiring soon while it falls within 30 days of today. Document
++ * dates and `now` are compared as UTC calendar days, matching scoreTrucks.
++ * An unparseable `now` leaves the reservation and document checks unevaluated
++ * rather than guessing; rows without a usable id and unreadable reservation
++ * windows are dropped, never guessed.
++ */
++
++/** One assignable truck state. The classifier applies them in the order above. */
++export type FleetAvailabilityState =
++  | 'maintenance'
++  | 'blocked_documents'
++  | 'on_job'
++  | 'reserved'
++  | 'unavailable'
++  | 'available'
++
++/** The four documents whose expiry can block a truck from dispatch. */
++export type FleetDocKind = 'insurance' | 'fitness' | 'puc' | 'permit'
++
++/** A recorded document expiry that has not lapsed yet but falls inside the warning window. */
++export interface FleetDocExpiry {
++  readonly kind: FleetDocKind
++  /** YYYY-MM-DD. */
++  readonly expiry: string
++}
++
++/** Classification of one truck at a fixed instant. */
++export interface FleetAvailabilityRow {
++  readonly truckId: string
++  readonly state: FleetAvailabilityState
++  readonly reason: string
++  readonly capacityKg: number | null
++  /** End of the reservation covering `now` (the latest end when several cover it), else null. ISO instant. */
++  readonly nextFreeAt: string | null
++  /** Documents expiring within 30 days that have not lapsed, in insurance/fitness/PUC/permit order. */
++  readonly docsExpiringSoon: readonly FleetDocExpiry[]
++}
++
++/** Counts per state plus the total capacity of the trucks that are available right now. */
++export interface FleetAvailabilitySummary {
++  readonly counts: Readonly<Record<FleetAvailabilityState, number>>
++  readonly availableCapacityKg: number
++}
++
++/** Reservation window as both the truckSelection candidates and the RPC rows record it. */
++export interface FleetTruckWindowInput {
++  readonly start: Date | string
++  readonly end: Date | string
++}
++
++/**
++ * Minimal truck shape classifyTrucks reads. TruckCandidate (camelCase, from
++ * truckSelection) and AssignableTruckRpcRow / the mapped modal row (snake_case,
++ * from agencyPortalApi) both satisfy it structurally, so either can be passed
++ * without an adapter.
++ */
++export interface FleetTruckInput {
++  readonly id?: string | null
++  readonly truck_id?: string | null
++  readonly status?: string | null
++  readonly is_available?: boolean | null
++  readonly maintenanceBlocked?: boolean | null
++  readonly maintenance_blocked?: boolean | null
++  readonly maintenance_blocked_until?: string | null
++  readonly capacityKg?: number | null
++  readonly payload_kg?: number | string | null
++  readonly insuranceExpiry?: string | null
++  readonly insurance_expiry?: string | null
++  readonly fitnessExpiry?: string | null
++  readonly fitness_expiry?: string | null
++  readonly pucExpiry?: string | null
++  readonly puc_expiry?: string | null
++  readonly permitExpiry?: string | null
++  readonly permit_expiry?: string | null
++  readonly reservedWindows?: readonly FleetTruckWindowInput[] | null
++  readonly reserved_windows?: unknown
++}
++
++const EXPIRING_SOON_DAYS = 30
++const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/
++
++const DOC_LABELS: Readonly<Record<FleetDocKind, string>> = {
++  insurance: 'Insurance',
++  fitness: 'Fitness certificate',
++  puc: 'PUC',
++  permit: 'Permit',
++}
++
++/** Reads each document from its camelCase and snake_case spellings. */
++const DOC_READERS: ReadonlyArray<{ kind: FleetDocKind; read: (truck: FleetTruckInput) => string | null }> = [
++  { kind: 'insurance', read: (t) => docDate(t.insuranceExpiry) ?? docDate(t.insurance_expiry) },
++  { kind: 'fitness', read: (t) => docDate(t.fitnessExpiry) ?? docDate(t.fitness_expiry) },
++  { kind: 'puc', read: (t) => docDate(t.pucExpiry) ?? docDate(t.puc_expiry) },
++  { kind: 'permit', read: (t) => docDate(t.permitExpiry) ?? docDate(t.permit_expiry) },
++]
++
++function toMs(value: unknown): number | null {
++  if (value instanceof Date) {
++    const ms = value.getTime()
++    return Number.isFinite(ms) ? ms : null
++  }
++  if (typeof value === 'string' && value.trim() !== '') {
++    const ms = Date.parse(value)
++    return Number.isFinite(ms) ? ms : null
++  }
++  return null
++}
++
++function dayOf(ms: number): string {
++  return new Date(ms).toISOString().slice(0, 10)
++}
++
++function addDays(day: string, days: number): string {
++  const [year, month, date] = day.split('-').map(Number)
++  return dayOf(Date.UTC(year, month - 1, date + days))
++}
++
++function idOrNull(value: unknown): string | null {
++  if (typeof value !== 'string') return null
++  const trimmed = value.trim()
++  return trimmed !== '' ? trimmed : null
++}
++
++/** YYYY-MM-DD only; anything else is treated as not recorded. */
++function docDate(value: unknown): string | null {
++  if (typeof value !== 'string') return null
++  const trimmed = value.trim()
++  return DATE_SHAPE.test(trimmed) ? trimmed : null
++}
++
++function isKnownState(value: unknown): value is FleetAvailabilityState {
++  return (
++    value === 'available' ||
++    value === 'reserved' ||
++    value === 'on_job' ||
++    value === 'maintenance' ||
++    value === 'blocked_documents' ||
++    value === 'unavailable'
++  )
++}
++
++/** Recorded capacity in kg. Non-positive, non-finite or unparsable values mean not recorded. */
++function capacityOf(truck: FleetTruckInput): number | null {
++  if (typeof truck.capacityKg === 'number' && Number.isFinite(truck.capacityKg) && truck.capacityKg > 0) {
++    return truck.capacityKg
++  }
++  const raw = truck.payload_kg
++  const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN
++  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
++}
++
++/** Parseable reservation windows in recorded order; unreadable or inverted ones are dropped. */
++function windowsOf(truck: FleetTruckInput): Array<{ startMs: number; endMs: number }> {
++  const source: readonly unknown[] = Array.isArray(truck.reservedWindows)
++    ? (truck.reservedWindows as readonly unknown[])
++    : Array.isArray(truck.reserved_windows)
++      ? truck.reserved_windows
++      : []
++  const windows: Array<{ startMs: number; endMs: number }> = []
++  for (const window of source) {
++    const startMs = toMs((window as { start?: unknown } | null)?.start)
++    const endMs = toMs((window as { end?: unknown } | null)?.end)
++    if (startMs !== null && endMs !== null && endMs > startMs) windows.push({ startMs, endMs })
++  }
++  return windows
++}
++
++/** End of the reservation covering `now`; when several do, the latest end. Null when none covers it. */
++function coveringEnd(windows: ReadonlyArray<{ startMs: number; endMs: number }>, nowMs: number): string | null {
++  let end: number | null = null
++  for (const window of windows) {
++    if (window.startMs <= nowMs && nowMs < window.endMs && (end === null || window.endMs > end)) {
++      end = window.endMs
++    }
++  }
++  return end === null ? null : new Date(end).toISOString()
++}
++
++/**
++ * Classifies every truck into exactly one availability state at the instant
++ * `now` (Date or ISO string). `busyIds` is the set of truck ids whose driver
++ * already has an active job (busyTruckIds output or a plain array). The same
++ * input always gives the same rows, in input order; rows without a usable id
++ * are dropped.
++ */
++export function classifyTrucks(
++  trucks: readonly FleetTruckInput[] | null | undefined,
++  now: Date | string,
++  busyIds: ReadonlySet<string> | readonly string[] | null | undefined
++): FleetAvailabilityRow[] {
++  const rows: FleetAvailabilityRow[] = []
++  if (!Array.isArray(trucks)) return rows
++  const nowMs = toMs(now)
++  const today = nowMs !== null ? dayOf(nowMs) : null
++  const soonLimit = today !== null ? addDays(today, EXPIRING_SOON_DAYS) : null
++  const busy = new Set<string>()
++  if (busyIds != null) {
++    for (const id of busyIds) {
++      const trimmed = idOrNull(id)
++      if (trimmed !== null) busy.add(trimmed)
++    }
++  }
++  for (const truck of trucks) {
++    const truckId = idOrNull(truck?.id) ?? idOrNull(truck?.truck_id)
++    if (truckId === null) continue
++
++    const capacityKg = capacityOf(truck)
++    const nextFreeAt = nowMs !== null ? coveringEnd(windowsOf(truck), nowMs) : null
++
++    const expired: FleetDocExpiry[] = []
++    const docsExpiringSoon: FleetDocExpiry[] = []
++    for (const reader of DOC_READERS) {
++      const expiry = reader.read(truck)
++      if (expiry === null || today === null) continue
++      if (expiry < today) expired.push({ kind: reader.kind, expiry })
++      else if (soonLimit !== null && expiry <= soonLimit) docsExpiringSoon.push({ kind: reader.kind, expiry })
++    }
++
++    const maintenance =
++      truck.status === 'maintenance' || truck.maintenanceBlocked === true || truck.maintenance_blocked === true
++    const inactive = truck.is_available === false || truck.status === 'inactive'
++
++    let state: FleetAvailabilityState
++    let reason: string
++    if (maintenance) {
++      state = 'maintenance'
++      const untilMs = toMs(truck.maintenance_blocked_until)
++      reason = untilMs !== null ? `In maintenance until ${new Date(untilMs).toISOString()}` : 'In maintenance'
++    } else if (expired.length > 0) {
++      state = 'blocked_documents'
++      reason = expired.map((doc) => `${DOC_LABELS[doc.kind]} expired ${doc.expiry}`).join(', ')
++    } else if (busy.has(truckId)) {
++      state = 'on_job'
++      reason = 'Already on a job'
++    } else if (nextFreeAt !== null) {
++      state = 'reserved'
++      reason = `Reserved until ${nextFreeAt}`
++    } else if (inactive) {
++      state = 'unavailable'
++      reason = 'Truck is inactive'
++    } else {
++      state = 'available'
++      reason = 'Ready for dispatch'
++    }
++
++    rows.push({ truckId, state, reason, capacityKg, nextFreeAt, docsExpiringSoon })
++  }
++  return rows
++}
++
++/**
++ * Counts the rows per state and sums the capacity of the trucks that are
++ * available right now. Unrecorded capacity adds nothing; rows in a state
++ * classifyTrucks cannot produce (and null rows) are ignored.
++ */
++export function summarise(rows: readonly FleetAvailabilityRow[] | null | undefined): FleetAvailabilitySummary {
++  const counts: Record<FleetAvailabilityState, number> = {
++    available: 0,
++    reserved: 0,
++    on_job: 0,
++    maintenance: 0,
++    blocked_documents: 0,
++    unavailable: 0,
++  }
++  let availableCapacityKg = 0
++  if (Array.isArray(rows)) {
++    for (const row of rows) {
++      if (row == null) continue
++      const state = row.state
++      if (!isKnownState(state)) continue
++      counts[state] += 1
++      if (state === 'available' && typeof row.capacityKg === 'number' && Number.isFinite(row.capacityKg) && row.capacityKg > 0) {
++        availableCapacityKg += row.capacityKg
++      }
++    }
++  }
++  return { counts, availableCapacityKg }
++}

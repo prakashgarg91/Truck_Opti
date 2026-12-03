@@ -1,0 +1,23 @@
+allow: supabase/functions/agency-portal-billing/index.ts, scripts/edge-harness/agency-portal-billing.test.mjs
+Goal: the agency Earnings summary shows a made-up GST figure: `gstDue = Math.round(thisMonth * 0.05)` in supabase/functions/agency-portal-billing/index.ts (~line 78). The platform seller is not GST-registered and freight GST is the agency's own business, so TruckOpti must not invent a number. Return `gstDue: 0` always and keep the key (the frontend page reads it); add a short code comment saying why. Then check frontend/src/pages/AgencyBillingPage.tsx (read only) to see how gstDue is displayed; if it shows a GST line when gstDue is 0 that would look wrong, report it in your final message instead of editing the page.
+Done-test: `npm run test:edge-harness` passes; add or extend a harness test (find the existing one for this function under scripts/edge-harness/, create agency-portal-billing.test.mjs in the same style only if none exists) proving gstDue is 0 for a non-zero month total.
+Do not touch: any other function, migrations, frontend.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-ultra (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-ultra); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: supabase/functions/agency-portal-billing/index.ts, scripts/edge-harness/agency-portal-billing.test.mjs.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

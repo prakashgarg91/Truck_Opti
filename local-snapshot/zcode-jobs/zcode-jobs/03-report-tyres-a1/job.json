@@ -1,0 +1,19 @@
+{
+  "id": "03-report-tyres-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\03-report-tyres-a1\\wt",
+  "baseline": "599f29ba60613f1400949fc5764bc141368d2e3f",
+  "pid": 37464,
+  "allow": [
+    "frontend/src/lib/reports/tyreReport.ts",
+    "frontend/src/lib/reports/tyreReport.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796097842.1054428,
+  "state": "DONE",
+  "plan": "start"
+}

@@ -1,0 +1,179 @@
+diff --git a/frontend/src/lib/truckSelection/candidates.test.ts b/frontend/src/lib/truckSelection/candidates.test.ts
+index 2566ba28..efea7f01 100644
+--- a/frontend/src/lib/truckSelection/candidates.test.ts
++++ b/frontend/src/lib/truckSelection/candidates.test.ts
+@@ -24,6 +24,8 @@ describe('candidateFromAssignableTruck', () => {
+       reservedWindows: [],
+       insuranceExpiry: null,
+       fitnessExpiry: null,
++      pucExpiry: null,
++      permitExpiry: null,
+     })
+   })
+ 
+@@ -115,6 +117,19 @@ describe('candidateFromAssignableTruck', () => {
+     expect(candidate.fitnessExpiry).toBeNull()
+   })
+ 
++  it('passes PUC and permit expiry through, and blank dates as not recorded', () => {
++    const candidate = candidateFromAssignableTruck({
++      truckId: 't',
++      vehicleType: 'eicher_14ft',
++      rcNumber: 'RC',
++      driverName: 'D',
++      pucExpiry: '2027-06-30',
++      permitExpiry: ' ',
++    })
++    expect(candidate.pucExpiry).toBe('2027-06-30')
++    expect(candidate.permitExpiry).toBeNull()
++  })
++
+   it('copies reservation windows so the scorer can exclude a reserved truck', () => {
+     const candidate = candidateFromAssignableTruck({
+       truckId: 't',
+@@ -159,6 +174,48 @@ describe('candidateFromAssignableTruck', () => {
+     expect(result.excluded[0].reasons.join(' ')).toContain('Insurance expires 2026-11-01')
+   })
+ 
++  it('an expired PUC date from the table excludes the truck through the scorer', () => {
++    const candidate = candidateFromAssignableTruck({
++      truckId: 't',
++      vehicleType: 'eicher_14ft',
++      rcNumber: 'RC',
++      driverName: 'D',
++      pucExpiry: '2026-11-01',
++    })
++    const result = rankTrucks(
++      orderFromJob({
++        weightKg: 1000,
++        origin: 'Mumbai',
++        destination: 'Pune',
++        vehicleType: 'eicher_14ft',
++        offeredAt: '2026-11-05T12:00:00Z',
++      }),
++      [candidate]
++    )
++    expect(result.excluded[0].reasons.join(' ')).toContain('PUC expired on 2026-11-01')
++  })
++
++  it('an expired permit date from the table excludes the truck through the scorer', () => {
++    const candidate = candidateFromAssignableTruck({
++      truckId: 't',
++      vehicleType: 'eicher_14ft',
++      rcNumber: 'RC',
++      driverName: 'D',
++      permitExpiry: '2026-11-01',
++    })
++    const result = rankTrucks(
++      orderFromJob({
++        weightKg: 1000,
++        origin: 'Mumbai',
++        destination: 'Pune',
++        vehicleType: 'eicher_14ft',
++        offeredAt: '2026-11-05T12:00:00Z',
++      }),
++      [candidate]
++    )
++    expect(result.excluded[0].reasons.join(' ')).toContain('Permit expired on 2026-11-01')
++  })
++
+   it('has a payload entry for every catalog code that prints a tonnage in its label', () => {
+     for (const option of VEHICLE_TYPES) {
+       const tonnage = /\((\d+)T\)/.exec(option.label)
+diff --git a/frontend/src/lib/truckSelection/candidates.ts b/frontend/src/lib/truckSelection/candidates.ts
+index ca7a535d..a7e7287f 100644
+--- a/frontend/src/lib/truckSelection/candidates.ts
++++ b/frontend/src/lib/truckSelection/candidates.ts
+@@ -36,6 +36,10 @@ export interface AssignableTruckInput {
+   readonly insuranceExpiry?: string | null
+   /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
+   readonly fitnessExpiry?: string | null
++  /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
++  readonly pucExpiry?: string | null
++  /** YYYY-MM-DD. Null or absent means not recorded, which never blocks the scorer. */
++  readonly permitExpiry?: string | null
+   /** Active fleet reservations for this truck. Absent means none are known. */
+   readonly reservedWindows?: readonly AssignableTruckWindow[] | null
+ }
+@@ -72,6 +76,8 @@ export function candidateFromAssignableTruck(input: AssignableTruckInput): Truck
+     reservedWindows: (input.reservedWindows ?? []).map((w) => ({ start: w.start, end: w.end })),
+     insuranceExpiry: dateOrNull(input.insuranceExpiry),
+     fitnessExpiry: dateOrNull(input.fitnessExpiry),
++    pucExpiry: dateOrNull(input.pucExpiry),
++    permitExpiry: dateOrNull(input.permitExpiry),
+   }
+ }
+ 
+diff --git a/frontend/src/lib/truckSelection/scoreTrucks.test.ts b/frontend/src/lib/truckSelection/scoreTrucks.test.ts
+index 66aed4c4..72d621aa 100644
+--- a/frontend/src/lib/truckSelection/scoreTrucks.test.ts
++++ b/frontend/src/lib/truckSelection/scoreTrucks.test.ts
+@@ -129,6 +129,16 @@ describe('rankTrucks hard filters', () => {
+     ])
+   })
+ 
++  it('excludes a truck whose PUC expired before the drop day', () => {
++    const result = rankTrucks(ORDER, [truck({ id: 'puc', pucExpiry: '2026-11-08' })])
++    expect(result.excluded[0].reasons).toEqual(['PUC expired on 2026-11-08'])
++  })
++
++  it('excludes a truck whose permit expired before the drop day', () => {
++    const result = rankTrucks(ORDER, [truck({ id: 'permit', permitExpiry: '2026-10-31' })])
++    expect(result.excluded[0].reasons).toEqual(['Permit expired on 2026-10-31'])
++  })
++
+   it('keeps a document that expires on the drop day, and never blocks on an unrecorded expiry', () => {
+     const result = rankTrucks(ORDER, [
+       truck({ id: 'same-day', insuranceExpiry: '2026-11-10', fitnessExpiry: null }),
+@@ -137,6 +147,14 @@ describe('rankTrucks hard filters', () => {
+     expect(result.ranked.map((r) => r.truckId).sort()).toEqual(['same-day', 'unrecorded'])
+   })
+ 
++  it('keeps a PUC and permit that expire on the drop day, and never blocks on an unrecorded expiry', () => {
++    const result = rankTrucks(ORDER, [
++      truck({ id: 'same-day', pucExpiry: '2026-11-10', permitExpiry: '2026-11-10' }),
++      truck({ id: 'unrecorded', pucExpiry: null, permitExpiry: undefined }),
++    ])
++    expect(result.ranked.map((r) => r.truckId).sort()).toEqual(['same-day', 'unrecorded'])
++  })
++
+   it('excludes a truck whose volume is below the order volume, and ignores volume when either side is unknown', () => {
+     const withVolume = { ...ORDER, volumeCbm: 30 }
+     const small = rankTrucks(withVolume, [truck({ id: 'tight', volumeCbm: 20 })])
+diff --git a/frontend/src/lib/truckSelection/scoreTrucks.ts b/frontend/src/lib/truckSelection/scoreTrucks.ts
+index def08b0b..ec602115 100644
+--- a/frontend/src/lib/truckSelection/scoreTrucks.ts
++++ b/frontend/src/lib/truckSelection/scoreTrucks.ts
+@@ -6,7 +6,7 @@
+  * - vehicle type matches the order's required type (when one is set);
+  * - status is not maintenance / inactive and the truck is not maintenance-blocked;
+  * - no reserved window overlaps [pickupAt, dropBy);
+- * - insurance and fitness expiry (when recorded) fall on or after the drop day;
++ * - insurance, fitness, PUC and permit expiry (when recorded) fall on or after the drop day;
+  * - rated capacity is recorded and >= the order weight;
+  * - volume fits when both the order and the truck define a volume.
+  *
+@@ -71,6 +71,10 @@ export interface TruckCandidate {
+   readonly insuranceExpiry?: string | null
+   /** YYYY-MM-DD. Null or undefined means not recorded, which never blocks. */
+   readonly fitnessExpiry?: string | null
++  /** YYYY-MM-DD. Null or undefined means not recorded, which never blocks. */
++  readonly pucExpiry?: string | null
++  /** YYYY-MM-DD. Null or undefined means not recorded, which never blocks. */
++  readonly permitExpiry?: string | null
+ }
+ 
+ export interface RankOptions {
+@@ -288,6 +292,12 @@ export function rankTrucks(
+     if (truck.fitnessExpiry && truck.fitnessExpiry < dropDay) {
+       blockers.push(`Fitness certificate expires ${truck.fitnessExpiry}, before the ${dropDay} drop`)
+     }
++    if (truck.pucExpiry && truck.pucExpiry < dropDay) {
++      blockers.push(`PUC expired on ${truck.pucExpiry}`)
++    }
++    if (truck.permitExpiry && truck.permitExpiry < dropDay) {
++      blockers.push(`Permit expired on ${truck.permitExpiry}`)
++    }
+ 
+     const capacityKg = truck.capacityKg
+     const hasCapacity = capacityKg !== null && Number.isFinite(capacityKg) && capacityKg > 0

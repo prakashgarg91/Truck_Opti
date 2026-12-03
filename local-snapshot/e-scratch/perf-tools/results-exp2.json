@@ -1,0 +1,146 @@
+{
+  "results": {
+    "/": [
+      {
+        "route": "/",
+        "fcpMs": 2360,
+        "lcpMs": 2360,
+        "lcpTag": "H1",
+        "loadEventMs": 1742,
+        "domContentLoadedMs": 1740,
+        "wallLoadMs": 1744,
+        "transferBytes": 316684,
+        "requests": 8,
+        "blockedHosts": [],
+        "blockedCount": 0,
+        "longTaskCount": 3,
+        "longTaskTotalMs": 469,
+        "longTaskMaxMs": 269,
+        "title": "TruckOpti - Smart Logistics",
+        "bodyTextLen": 2366
+      },
+      {
+        "route": "/",
+        "fcpMs": 2428,
+        "lcpMs": 2428,
+        "lcpTag": "H1",
+        "loadEventMs": 1761,
+        "domContentLoadedMs": 1759,
+        "wallLoadMs": 1763,
+        "transferBytes": 316684,
+        "requests": 8,
+        "blockedHosts": [],
+        "blockedCount": 0,
+        "longTaskCount": 4,
+        "longTaskTotalMs": 539,
+        "longTaskMaxMs": 265,
+        "title": "TruckOpti - Smart Logistics",
+        "bodyTextLen": 2366
+      },
+      {
+        "route": "/",
+        "fcpMs": 2380,
+        "lcpMs": 2380,
+        "lcpTag": "H1",
+        "loadEventMs": 1740,
+        "domContentLoadedMs": 1738,
+        "wallLoadMs": 1742,
+        "transferBytes": 316684,
+        "requests": 8,
+        "blockedHosts": [],
+        "blockedCount": 0,
+        "longTaskCount": 3,
+        "longTaskTotalMs": 505,
+        "longTaskMaxMs": 273,
+        "title": "TruckOpti - Smart Logistics",
+        "bodyTextLen": 2366
+      }
+    ],
+    "/login": [
+      {
+        "route": "/login",
+        "fcpMs": 2076,
+        "lcpMs": 2148,
+        "lcpTag": "SPAN",
+        "loadEventMs": 1744,
+        "domContentLoadedMs": 1741,
+        "wallLoadMs": 1745,
+        "transferBytes": 311800,
+        "requests": 9,
+        "blockedHosts": [
+          "example.invalid"
+        ],
+        "blockedCount": 1,
+        "longTaskCount": 4,
+        "longTaskTotalMs": 478,
+        "longTaskMaxMs": 249,
+        "title": "Welcome Back - TruckOpti",
+        "bodyTextLen": 369
+      },
+      {
+        "route": "/login",
+        "fcpMs": 1992,
+        "lcpMs": 2040,
+        "lcpTag": "SPAN",
+        "loadEventMs": 1705,
+        "domContentLoadedMs": 1703,
+        "wallLoadMs": 1706,
+        "transferBytes": 311800,
+        "requests": 9,
+        "blockedHosts": [
+          "example.invalid"
+        ],
+        "blockedCount": 1,
+        "longTaskCount": 4,
+        "longTaskTotalMs": 396,
+        "longTaskMaxMs": 188,
+        "title": "Welcome Back - TruckOpti",
+        "bodyTextLen": 369
+      },
+      {
+        "route": "/login",
+        "fcpMs": 2624,
+        "lcpMs": 2824,
+        "lcpTag": "SPAN",
+        "loadEventMs": 1981,
+        "domContentLoadedMs": 1966,
+        "wallLoadMs": 1987,
+        "transferBytes": 311800,
+        "requests": 9,
+        "blockedHosts": [
+          "example.invalid"
+        ],
+        "blockedCount": 1,
+        "longTaskCount": 5,
+        "longTaskTotalMs": 1085,
+        "longTaskMaxMs": 386,
+        "title": "Welcome Back - TruckOpti",
+        "bodyTextLen": 369
+      }
+    ]
+  },
+  "summary": {
+    "/": {
+      "runs": 3,
+      "medianFcpMs": 2380,
+      "medianLcpMs": 2380,
+      "medianLoadEventMs": 1742,
+      "medianTransferKiB": 309.3,
+      "medianRequests": 8,
+      "medianLongTaskCount": 3,
+      "medianLongTaskTotalMs": 505,
+      "medianLongTaskMaxMs": 269
+    },
+    "/login": {
+      "runs": 3,
+      "medianFcpMs": 2076,
+      "medianLcpMs": 2148,
+      "medianLoadEventMs": 1744,
+      "medianTransferKiB": 304.5,
+      "medianRequests": 9,
+      "medianLongTaskCount": 4,
+      "medianLongTaskTotalMs": 478,
+      "medianLongTaskMaxMs": 249
+    }
+  }
+}

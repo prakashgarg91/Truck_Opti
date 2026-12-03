@@ -1,0 +1,19 @@
+{
+  "id": "01-billing-gst-due-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-truckopti\\01-billing-gst-due-a1\\wt",
+  "baseline": "39d617a4d0fcda0cf38f1f308f458b95756c1c1b",
+  "pid": 37188,
+  "allow": [
+    "supabase/functions/agency-portal-billing/index.ts",
+    "scripts/edge-harness/agency-portal-billing.test.mjs"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795407076.820801,
+  "state": "DONE",
+  "plan": "start"
+}

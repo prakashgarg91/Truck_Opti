@@ -1,0 +1,23 @@
+allow: frontend/public/_redirects, frontend/public/_headers, docs/HOSTING-CLOUDFLARE-PAGES.md, scripts/hosting_config.test.mjs
+Goal: prepare free long-term static hosting on Cloudflare Pages for the Vite frontend (build: `cd frontend && npm ci && npm run build`, output `frontend/dist`). Create (1) `frontend/public/_redirects` with the single-page-app fallback `/*  /index.html  200` (Vite copies public/ into dist/); (2) `frontend/public/_headers` with sensible security headers for all paths (X-Content-Type-Options nosniff, Referrer-Policy strict-origin-when-cross-origin, X-Frame-Options DENY, a Permissions-Policy that allows geolocation and camera for self only, and long immutable caching for `/assets/*`, no-cache for `/index.html`) — read frontend/index.html, how the app loads Razorpay checkout (frontend/src/services/razorpayPayment.ts) and Google Identity (frontend/src/lib/googleAuth.ts) and Google Maps so you do NOT add a Content-Security-Policy that would break them; if you want a CSP, write it only as a commented suggestion in the doc; (3) `docs/HOSTING-CLOUDFLARE-PAGES.md`: plain, short, numbered owner steps (create Cloudflare account, connect the GitHub repo, build settings above, root directory, the exact environment variables to set from frontend/.env.example and docs/ENV-CHECKLIST.md: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_RAZORPAY_KEY_ID, VITE_APP_URL, VITE_SUPPORT_EMAIL, VITE_SENTRY_DSN, VITE_AUTH_* switches for Google-only; custom domain truckopti.in; preview deployments off for the main branch secrets; how to roll back = redeploy a previous deployment), the Supabase Auth redirect URL to add for the new domain, Google OAuth authorised origins, and Cloudflare Email Routing for support@ (free forwarding; steps in plain words) — do not state prices or limits you cannot ground in the repo; say 'check the Cloudflare dashboard for current limits'; (4) `scripts/hosting_config.test.mjs` (node:test): after reading the files from disk, asserts _redirects has the SPA rule, _headers has the required headers and no `Content-Security-Policy` line, and that every VITE_ name mentioned in the doc exists in frontend/.env.example.
+Done-test: `node --test scripts/hosting_config.test.mjs` passes; `cd frontend && npm run build` succeeds and `frontend/dist/_redirects` and `frontend/dist/_headers` exist.
+Do not touch: deploy-heroku.sh, supabase/, any frontend source.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-ultra (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-ultra); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: frontend/public/_redirects, frontend/public/_headers, docs/HOSTING-CLOUDFLARE-PAGES.md, scripts/hosting_config.test.mjs.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

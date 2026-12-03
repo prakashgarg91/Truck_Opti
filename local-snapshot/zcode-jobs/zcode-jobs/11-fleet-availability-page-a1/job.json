@@ -1,0 +1,19 @@
+{
+  "id": "11-fleet-availability-page-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\11-fleet-availability-page-a1\\wt",
+  "baseline": "01895853346b78a74509d56dcf19040811e39597",
+  "pid": 32424,
+  "allow": [
+    "frontend/src/pages/AgencyAvailabilityPage.tsx",
+    "frontend/src/pages/AgencyAvailabilityPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796099681.8646076,
+  "state": "DONE",
+  "plan": "start"
+}

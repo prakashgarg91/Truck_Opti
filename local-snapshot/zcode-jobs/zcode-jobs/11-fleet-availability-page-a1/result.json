@@ -1,0 +1,15 @@
+{
+  "id": "11-fleet-availability-page-a1",
+  "state": "DONE",
+  "changed": [
+    "frontend/src/pages/AgencyAvailabilityPage.test.ts",
+    "frontend/src/pages/AgencyAvailabilityPage.tsx"
+  ],
+  "scope_violations": [],
+  "patch": "E:\\scratch\\zcode-jobs\\11-fleet-availability-page-a1\\patch.diff",
+  "check": null,
+  "tokens": 2248890,
+  "response": "Done. The `AgencyAvailabilityPage` is built, tested, and passing all three gates, with only the two allowed files created.\n\n**Files changed** (both new, nothing else touched \u2014 `git status` confirms):\n- `frontend/src/pages/AgencyAvailabilityPage.tsx` \u2014 the Truck availability board. It loads `agencyJobsApi.getAssignableDrivers()` and `agencyJobsApi.list()` together through `Promise.all` (jobs loaded the same way the AgencyJobsPage board does; a failed jobs read fails the whole board, since without it an on-job truck would misclassify as available), computes `busyTruckIds` from `lib/truckSelection/busyTrucks`, and classifies with `classifyTrucks`/`summarise` from `lib/fleetAvailability` pinned to the load's timestamp. It renders five summary tiles (available now, capacity available in kg, reserved, on job, blocked), a state filter with per-state counts, and a table (truck + type, driver, state badge with reason, capacity, next free time, expiring documents) inside a focusable `role=\"region\"` `overflow-x-auto relative` wrapper. Auto-refresh runs every 60 s via `setInterval`, cleared on unmount and skipped while `document.visibilityState === 'hidden'`; a manual Refresh button and a 'Last updated' stamp sit in the header. Loading, denied, error-with-Try-again, and empty ('No trucks with an assigned driver yet') states follow AgencyFuelPage's pattern, including the denial-message set. A sequence ref keeps a slow load from overwriting a fresher one.\n- `frontend/src/pages/AgencyAvailabilityPage.test.ts` \u2014 11 tests in createElement style: initial classification/tiles, loading, state filter (tiles unchanged), error + retry, empty, denied, 60 s refresh (both services called twice, then thrice at +120 s), interval cleared on unmount, refresh skipped while hidden, manual refresh, and the table-region accessibility contract.\n\n**Verification** (run from `frontend/`, all exit 0): `npx vitest run src/pages/AgencyAvailabilityPage` \u2192 11 passed; `npx tsc --noEmit -p .` \u2192 clean; `npx eslint src/pages/AgencyAvailabilityPage.tsx src/pages/AgencyAvailabilityPage.test.ts --max-warnings 0` \u2192 clean.\n\n**Not verified / out of scope:** the page is not routed anywhere \u2014 the brief forbids editing `App.tsx` or layouts, so wiring the route is left to the integrating task. No browser or visual check was run (no network/dev server, per rules). Note on tooling: codegraph had no index for this worktree or the primary checkout, so I fell back to direct file reads as the brief permits.",
+  "response_file": "E:\\scratch\\zcode-jobs\\11-fleet-availability-page-a1\\response.md",
+  "stderr_tail": ""
+}

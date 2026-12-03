@@ -1,0 +1,19 @@
+{
+  "id": "02-admin-dashboard-aggregates-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-truckopti\\02-admin-dashboard-aggregates-a1\\wt",
+  "baseline": "39d617a4d0fcda0cf38f1f308f458b95756c1c1b",
+  "pid": 51612,
+  "allow": [
+    "supabase/functions/admin-portal-dashboard/index.ts",
+    "scripts/edge-harness/admin-portal-dashboard.test.mjs"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795407140.6654248,
+  "state": "FAILED",
+  "plan": "start"
+}

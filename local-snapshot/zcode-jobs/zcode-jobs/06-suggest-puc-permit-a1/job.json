@@ -1,0 +1,21 @@
+{
+  "id": "06-suggest-puc-permit-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\06-suggest-puc-permit-a1\\wt",
+  "baseline": "a56715f4d3bd3503dc593e58bb724181d52a83be",
+  "pid": 41488,
+  "allow": [
+    "frontend/src/lib/truckSelection/scoreTrucks.ts",
+    "frontend/src/lib/truckSelection/candidates.ts",
+    "frontend/src/lib/truckSelection/scoreTrucks.test.ts",
+    "frontend/src/lib/truckSelection/candidates.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796098187.057456,
+  "state": "DONE",
+  "plan": "start"
+}

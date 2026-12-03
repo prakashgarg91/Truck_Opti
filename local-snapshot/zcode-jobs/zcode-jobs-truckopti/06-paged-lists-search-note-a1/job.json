@@ -1,0 +1,25 @@
+{
+  "id": "06-paged-lists-search-note-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-truckopti\\06-paged-lists-search-note-a1\\wt",
+  "baseline": "976f53b4f1f33a569fe9926b9e23e441865111c5",
+  "pid": 49500,
+  "allow": [
+    "frontend/src/pages/AdminAgenciesPage.tsx",
+    "frontend/src/pages/AdminUsersPage.tsx",
+    "frontend/src/pages/AdminDriversPage.tsx",
+    "frontend/src/pages/AdminContactPage.tsx",
+    "frontend/src/pages/AdminAgenciesPage.test.ts",
+    "frontend/src/pages/AdminUsersPage.test.ts",
+    "frontend/src/pages/AdminDriversPage.test.ts",
+    "frontend/src/pages/AdminContactPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795407931.1433,
+  "state": "DONE",
+  "plan": "coding"
+}

@@ -1,0 +1,13 @@
+Done — all three done-test gates pass and the worktree contains exactly the four allowed files.
+
+**Files changed**
+- `frontend/src/components/billing/UsageNudge.tsx` (new) — the component plus a pure `pickUsageNudge()` derivation. A resource qualifies only with a finite positive limit (null / -1-unlimited / 0 never qualify) and usage at 80%–99% (`used*5 >= limit*4 && used < limit`, integer math so the threshold is exact); the most-used qualifying resource wins via cross-multiplication. Renders one amber `role="status"` line using the trial banner's exact style classes, with the required copy and a `mailto:SUPPORT_EMAIL` link — no button of any kind. Hidden while loading, on error, without an entitlement, and for `ok:false` entitlements.
+- `frontend/src/components/billing/UsageNudge.test.ts` (new) — 9 tests covering every required case: 79% hidden, 80% shown, 99% shown, 100% hidden, null/unlimited/zero-limit hidden, loading/error/undefined/not-ok hidden, amber + `role="status"` + exact sentence, mailto link with no payment button, and most-used-resource selection (trucks 90% beats drivers 85% and orders 80%).
+- `frontend/src/components/billing/BillingGate.tsx` — mounted `<UsageNudge>` inside `BillingGateProvider`, which renders at the billing banner's slot in the agency layout's `<main>`; it passes `entitlement/loading/isError` from the `useEntitlement()` call the provider already makes (no extra query, no circular import, no gate-interface change).
+- `frontend/src/components/billing/billingComponents.test.ts` — added one source-level guard: `UsageNudge` is mounted exactly once in `BillingGate.tsx` and not directly in `AgencyLayout.tsx`.
+
+**Mount decision worth knowing:** the banner's literal mount line is `AgencyLayout.tsx:305`, which is outside my allowed list — but the brief pointed at `BillingGate.tsx`, and its provider renders at that exact spot, so no out-of-scope edit was needed (nothing to report/stop on). One cosmetic consequence I could not change without editing the layout: when both show, the nudge renders just above the billing banner.
+
+**Verification** — `npx vitest run src/components/billing`: 5 files / 50 tests passed; `npx tsc --noEmit -p .`: clean; `npx eslint <4 files> --max-warnings 0`: clean. Codegraph was not indexed for this project (reported by the tool), so I used direct file reads.
+
+**Not verified:** live browser rendering at real widths (outside this task's stated gates); visual stacking with the billing banner as noted above.

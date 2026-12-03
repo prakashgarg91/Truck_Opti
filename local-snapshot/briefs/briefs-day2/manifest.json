@@ -1,0 +1,148 @@
+{
+  "name": "day2",
+  "integration_repo": "E:/scratch/truckopti-swarm3",
+  "jobs_dir": "E:/scratch/zcode-jobs",
+  "tmp": "E:/tmp",
+  "concurrency": 2,
+  "stagger_s": 50,
+  "max_attempts": 3,
+  "job_timeout_s": 2700,
+  "test": {
+    "cmd": "npx tsc --noEmit -p . && npx vitest run",
+    "cwd": "frontend",
+    "timeout_s": 1800
+  },
+  "review": {
+    "base": "E:/scratch/truckopti-base4",
+    "dir": "E:/tmp/swarm-reviews",
+    "minutes": 25,
+    "codex": "E:/tools/codex-latest/node_modules/.bin/codex.cmd",
+    "model": "gpt-6.2-sol"
+  },
+  "jobs": [
+    {
+      "id": "01-report-truck-cost",
+      "brief": "D:/tmp/briefs-day2/01-report-truck-cost.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/reports/truckCostReport.ts",
+        "frontend/src/lib/reports/truckCostReport.test.ts"
+      ]
+    },
+    {
+      "id": "02-report-fuel-efficiency",
+      "brief": "D:/tmp/briefs-day2/02-report-fuel-efficiency.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/reports/fuelEfficiencyReport.ts",
+        "frontend/src/lib/reports/fuelEfficiencyReport.test.ts"
+      ]
+    },
+    {
+      "id": "03-report-tyres",
+      "brief": "D:/tmp/briefs-day2/03-report-tyres.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/reports/tyreReport.ts",
+        "frontend/src/lib/reports/tyreReport.test.ts"
+      ]
+    },
+    {
+      "id": "04-report-expense-summary",
+      "brief": "D:/tmp/briefs-day2/04-report-expense-summary.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/reports/expenseSummaryReport.ts",
+        "frontend/src/lib/reports/expenseSummaryReport.test.ts"
+      ]
+    },
+    {
+      "id": "05-reports-page",
+      "brief": "D:/tmp/briefs-day2/05-reports-page.md",
+      "depends": [
+        "01-report-truck-cost",
+        "02-report-fuel-efficiency",
+        "03-report-tyres",
+        "04-report-expense-summary"
+      ],
+      "allow": [
+        "frontend/src/pages/AgencyReportsPage.tsx",
+        "frontend/src/pages/AgencyReportsPage.test.ts"
+      ]
+    },
+    {
+      "id": "06-suggest-puc-permit",
+      "brief": "D:/tmp/briefs-day2/06-suggest-puc-permit.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/truckSelection/scoreTrucks.ts",
+        "frontend/src/lib/truckSelection/candidates.ts",
+        "frontend/src/lib/truckSelection/scoreTrucks.test.ts",
+        "frontend/src/lib/truckSelection/candidates.test.ts"
+      ]
+    },
+    {
+      "id": "07-busy-trucks",
+      "brief": "D:/tmp/briefs-day2/07-busy-trucks.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/truckSelection/busyTrucks.ts",
+        "frontend/src/lib/truckSelection/busyTrucks.test.ts"
+      ]
+    },
+    {
+      "id": "08-auto-plan",
+      "brief": "D:/tmp/briefs-day2/08-auto-plan.md",
+      "depends": [
+        "07-busy-trucks"
+      ],
+      "allow": [
+        "frontend/src/lib/truckSelection/autoPlan.ts",
+        "frontend/src/lib/truckSelection/autoPlan.test.ts"
+      ]
+    },
+    {
+      "id": "09-auto-plan-ui",
+      "brief": "D:/tmp/briefs-day2/09-auto-plan-ui.md",
+      "depends": [
+        "06-suggest-puc-permit",
+        "07-busy-trucks",
+        "08-auto-plan"
+      ],
+      "allow": [
+        "frontend/src/pages/AgencyJobsPage.tsx",
+        "frontend/src/pages/AgencyJobsPage.test.ts"
+      ]
+    },
+    {
+      "id": "10-fleet-availability-lib",
+      "brief": "D:/tmp/briefs-day2/10-fleet-availability-lib.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/lib/fleetAvailability.ts",
+        "frontend/src/lib/fleetAvailability.test.ts"
+      ]
+    },
+    {
+      "id": "11-fleet-availability-page",
+      "brief": "D:/tmp/briefs-day2/11-fleet-availability-page.md",
+      "depends": [
+        "10-fleet-availability-lib",
+        "07-busy-trucks"
+      ],
+      "allow": [
+        "frontend/src/pages/AgencyAvailabilityPage.tsx",
+        "frontend/src/pages/AgencyAvailabilityPage.test.ts"
+      ]
+    }
+  ],
+  "workdir": "frontend",
+  "land": {
+    "target_repo": "D:/Github/Truck_Opti",
+    "base_commit": "HEAD",
+    "test_cmd": "npx tsc --noEmit -p . && npx vitest run",
+    "message": "feat: day2 (swarm landing)",
+    "base_tree": "E:/scratch/truckopti-base4/frontend",
+    "lock_cmd": "node scripts/regen-factory-lock.mjs"
+  }
+}

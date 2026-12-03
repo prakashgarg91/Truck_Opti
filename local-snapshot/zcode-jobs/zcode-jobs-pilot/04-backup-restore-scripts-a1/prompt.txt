@@ -1,0 +1,25 @@
+allow: scripts/prod/backup_db.mjs, scripts/prod/restore_db.mjs, scripts/prod/backup_restore.test.mjs, docs/BACKUP-AND-RESTORE.md
+Goal: a database backup and restore path that needs no Docker and no pg_dump binary (neither is installed). Use the `pg` package that scripts/race/_realPg.mjs and scripts/prod/_pgserver.mjs already load (read them to see how it is resolved from node_modules, and how an embedded PostgreSQL is started for tests with RACE_MODULES). `scripts/prod/backup_db.mjs --out <dir>`: reads the connection string from env `BACKUP_DB_URL` (never print it), lists user tables in schema public (and `auth.users`, `auth.identities`, `storage.buckets`, `storage.objects` metadata rows if readable), exports each table to `<dir>/<timestamp>/<schema>.<table>.ndjson.gz` (one JSON object per line, gzip) with streaming (cursor of 1000 rows), plus `manifest.json` with table names, row counts, sha256 of each file and the migration versions from `supabase_migrations.schema_migrations`; refuses to write inside the repo folder (tell the user to point --out to a Google Drive synced folder or another safe place); exit code 1 on any error. `scripts/prod/restore_db.mjs --from <dir> --target-url-env RESTORE_DB_URL`: verifies the manifest hashes, refuses to run if the target already has rows in any listed table unless `--force-empty-check-off`, loads rows in dependency order using `SET session_replication_role = replica` inside one transaction per table, then compares row counts to the manifest and prints PASS/FAIL per table. Schema is NOT restored by this script: say in the doc that the target must first be created by `supabase db push` (migrations), then data restored.
+Test `scripts/prod/backup_restore.test.mjs` (node:test, skips with a clear message when the embedded Postgres module is unavailable): start two embedded Postgres instances, apply a small test schema (a few tables with jsonb, uuid, timestamptz, numeric, arrays and a foreign key), insert rows, run backup then restore into the second instance, assert counts and a checksum of every row match; also assert a tampered file is rejected and a non-empty target is refused.
+Doc `docs/BACKUP-AND-RESTORE.md`: short owner steps in plain words: where to put the connection string (a git-ignored env file), the exact commands (one per fenced block), scheduling with Windows Task Scheduler (daily) writing into a Google Drive for Desktop folder, how to do the restore rehearsal into a scratch Supabase project, retention advice (keep 7 daily + 4 weekly), and the limits (no schema, no auth password hashes beyond what auth.users exposes to the connecting role, storage objects themselves are not included: download the buckets separately).
+Done-test: `node --test scripts/prod/backup_restore.test.mjs` passes (run it with RACE_MODULES=D:/tmp/pgrace if that folder exists), `npm run test:secrets` passes.
+Do not touch: migrations, supabase/, existing prod scripts.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-ultra (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-ultra); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: scripts/prod/backup_db.mjs, scripts/prod/restore_db.mjs, scripts/prod/backup_restore.test.mjs, docs/BACKUP-AND-RESTORE.md.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

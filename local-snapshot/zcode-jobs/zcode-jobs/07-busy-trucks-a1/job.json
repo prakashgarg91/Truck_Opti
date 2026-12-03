@@ -1,0 +1,19 @@
+{
+  "id": "07-busy-trucks-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\07-busy-trucks-a1\\wt",
+  "baseline": "dec62c78412582624c1b0732c18cc4d40dea9a61",
+  "pid": 41832,
+  "allow": [
+    "frontend/src/lib/truckSelection/busyTrucks.ts",
+    "frontend/src/lib/truckSelection/busyTrucks.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796098591.8019967,
+  "state": "DONE",
+  "plan": "start"
+}

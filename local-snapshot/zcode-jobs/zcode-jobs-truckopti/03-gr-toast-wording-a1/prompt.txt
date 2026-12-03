@@ -1,0 +1,23 @@
+allow: frontend/src/pages/AgencyConsignmentsPage.tsx, frontend/src/pages/AgencyConsignmentsPage.test.ts, frontend/src/pages/AgencyInvoicesPage.tsx, frontend/src/pages/AgencyInvoicesPage.test.ts
+Goal: finish the glossary pass (docs/GLOSSARY.md: the record is a "Consignment", its paper document is the "Consignment note (GR/LR)"; "GR" alone must not name the record). Toasts and notes still say "GR X created" / "GR X was already created" (AgencyConsignmentsPage.tsx ~line 204) and "GR X already has invoice...", "Freight for GR X", "...choose GR X again", "GR X belongs to a client..." (AgencyInvoicesPage.tsx ~lines 291-301). Change the visible words to "Consignment note X" (keep the number variable). IMPORTANT: the invoice line description `Freight for GR ${gr.grNumber}` may be stored on real invoices and matched elsewhere: grep the repo (frontend, scripts, supabase) for that exact string first; if anything reads or matches it, leave that one string unchanged and say so.
+Done-test: `cd frontend && npx vitest run src/pages/AgencyConsignmentsPage.test.ts src/pages/AgencyInvoicesPage.test.ts` passes with expected strings updated (copy change only), `npx tsc --noEmit -p .` and `npx eslint <changed files> --max-warnings 0` clean. List every old -> new string in your final message.
+Do not touch: other files; scripts (the supervisor updates any journey selectors).
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-ultra (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-ultra); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: frontend/src/pages/AgencyConsignmentsPage.tsx, frontend/src/pages/AgencyConsignmentsPage.test.ts, frontend/src/pages/AgencyInvoicesPage.tsx, frontend/src/pages/AgencyInvoicesPage.test.ts.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

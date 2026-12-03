@@ -1,0 +1,274 @@
+diff --git a/docs/HOSTING-CLOUDFLARE-PAGES.md b/docs/HOSTING-CLOUDFLARE-PAGES.md
+new file mode 100644
+index 00000000..2b3df880
+--- /dev/null
++++ b/docs/HOSTING-CLOUDFLARE-PAGES.md
+@@ -0,0 +1,140 @@
++# Hosting the frontend on Cloudflare Pages
++
++Plain steps for the owner (Prakash) to host the TruckOpti frontend for free
++long-term on Cloudflare Pages. The frontend is a static Vite build — no app
++server needed. The settings files `frontend/public/_redirects` and
++`frontend/public/_headers` are already in the repo and ship with every build.
++Prices, quotas and exact menu wording change; check the Cloudflare dashboard
++for current limits.
++
++## 1. Create the Cloudflare account
++
++1. Go to https://dash.cloudflare.com/sign-up and create an account with your
++   email and a strong password (use your password manager).
++2. Verify the email when Cloudflare asks.
++
++## 2. Connect the GitHub repository
++
++1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Pages →
++   Connect to Git**.
++2. Authorise Cloudflare to read your GitHub account, then pick the TruckOpti
++   repository.
++3. Choose the production branch: `main`.
++
++## 3. Build settings
++
++Use these values in the "Set up builds and deployments" screen:
++
++| Setting | Value |
++|---|---|
++| Framework preset | None |
++| Build command | `cd frontend && npm ci && npm run build` |
++| Build output directory | `frontend/dist` |
++| Root directory (advanced) | leave empty (the build command already enters `frontend/`) |
++
++Also add an environment variable `NODE_VERSION` = `24` (the Node version the
++build is verified with locally). Set it for the Production environment.
++
++## 4. Environment variables (Production)
++
++Set these under **Settings → Environment variables**, scope **Production**.
++Names and meaning come from `frontend/.env.example` and
++`docs/ENV-CHECKLIST.md`; all of them are public values baked into the JS
++bundle, so never put a secret in a `VITE_` variable.
++
++| Name | Value |
++|---|---|
++| `VITE_SUPABASE_URL` | your Supabase project URL (`https://<project-ref>.supabase.co`) |
++| `VITE_SUPABASE_ANON_KEY` | the Supabase anon (public) key |
++| `VITE_RAZORPAY_KEY_ID` | the Razorpay live key id (must match the server secret's mode) |
++| `VITE_APP_URL` | `https://www.truckopti.in` |
++| `VITE_SUPPORT_EMAIL` | `support@truckopti.in` (set up in step 7) |
++| `VITE_SENTRY_DSN` | your Sentry DSN, or leave empty to keep error reporting off |
++| `VITE_GOOGLE_MAPS_API_KEY` | your Google Maps browser key (optional — without it the app falls back to Leaflet/OpenStreetMap) |
++
++Google-only sign-in switches (keep all three `false`):
++
++| Name | Value |
++|---|---|
++| `VITE_AUTH_EMAIL_OTP_ENABLED` | `false` |
++| `VITE_AUTH_PHONE_OTP_ENABLED` | `false` |
++| `VITE_AUTH_PASSWORD_ENABLED` | `false` |
++
++Leave `VITE_ALLOW_TEST_RAZORPAY_ON_PRODUCTION` unset (`false`) so test-mode
++Razorpay keys cannot be used on the live site.
++
++Set the variables scope to **Production only**, and turn off preview
++deployments (**Settings → Builds & deployments → branch deploy controls**, so
++only the production branch builds). Preview builds would otherwise publish
++extra public `*.pages.dev` URLs built with the same production values.
++
++After the first deploy, check the build log shows the Vite build succeeded and
++the deployment URL loads the app.
++
++## 5. Custom domain truckopti.in
++
++1. In the Pages project: **Custom domains → Set up a custom domain**.
++2. Enter `www.truckopti.in`. Confirm; Cloudflare adds the DNS record for you if
++   the domain's DNS is already in this Cloudflare account.
++3. Repeat for `truckopti.in`, then add a redirect rule so the bare domain sends
++   visitors to `www.truckopti.in` (the site's canonical URL — see the
++   `canonical` tag in `frontend/index.html`). The simplest way is a
++   **Bulk Redirect** or a Page Rule in the Cloudflare dashboard for the zone.
++4. Wait for the certificates to become Active.
++
++## 6. After the domain works: reconnect the services
++
++1. **Supabase Auth redirect URL:** in the Supabase dashboard, go to
++   **Authentication → URL Configuration** and add
++   `https://www.truckopti.in/auth/callback` to the Redirect URLs (this is the
++   path the app sends with the Google OAuth round trip). Keep the existing
++   staging/local redirect URLs so those keep working. Also set the Site URL if
++   you want it to be the production domain.
++2. **Google OAuth authorised origins:** in the Google Cloud console
++   (https://console.cloud.google.com/apis/credentials), open the OAuth client
++   your Supabase Google provider uses, and add to **Authorised JavaScript
++   origins**: `https://www.truckopti.in` and `https://truckopti.in`. The
++   **Authorised redirect URIs** stay on your Supabase callback
++   (`https://<project-ref>.supabase.co/auth/v1/callback`) because Google
++   sign-in runs as a Supabase OAuth round trip.
++3. If you set `VITE_GOOGLE_MAPS_API_KEY`, restrict that key in Google Cloud to
++   the HTTP referrers `www.truckopti.in/*` and `truckopti.in/*`.
++
++## 7. support@truckopti.in email (Cloudflare Email Routing)
++
++Cloudflare Email Routing forwards mail for your domain to an inbox you already
++use — no mail server to run.
++
++1. In the Cloudflare dashboard, select the `truckopti.in` zone, then go to
++   **Email → Email Routing**.
++2. Add your personal inbox as a **destination address** and click the
++   verification link it emails you.
++3. Create a routing rule: match `support@truckopti.in` → send to your personal
++   inbox.
++4. Keep `VITE_SUPPORT_EMAIL` set to `support@truckopti.in` (step 4) so the app
++   shows this address to customers.
++
++Check the Cloudflare dashboard for current limits on Email Routing.
++
++## 8. Rolling back a bad deploy
++
++1. In the Pages project, open **Deployments**.
++2. Find the last known-good deployment and open its menu.
++3. Choose **Rollback to this deployment** (or "Retry deployment" for a failed
++   one). The good build goes live again immediately — no rebuild needed.
++
++## Optional: Content-Security-Policy (suggestion only — NOT active)
++
++The `_headers` file deliberately ships no Content-Security-Policy: the app
++loads Razorpay checkout, Google Identity, Google Maps, Google Fonts, Supabase
++and Sentry from third-party origins, and a wrong CSP would silently break
++payments, sign-in or maps. If you later want one, test it in a preview
++deployment first with a report-only header, based on this suggestion (origins
++taken from the app code; add your Supabase and Sentry hosts):
++
++```
++# Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://checkout.razorpay.com https://accounts.google.com https://maps.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://maps.googleapis.com https://accounts.google.com; connect-src 'self' https://*.supabase.co https://checkout.razorpay.com https://o<org>.ingest.sentry.io; frame-src https://accounts.google.com https://checkout.razorpay.com; worker-src 'self' blob:; upgrade-insecure-requests
++```
++
++Check the Cloudflare dashboard for current Pages limits (build minutes,
++bandwidth, requests) before relying on specific numbers.
+diff --git a/frontend/public/_headers b/frontend/public/_headers
+new file mode 100644
+index 00000000..52f556be
+--- /dev/null
++++ b/frontend/public/_headers
+@@ -0,0 +1,23 @@
++# Cloudflare Pages headers for TruckOpti. Vite copies everything in
++# frontend/public/ into dist/, so this file is served at the site root.
++#
++# Deliberately NO Content-Security-Policy here: the app loads scripts and
++# styles from several third-party origins (Razorpay checkout, Google Identity,
++# Google Maps via @react-google-maps/api, Google Fonts, Supabase, Sentry) and a
++# wrong CSP would break sign-in, payments or maps. See the commented suggestion
++# in docs/HOSTING-CLOUDFLARE-PAGES.md instead.
++
++/*
++  X-Content-Type-Options: nosniff
++  Referrer-Policy: strict-origin-when-cross-origin
++  X-Frame-Options: DENY
++  Permissions-Policy: geolocation=(self), camera=(self)
++
++# Vite emits content-hashed filenames under /assets/, so they can be cached
++# forever; a new deploy changes the filename, not the content.
++/assets/*
++  Cache-Control: public, max-age=31536000, immutable
++
++# index.html must always be revalidated so visitors pick up new deploys.
++/index.html
++  Cache-Control: no-cache
+diff --git a/frontend/public/_redirects b/frontend/public/_redirects
+new file mode 100644
+index 00000000..102e7a15
+--- /dev/null
++++ b/frontend/public/_redirects
+@@ -0,0 +1,4 @@
++# Cloudflare Pages redirects for the TruckOpti single-page app (Vite).
++# Any deep link (e.g. /dispatch or /billing/invoices) serves index.html with
++# HTTP 200 so the client router can render the route.
++/*    /index.html   200
+diff --git a/scripts/hosting_config.test.mjs b/scripts/hosting_config.test.mjs
+new file mode 100644
+index 00000000..201b15ff
+--- /dev/null
++++ b/scripts/hosting_config.test.mjs
+@@ -0,0 +1,83 @@
++import test from 'node:test'
++import assert from 'node:assert/strict'
++import fs from 'node:fs'
++
++const redirects = fs.readFileSync('frontend/public/_redirects', 'utf8')
++const headersRaw = fs.readFileSync('frontend/public/_headers', 'utf8')
++const hostingDoc = fs.readFileSync('docs/HOSTING-CLOUDFLARE-PAGES.md', 'utf8')
++const envExample = fs.readFileSync('frontend/.env.example', 'utf8')
++
++// Parse a Cloudflare Pages _headers file into path -> [directive, ...],
++// skipping comments, the same way the Pages build does.
++function parseHeaderBlocks(text) {
++  const blocks = new Map()
++  let currentPath = null
++  for (const line of text.split(/\r?\n/)) {
++    const trimmed = line.trim()
++    if (!trimmed || trimmed.startsWith('#')) continue
++    if (/^\s/.test(line)) {
++      if (currentPath) blocks.get(currentPath).push(trimmed.toLowerCase())
++    } else {
++      currentPath = trimmed
++      if (!blocks.has(currentPath)) blocks.set(currentPath, [])
++    }
++  }
++  return blocks
++}
++
++test('_redirects serves index.html for every route with HTTP 200 (SPA fallback)', () => {
++  const rules = redirects
++    .split(/\r?\n/)
++    .map((line) => line.trim())
++    .filter((line) => line && !line.startsWith('#'))
++  assert.ok(
++    rules.some((rule) => /^\/\*\s+\/index\.html\s+200$/.test(rule)),
++    `_redirects must contain the rule "/*  /index.html  200", found: ${JSON.stringify(rules)}`
++  )
++})
++
++test('_headers applies the required security headers to all paths', () => {
++  const all = parseHeaderBlocks(headersRaw).get('/*') || []
++  for (const directive of [
++    'x-content-type-options: nosniff',
++    'referrer-policy: strict-origin-when-cross-origin',
++    'x-frame-options: deny',
++  ]) {
++    assert.ok(all.includes(directive), `missing "${directive}" under /* in _headers`)
++  }
++  const permissions = all.find((d) => d.startsWith('permissions-policy:'))
++  assert.ok(permissions, 'missing Permissions-Policy under /* in _headers')
++  assert.match(permissions, /geolocation=\(self\)/, 'Permissions-Policy must allow geolocation for self only')
++  assert.match(permissions, /camera=\(self\)/, 'Permissions-Policy must allow camera for self only')
++})
++
++test('_headers sets no Content-Security-Policy directive', () => {
++  for (const [path, directives] of parseHeaderBlocks(headersRaw)) {
++    for (const directive of directives) {
++      assert.ok(
++        !directive.startsWith('content-security-policy'),
++        `_headers must not set a Content-Security-Policy (would break Razorpay/Google/Maps); found "${directive}" under ${path}`
++      )
++    }
++  }
++})
++
++test('_headers caches /assets/* immutably and revalidates /index.html', () => {
++  const blocks = parseHeaderBlocks(headersRaw)
++  assert.match(
++    (blocks.get('/assets/*') || []).join('\n'),
++    /cache-control:\s*public,\s*max-age=31536000,\s*immutable/
++  )
++  assert.match((blocks.get('/index.html') || []).join('\n'), /cache-control:\s*no-cache/)
++})
++
++test('every VITE_ name mentioned in the hosting doc exists in frontend/.env.example', () => {
++  const mentioned = new Set(hostingDoc.match(/VITE_[A-Z0-9_]+/g) || [])
++  assert.ok(mentioned.size >= 8, 'expected the hosting doc to list the VITE_ variables')
++  for (const name of mentioned) {
++    assert.ok(
++      envExample.includes(name),
++      `${name} appears in docs/HOSTING-CLOUDFLARE-PAGES.md but not in frontend/.env.example`
++    )
++  }
++})

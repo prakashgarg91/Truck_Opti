@@ -1,0 +1,1216 @@
+diff --git a/docs/TO-152-rulings.md b/docs/TO-152-rulings.md
+index e1e6f1b0..dc0f051b 100644
+--- a/docs/TO-152-rulings.md
++++ b/docs/TO-152-rulings.md
+@@ -7,7 +7,7 @@ Seed fixes: `price_yearly` = 10x monthly (499000 / 1999000 / 4999000 paise; seed
+ - Backfill via `transport_agencies.user_id`. Several agencies: oldest approved. None: row kept, `agency_id` NULL, never entitles. Both logged in `subscription_backfill_conflicts`.
+ - Partial unique index `subscriptions_one_live_per_agency (agency_id) WHERE status IN ('trial','active','past_due','grace')`.
+ - Machine: trial -> active | expired; active -> past_due (renewal `payment.failed`; banner only) -> grace (7 days) -> expired; paid order -> active; refund -> cancelled.
+-- Plans: add `drivers_limit` = 2 x `trucks_limit`; orders/month = `shipments_monthly`; owner seat uncounted.
++- Plans: add `drivers_limit` = 2 x `trucks_limit`; orders/month = `shipments_monthly`; owner seat uncounted. 2026-11-29 owner-approved Starter raise (architect review: 3 trucks / 2 staff wall every real prospect with 5-10 trucks in week one): Starter = 6 trucks, 3 staff (`users_limit`), 12 drivers, 200 orders/month, price unchanged at Rs 499 monthly / Rs 4,990 yearly; Growth and Professional unchanged, and the 14-day trial keeps using Starter limits so it inherits the raise (`20261129000000_starter_limits.sql`).
+ - `agency_subscription_entitlement()`: no args, any member scope, returns `{ok,agency_id,status,plan_tier,period_end,grace_end,trial_end,can_write,can_dispatch,limits{trucks,staff,drivers,orders_month},usage{...}}`. `agency_subscription_state(p_agency_id)` is service_role only. Old user-keyed RPCs become wrappers.
+ - Why: entitlement must follow the tenant boundary; an argument-free RPC cannot target another agency.
+ 
+diff --git a/frontend/src/config/pricing.test.ts b/frontend/src/config/pricing.test.ts
+index 6cdc0eaf..516ea7b9 100644
+--- a/frontend/src/config/pricing.test.ts
++++ b/frontend/src/config/pricing.test.ts
+@@ -11,15 +11,16 @@ const tier = (id: string) => {
+ 
+ describe('PRICING_TIERS match the approved plan facts', () => {
+     it.each([
+-        ['starter', 499, 4990, 3, 2],
+-        ['growth', 1999, 19990, 20, 10],
+-        ['professional', 4999, 49990, 50, 25],
+-    ])('%s: monthly, yearly, trucks and staff', (id, monthly, yearly, trucks, users) => {
++        ['starter', 499, 4990, 6, 3, 200],
++        ['growth', 1999, 19990, 20, 10, 500],
++        ['professional', 4999, 49990, 50, 25, 2000],
++    ])('%s: monthly, yearly, trucks, staff and shipments/month', (id, monthly, yearly, trucks, users, shipments) => {
+         const t = tier(id)
+         expect(t.monthlyPrice).toBe(monthly)
+         expect(t.yearlyPrice).toBe(yearly)
+         expect(t.limits.trucksManaged).toBe(trucks)
+         expect(t.limits.users).toBe(users)
++        expect(t.limits.shipmentsPerMonth).toBe(shipments)
+     })
+ 
+     it('yearly price is exactly 10 times monthly for every listed plan', () => {
+diff --git a/frontend/src/config/pricing.ts b/frontend/src/config/pricing.ts
+index 644e50ef..4e5654b4 100644
+--- a/frontend/src/config/pricing.ts
++++ b/frontend/src/config/pricing.ts
+@@ -136,9 +136,9 @@ export const PRICING_TIERS: PricingTier[] = [
+       'English UI',
+     ],
+     limits: {
+-      users: 2,
+-      trucksManaged: 3,
+-      shipmentsPerMonth: 50,
++      users: 3,
++      trucksManaged: 6,
++      shipmentsPerMonth: 200, // matches subscription_plans (2026-11-29 Starter raise)
+       packingOptimizations: 100,
+       routeOptimizations: 20,
+       storageGB: 1,
+@@ -146,7 +146,7 @@ export const PRICING_TIERS: PricingTier[] = [
+       smsOtpPerMonth: 100,
+       supportLevel: 'email',
+     },
+-    targetAudience: 'Small transporters, single-truck owners',
++    targetAudience: 'Small transport agencies with up to 6 trucks',
+   },
+   {
+     id: 'growth',
+diff --git a/scripts/subscription_agency.db.test.mjs b/scripts/subscription_agency.db.test.mjs
+index 6b32f51a..a1a9a921 100644
+--- a/scripts/subscription_agency.db.test.mjs
++++ b/scripts/subscription_agency.db.test.mjs
+@@ -67,7 +67,9 @@ const REPO_ROOT = resolve(here, '..')
+ const PGLITE_BASE = join(REPO_ROOT, 'frontend', 'node_modules', '@electric-sql', 'pglite')
+ const MIGRATIONS_DIR = join(REPO_ROOT, 'supabase', 'migrations')
+ const MIGRATION_FILE = '20261026000000_agency_subscriptions.sql'
++const PLAN_LIMITS_FILE = '20261129000000_starter_limits.sql'
+ const MIGRATION_PRESENT = existsSync(join(MIGRATIONS_DIR, MIGRATION_FILE))
++const PLAN_LIMITS_PRESENT = existsSync(join(MIGRATIONS_DIR, PLAN_LIMITS_FILE))
+ 
+ if (!existsSync(PGLITE_BASE)) {
+   console.error('FAIL: PGlite not found at ' + PGLITE_BASE + ' — run `npm ci` in frontend/ first.')
+@@ -161,6 +163,8 @@ let migrationError = ''
+ let legacyError = ''
+ let fixturesReady = false
+ let fixtureError = ''
++let planLimitsApplied = false
++let planLimitsError = ''
+ 
+ async function gatedCase(name, fn) {
+   await testCase(name, async () => {
+@@ -169,6 +173,10 @@ async function gatedCase(name, fn) {
+     }
+     if (!migrationApplied) throw new Error(`red: migration ${MIGRATION_FILE} failed to apply: ${migrationError}`)
+     if (legacyError) throw new Error(`red: legacy pre-migration fixtures failed: ${legacyError}`)
++    if (!PLAN_LIMITS_PRESENT) {
++      throw new Error(`red: migration ${PLAN_LIMITS_FILE} is missing, so the Starter limits are still the seed values (3/2/6/50)`)
++    }
++    if (!planLimitsApplied) throw new Error(`red: migration ${PLAN_LIMITS_FILE} failed to apply: ${planLimitsError}`)
+     if (!fixturesReady) throw new Error(`red: post-migration fixtures failed: ${fixtureError}`)
+     await fn()
+   })
+@@ -661,9 +669,9 @@ async function runCases() {
+     return Object.fromEntries(rows.map((r) => [r.name, r]))
+   }
+ 
+-  await gatedCase('S01.15 Starter drivers_limit is 2 x trucks_limit (6)', async () => {
++  await gatedCase('S01.15 Starter drivers_limit is 2 x trucks_limit (12, since 2026-11-29)', async () => {
+     const p = (await planRows()).Starter
+-    expect(p && p.drivers_limit === 6, `Starter drivers_limit=${p && p.drivers_limit}`)
++    expect(p && p.drivers_limit === 12, `Starter drivers_limit=${p && p.drivers_limit}`)
+   })
+ 
+   await gatedCase('S01.16 Growth drivers_limit is 2 x trucks_limit (40)', async () => {
+@@ -1073,11 +1081,11 @@ async function runCases() {
+     expect(r.status === 'trial' && r.plan === 'Starter' && r.agency_id === fx.agencyB && r.ends_14d === true, JSON.stringify(r))
+   })
+ 
+-  await gatedCase('S01.74 entitlement after the trial: plan starter, limits trucks 3, staff 2, drivers 6, orders 50, can_write true', async () => {
++  await gatedCase('S01.74 entitlement after the trial: plan starter, limits trucks 6, staff 3, drivers 12, orders 200 (2026-11-29), can_write true', async () => {
+     const v = (await callAs(fx.ownerB, ENT_SQL)).value
+     const l = v.limits || {}
+     expect(v.status === 'trial' && v.plan_tier === 'starter' && v.can_write === true, JSON.stringify(v))
+-    expect(l.trucks === 3 && l.staff === 2 && l.drivers === 6 && l.orders_month === 50, `limits=${JSON.stringify(l)}`)
++    expect(l.trucks === 6 && l.staff === 3 && l.drivers === 12 && l.orders_month === 200, `limits=${JSON.stringify(l)}`)
+   })
+ 
+   await gatedCase('S01.75 a second trial call by the same owner replies trial_already_claimed', async () => {
+@@ -1395,6 +1403,17 @@ async function main() {
+     }
+   }
+ 
++  // The 2026-11-29 Starter limit raise (one idempotent UPDATE of subscription_plans) is applied right after
++  // 026 so the plan cases below pin the CURRENT Starter limits: 6 trucks / 3 staff / 12 drivers / 200 orders.
++  if (migrationApplied && PLAN_LIMITS_PRESENT) {
++    try {
++      await applyFiles([PLAN_LIMITS_FILE])
++      planLimitsApplied = true
++    } catch (error) {
++      planLimitsError = firstLine(error)
++    }
++  }
++
+   if (migrationApplied && !legacyError) {
+     try {
+       await setupPostMigration()
+diff --git a/scripts/subscription_journey.db.test.mjs b/scripts/subscription_journey.db.test.mjs
+index 739b95c5..5a5ac94f 100644
+--- a/scripts/subscription_journey.db.test.mjs
++++ b/scripts/subscription_journey.db.test.mjs
+@@ -537,6 +537,7 @@ async function main() {
+     await seedSite(A.id, S.agr, 'ship_to', 'Pune Depot')
+     S.disp = await createUser('j2-dispatcher')
+     S.fin = await createUser('j2-finance')
++    S.ops = await createUser('j2-operations')
+     S.drivers = []
+     for (let i = 0; i < S.plan.drivers + 1; i += 1) S.drivers.push(await createDriver(`J2d${i}`))
+     S.trucks = []
+@@ -572,16 +573,21 @@ async function main() {
+     const r = expectOk(await invite(A.owner, S.fin.email, 'finance', 'j2-inv-2'), 'invite finance')
+     S.finToken = r.token
+   })
+-  await jc('J2', 'a third invitation is refused SB001 (staff limit reached by pending seats)', async () => {
+-    const r = await invite(A.owner, 'third-seat@example.com', 'viewer', 'j2-inv-3')
+-    expectSB(r, 'SB001', 'third invite')
++  await jc('J2', 'the owner invites a viewer (seat 3, the raised Starter staff limit)', async () => {
++    const r = expectOk(await invite(A.owner, S.ops.email, 'viewer', 'j2-inv-3'), 'invite viewer')
++    S.opsToken = r.token
++  })
++  await jc('J2', 'a fourth invitation is refused SB001 (staff limit reached by pending seats)', async () => {
++    const r = await invite(A.owner, 'fourth-seat@example.com', 'viewer', 'j2-inv-4')
++    expectSB(r, 'SB001', 'fourth invite')
+     expect(r.detail.resource === 'staff' && r.detail.limit === S.plan.staff && r.detail.used === S.plan.staff, JSON.stringify(r.detail))
+   })
+-  await jc('J2', 'both invitees accept and become active members with their scope', async () => {
++  await jc('J2', 'all three invitees accept and become active members with their scope', async () => {
+     expectOk(await accept(S.disp.id, S.dispToken), 'accept dispatcher')
+     expectOk(await accept(S.fin.id, S.finToken), 'accept finance')
++    expectOk(await accept(S.ops.id, S.opsToken), 'accept viewer')
+     const rows = (await su(`SELECT user_id, scope FROM public.agency_memberships WHERE agency_id = $1 AND status = 'active' ORDER BY scope`, [A.id])).rows
+-    expect(rows.length === 2 && rows[0].scope === 'dispatcher' && rows[1].scope === 'finance', JSON.stringify(rows))
++    expect(rows.length === 3 && rows[0].scope === 'dispatcher' && rows[1].scope === 'finance' && rows[2].scope === 'viewer', JSON.stringify(rows))
+   })
+   await jc('J2', 'accepting an already-accepted invitation is a replay and does not trip the limit', async () => {
+     const r = expectOk(await accept(S.disp.id, S.dispToken), 'accept again')
+diff --git a/scripts/subscription_limits.db.test.mjs b/scripts/subscription_limits.db.test.mjs
+index 5156fb17..3c100cae 100644
+--- a/scripts/subscription_limits.db.test.mjs
++++ b/scripts/subscription_limits.db.test.mjs
+@@ -5,8 +5,10 @@
+  * LEVEL: SQL-level proof on a REAL PostgreSQL engine (PGlite WASM). It replays every supabase/migrations file
+  * BELOW 20261027000000 (agency_subscriptions included), then applies 20261027000000_subscription_limits.sql,
+  * then applies 20261028000000_subscription_gst.sql ONLY to obtain public.platform_billing_settings (the
+- * enforcement switch). Calls run per request the way PostgREST does: SET ROLE authenticated with
+- * request.jwt.claims for the caller. Guard calls and fixture writes run as superuser.
++ * enforcement switch), then applies 20261129000000_starter_limits.sql (the 2026-11-29 Starter limit raise,
++ * one idempotent UPDATE of subscription_plans) so the boundary cases below run against the CURRENT Starter
++ * limits: 6 trucks, 3 staff, 12 drivers, 200 orders per month. Calls run per request the way PostgREST does:
++ * SET ROLE authenticated with request.jwt.claims for the caller. Guard calls and fixture writes run as superuser.
+  *
+  * ORDER (pinned): 027 runs BEFORE 028. The guard therefore must not depend on platform_billing_settings at
+  * creation time. Cases that run BEFORE 028 is applied prove the to_regclass path: with no settings table,
+@@ -68,7 +70,9 @@ const PGLITE_BASE = join(REPO_ROOT, 'frontend', 'node_modules', '@electric-sql',
+ const MIGRATIONS_DIR = join(REPO_ROOT, 'supabase', 'migrations')
+ const MIGRATION_FILE = '20261027000000_subscription_limits.sql'
+ const SETTINGS_FILE = '20261028000000_subscription_gst.sql'
++const PLAN_LIMITS_FILE = '20261129000000_starter_limits.sql'
+ const MIGRATION_PRESENT = existsSync(join(MIGRATIONS_DIR, MIGRATION_FILE))
++const PLAN_LIMITS_PRESENT = existsSync(join(MIGRATIONS_DIR, PLAN_LIMITS_FILE))
+ 
+ if (!existsSync(PGLITE_BASE)) {
+   console.error('FAIL: PGlite not found at ' + PGLITE_BASE + ' — run `npm ci` in frontend/ first.')
+@@ -151,6 +155,8 @@ let migrationApplied = false
+ let migrationError = ''
+ let settingsApplied = false
+ let settingsError = ''
++let planLimitsApplied = false
++let planLimitsError = ''
+ 
+ function requireMigration() {
+   if (!MIGRATION_PRESENT) {
+@@ -166,6 +172,14 @@ function requireSettings() {
+   }
+ }
+ 
++function requirePlans() {
++  requireSettings()
++  if (!PLAN_LIMITS_PRESENT) {
++    throw new Error(`red: migration ${PLAN_LIMITS_FILE} is missing, so the Starter limits are still the seed values (3/2/6/50)`)
++  }
++  if (!planLimitsApplied) throw new Error(`red: migration ${PLAN_LIMITS_FILE} failed to apply: ${planLimitsError}`)
++}
++
+ /** Cases that run BEFORE 028 is applied (no settings table yet). */
+ const PRE = []
+ /** Cases that run AFTER 028 is applied (settings table present). */
+@@ -185,7 +199,7 @@ function postCase(name, fn) {
+   POST.push({
+     name,
+     fn: async () => {
+-      requireSettings()
++      requirePlans()
+       await fn()
+     },
+   })
+@@ -604,9 +618,9 @@ WIRES.forEach(([fn], i) => {
+ 
+ preCase('B28. with NO platform_billing_settings table yet, the guard is a no-op at the truck limit (enforcement OFF)', async () => {
+   const { agency } = await mkAgency('s2-pre-trucks')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const res = await guard(agency, 'truck_add', 1)
+-  expectAllowed(res, 'truck_add at 3/3 with no settings table')
++  expectAllowed(res, 'truck_add at 6/6 with no settings table')
+ })
+ 
+ preCase('B29. with NO settings table, an expired agency is not refused by the guard (enforcement OFF)', async () => {
+@@ -622,12 +636,12 @@ preCase('B30. with NO settings table, an agency with no subscription is not refu
+ 
+ preCase('B31. with NO settings table, an order import over the monthly limit is not refused (enforcement OFF)', async () => {
+   const { agency } = await mkAgency('s2-pre-orders')
+-  expectAllowed(await guard(agency, 'order_import', 51), 'order_import of 51 on a 50 limit, no settings table')
++  expectAllowed(await guard(agency, 'order_import', 201), 'order_import of 201 on a 200 limit, no settings table')
+ })
+ 
+-preCase('B32. agency_vehicle_create at 3 of 3 trucks still succeeds before 028 (existing command unchanged)', async () => {
++preCase('B32. agency_vehicle_create at 6 of 6 trucks still succeeds before 028 (existing command unchanged)', async () => {
+   const { agency } = await mkAgency('s2-pre-veh')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const fleet = await seedStaff(agency, nx('s2-fleet'), 'fleet_manager')
+   const res = await callAs(fleet, VEH_SQL, [nx('S2-RC-NEW'), 'eicher_14ft'])
+   expect(!res.raised && res.value && res.value.ok === true, `expected {ok:true}, got ${describeValue(res)}`)
+@@ -646,8 +660,8 @@ postCase('B33. platform_billing_settings.enforcement_enabled defaults to false o
+ postCase('B34. enforcement OFF: guard does not refuse at the truck limit', async () => {
+   await setEnforcement(false)
+   const { agency } = await mkAgency('s2-off-trucks')
+-  await addTrucks(agency, 3)
+-  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add at 3/3, enforcement OFF')
++  await addTrucks(agency, 6)
++  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add at 6/6, enforcement OFF')
+ })
+ 
+ postCase('B35. enforcement OFF: guard does not refuse an expired agency for dispatch', async () => {
+@@ -668,10 +682,10 @@ postCase('B37. enforcement OFF: guard does not refuse a grace agency for a staff
+   expectAllowed(await guard(agency, 'staff_add', 1), 'staff_add on grace, enforcement OFF')
+ })
+ 
+-postCase('B38. enforcement OFF: agency_vehicle_create at 3 of 3 trucks succeeds (existing behaviour)', async () => {
++postCase('B38. enforcement OFF: agency_vehicle_create at 6 of 6 trucks succeeds (existing behaviour)', async () => {
+   await setEnforcement(false)
+   const { agency } = await mkAgency('s2-off-veh')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const fleet = await seedStaff(agency, nx('s2-fleet'), 'fleet_manager')
+   const res = await callAs(fleet, VEH_SQL, [nx('S2-RC-OFF'), 'eicher_14ft'])
+   expect(!res.raised && res.value && res.value.ok === true, `expected {ok:true}, got ${describeValue(res)}`)
+@@ -680,7 +694,7 @@ postCase('B38. enforcement OFF: agency_vehicle_create at 3 of 3 trucks succeeds
+ postCase('B39. enforcement OFF: agency_member_invite over the staff limit succeeds (existing behaviour)', async () => {
+   await setEnforcement(false)
+   const { owner, agency } = await mkAgency('s2-off-inv')
+-  await addActiveStaff(agency, 1)
++  await addActiveStaff(agency, 3)
+   await addInvites(agency, owner, 1)
+   const res = await callAs(owner, INV_SQL, [`${nx('s2-off-new')}@example.com`, 'viewer', nx('idem')])
+   expect(!res.raised && res.value && res.value.ok === true, `expected {ok:true}, got ${describeValue(res)}`)
+@@ -716,96 +730,96 @@ postCase('B42. superuser UPDATE of the single settings row switches enforcement
+ 
+ postCase('B43. superuser UPDATE switches enforcement back OFF and the guard stops refusing (reversible rollback)', async () => {
+   const { agency } = await enforcedAgency('s2-toggle-off')
+-  await addTrucks(agency, 3)
+-  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'truck_add at 3/3 with enforcement ON')
++  await addTrucks(agency, 6)
++  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'truck_add at 6/6 with enforcement ON')
+   await setEnforcement(false)
+-  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add at 3/3 after switching OFF')
++  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add at 6/6 after switching OFF')
+ })
+ 
+-// --- trucks (Starter: 3) ---------------------------------------------------
++// --- trucks (Starter: 6 since 2026-11-29; was 3) ----------------------------
+ 
+-postCase('B44. trucks: 2 of 3 used, one more is allowed (exactly the limit)', async () => {
+-  const { agency } = await enforcedAgency('s2-tr-2')
+-  await addTrucks(agency, 2)
+-  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add 2 -> 3')
++postCase('B44. trucks: 5 of 6 used, one more is allowed (exactly the limit)', async () => {
++  const { agency } = await enforcedAgency('s2-tr-5')
++  await addTrucks(agency, 5)
++  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add 5 -> 6')
+ })
+ 
+-postCase('B45. trucks: 3 of 3 used, one more is refused with SB001 (limit + 1)', async () => {
+-  const { agency } = await enforcedAgency('s2-tr-3')
+-  await addTrucks(agency, 3)
+-  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'truck_add 3 -> 4')
++postCase('B45. trucks: 6 of 6 used, one more is refused with SB001 (limit + 1)', async () => {
++  const { agency } = await enforcedAgency('s2-tr-6')
++  await addTrucks(agency, 6)
++  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'truck_add 6 -> 7')
+ })
+ 
+-postCase('B46. trucks: 0 used, adding 3 at once is allowed (exactly the limit in one step)', async () => {
+-  const { agency } = await enforcedAgency('s2-tr-bulk3')
+-  expectAllowed(await guard(agency, 'truck_add', 3), 'truck_add 0 + 3')
++postCase('B46. trucks: 0 used, adding 6 at once is allowed (exactly the limit in one step)', async () => {
++  const { agency } = await enforcedAgency('s2-tr-bulk6')
++  expectAllowed(await guard(agency, 'truck_add', 6), 'truck_add 0 + 6')
+ })
+ 
+-postCase('B47. trucks: 0 used, adding 4 at once is refused with SB001', async () => {
+-  const { agency } = await enforcedAgency('s2-tr-bulk4')
+-  expectBlocked(await guard(agency, 'truck_add', 4), 'SB001', 'truck_add 0 + 4')
++postCase('B47. trucks: 0 used, adding 7 at once is refused with SB001', async () => {
++  const { agency } = await enforcedAgency('s2-tr-bulk7')
++  expectBlocked(await guard(agency, 'truck_add', 7), 'SB001', 'truck_add 0 + 7')
+ })
+ 
+-postCase('B48. SB001 DETAIL is {code,resource,limit,used,plan,status} = SB001, trucks, 3, 3, starter, active', async () => {
++postCase('B48. SB001 DETAIL is {code,resource,limit,used,plan,status} = SB001, trucks, 6, 6, starter, active', async () => {
+   const { agency } = await enforcedAgency('s2-detail-sb001')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const res = await guard(agency, 'truck_add', 1)
+-  expectBlocked(res, 'SB001', 'truck_add 3 -> 4')
+-  expectDetail(res, { code: 'SB001', resource: 'trucks', limit: 3, used: 3, plan: 'starter', status: 'active' }, 'SB001')
++  expectBlocked(res, 'SB001', 'truck_add 6 -> 7')
++  expectDetail(res, { code: 'SB001', resource: 'trucks', limit: 6, used: 6, plan: 'starter', status: 'active' }, 'SB001')
+ })
+ 
+ postCase('B49. SB001 SQLSTATE is SB001 and the MESSAGE starts with SB001', async () => {
+   const { agency } = await enforcedAgency('s2-sqlstate')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const res = await guard(agency, 'truck_add', 1)
+   expect(res.raised && res.code === 'SB001', `SQLSTATE is ${res.code}`)
+   expect(res.message.startsWith('SB001'), `MESSAGE is "${res.message}"`)
+ })
+ 
+-postCase('B50. trial on Starter: 3 of 3 trucks, one more is refused with SB001 (trial uses Starter limits)', async () => {
++postCase('B50. trial on Starter: 6 of 6 trucks, one more is refused with SB001 (trial uses Starter limits)', async () => {
+   const { agency } = await enforcedAgency('s2-trial-lim', { subStatus: 'trial' })
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const res = await guard(agency, 'truck_add', 1)
+-  expectBlocked(res, 'SB001', 'trial truck_add 3 -> 4')
+-  expectDetail(res, { code: 'SB001', resource: 'trucks', limit: 3, used: 3, plan: 'starter', status: 'trial' }, 'trial SB001')
++  expectBlocked(res, 'SB001', 'trial truck_add 6 -> 7')
++  expectDetail(res, { code: 'SB001', resource: 'trucks', limit: 6, used: 6, plan: 'starter', status: 'trial' }, 'trial SB001')
+ })
+ 
+-postCase('B51. agency_subscription_start_trial creates a Starter trial that refuses the 4th truck', async () => {
++postCase('B51. agency_subscription_start_trial creates a Starter trial that refuses the 7th truck', async () => {
+   await setEnforcement(true)
+   const owner = await createUser('s2-trial-start')
+   const agency = await createAgencyRow(owner, 's2-trial-start', 'approved')
+   const started = await callAs(owner, TRIAL_SQL)
+   expect(!started.raised && started.value && started.value.ok === true, `start_trial: ${describeValue(started)}`)
+-  await addTrucks(agency, 3)
+-  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'trial from start_trial, 3 -> 4')
++  await addTrucks(agency, 6)
++  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'trial from start_trial, 6 -> 7')
+ })
+ 
+-postCase('B52. past_due: 2 of 3 trucks, one more is allowed (past_due still writes)', async () => {
+-  const { agency } = await enforcedAgency('s2-pd-2', { subStatus: 'past_due' })
+-  await addTrucks(agency, 2)
+-  expectAllowed(await guard(agency, 'truck_add', 1), 'past_due truck_add 2 -> 3')
++postCase('B52. past_due: 5 of 6 trucks, one more is allowed (past_due still writes)', async () => {
++  const { agency } = await enforcedAgency('s2-pd-5', { subStatus: 'past_due' })
++  await addTrucks(agency, 5)
++  expectAllowed(await guard(agency, 'truck_add', 1), 'past_due truck_add 5 -> 6')
+ })
+ 
+-postCase('B53. past_due: 3 of 3 trucks, one more is refused with SB001 (the limit still applies)', async () => {
+-  const { agency } = await enforcedAgency('s2-pd-3', { subStatus: 'past_due' })
+-  await addTrucks(agency, 3)
+-  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'past_due truck_add 3 -> 4')
++postCase('B53. past_due: 6 of 6 trucks, one more is refused with SB001 (the limit still applies)', async () => {
++  const { agency } = await enforcedAgency('s2-pd-6', { subStatus: 'past_due' })
++  await addTrucks(agency, 6)
++  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'past_due truck_add 6 -> 7')
+ })
+ 
+-postCase('B54. agency_vehicle_create at 2 of 3 trucks succeeds with enforcement ON', async () => {
++postCase('B54. agency_vehicle_create at 5 of 6 trucks succeeds with enforcement ON', async () => {
+   const { agency } = await enforcedAgency('s2-veh-ok')
+-  await addTrucks(agency, 2)
++  await addTrucks(agency, 5)
+   const fleet = await seedStaff(agency, nx('s2-fleet'), 'fleet_manager')
+   const res = await callAs(fleet, VEH_SQL, [nx('S2-RC-OK'), 'eicher_14ft'])
+   expect(!res.raised && res.value && res.value.ok === true, `expected {ok:true}, got ${describeValue(res)}`)
+ })
+ 
+-postCase('B55. agency_vehicle_create at 3 of 3 trucks is refused with SB001', async () => {
++postCase('B55. agency_vehicle_create at 6 of 6 trucks is refused with SB001', async () => {
+   const { agency } = await enforcedAgency('s2-veh-full')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const fleet = await seedStaff(agency, nx('s2-fleet'), 'fleet_manager')
+   const res = await callAs(fleet, VEH_SQL, [nx('S2-RC-FULL'), 'eicher_14ft'])
+-  expectBlocked(res, 'SB001', 'agency_vehicle_create at 3/3')
++  expectBlocked(res, 'SB001', 'agency_vehicle_create at 6/6')
+ })
+ 
+ postCase('B56. agency_vehicle_create in grace is refused with SB002 (read-only)', async () => {
+@@ -815,28 +829,28 @@ postCase('B56. agency_vehicle_create in grace is refused with SB002 (read-only)'
+   expectBlocked(res, 'SB002', 'agency_vehicle_create on grace')
+ })
+ 
+-postCase('B57. a refused vehicle create at the limit writes nothing (truck count stays at 3)', async () => {
++postCase('B57. a refused vehicle create at the limit writes nothing (truck count stays at 6)', async () => {
+   const { agency } = await enforcedAgency('s2-veh-nowrite')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   const fleet = await seedStaff(agency, nx('s2-fleet'), 'fleet_manager')
+   await callAs(fleet, VEH_SQL, [nx('S2-RC-NW'), 'eicher_14ft'])
+-  expect((await countTrucks(agency)) === 3, `truck count changed to ${await countTrucks(agency)}`)
++  expect((await countTrucks(agency)) === 6, `truck count changed to ${await countTrucks(agency)}`)
+ })
+ 
+-// --- staff (Starter: users_limit 2; owner uncounted; active + pending count) ----
++// --- staff (Starter: users_limit 3 since 2026-11-29, was 2; owner uncounted; active + pending count) ----
+ 
+-postCase('B58. staff: owner seat is not counted, so 0 staff plus 2 more is allowed', async () => {
++postCase('B58. staff: owner seat is not counted, so 0 staff plus 3 more is allowed', async () => {
+   const { agency } = await enforcedAgency('s2-st-owner')
+-  expectAllowed(await guard(agency, 'staff_add', 2), 'staff_add 0 + 2')
++  expectAllowed(await guard(agency, 'staff_add', 3), 'staff_add 0 + 3')
+ })
+ 
+-postCase('B59. staff: 1 active + 1 pending is 2 of 2, one more is refused with SB001', async () => {
++postCase('B59. staff: 2 active + 1 pending is 3 of 3, one more is refused with SB001', async () => {
+   const { owner, agency } = await enforcedAgency('s2-st-pend')
+-  await addActiveStaff(agency, 1)
++  await addActiveStaff(agency, 2)
+   await addInvites(agency, owner, 1)
+   const res = await guard(agency, 'staff_add', 1)
+-  expectBlocked(res, 'SB001', 'staff_add 1 active + 1 pending -> 3')
+-  expectDetail(res, { code: 'SB001', resource: 'staff', limit: 2, used: 2, plan: 'starter', status: 'active' }, 'staff SB001')
++  expectBlocked(res, 'SB001', 'staff_add 2 active + 1 pending -> 4')
++  expectDetail(res, { code: 'SB001', resource: 'staff', limit: 3, used: 3, plan: 'starter', status: 'active' }, 'staff SB001')
+ })
+ 
+ postCase('B60. staff: 1 active and nothing pending leaves room for one more', async () => {
+@@ -859,18 +873,18 @@ postCase('B62. staff: an expired invitation is not counted (only pending counts)
+   expectAllowed(await guard(agency, 'staff_add', 1), 'staff_add 1 active + 1 expired invite -> 2')
+ })
+ 
+-postCase('B63. staff: 2 active of 2 is refused with SB001 for a third', async () => {
++postCase('B63. staff: 3 active of 3 is refused with SB001 for a fourth', async () => {
+   const { agency } = await enforcedAgency('s2-st-full')
+-  await addActiveStaff(agency, 2)
+-  expectBlocked(await guard(agency, 'staff_add', 1), 'SB001', 'staff_add 2 -> 3')
++  await addActiveStaff(agency, 3)
++  expectBlocked(await guard(agency, 'staff_add', 1), 'SB001', 'staff_add 3 -> 4')
+ })
+ 
+-postCase('B64. agency_member_invite at 1 active + 1 pending is refused with SB001', async () => {
++postCase('B64. agency_member_invite at 2 active + 1 pending is refused with SB001', async () => {
+   const { owner, agency } = await enforcedAgency('s2-inv-full')
+-  await addActiveStaff(agency, 1)
++  await addActiveStaff(agency, 2)
+   await addInvites(agency, owner, 1)
+   const res = await callAs(owner, INV_SQL, [`${nx('s2-inv-new')}@example.com`, 'viewer', nx('idem')])
+-  expectBlocked(res, 'SB001', 'agency_member_invite at 2 of 2')
++  expectBlocked(res, 'SB001', 'agency_member_invite at 3 of 3')
+ })
+ 
+ postCase('B65. agency_member_invite at 1 active (under the limit) succeeds with enforcement ON', async () => {
+@@ -880,81 +894,81 @@ postCase('B65. agency_member_invite at 1 active (under the limit) succeeds with
+   expect(!res.raised && res.value && res.value.ok === true, `expected {ok:true}, got ${describeValue(res)}`)
+ })
+ 
+-// --- drivers (2 x trucks = 6) -----------------------------------------------
++// --- drivers (2 x trucks = 12) ----------------------------------------------
+ 
+-postCase('B66. Starter drivers_limit equals 2 x trucks_limit (6 = 2 x 3)', async () => {
++postCase('B66. Starter drivers_limit equals 2 x trucks_limit (12 = 2 x 6)', async () => {
+   const row = await suOne(`SELECT drivers_limit, trucks_limit FROM public.subscription_plans WHERE name = 'Starter'`)
+-  expect(row.trucks_limit === 3, `trucks_limit is ${row.trucks_limit}`)
+-  expect(row.drivers_limit === 6, `drivers_limit is ${row.drivers_limit}, expected 6`)
++  expect(row.trucks_limit === 6, `trucks_limit is ${row.trucks_limit}`)
++  expect(row.drivers_limit === 12, `drivers_limit is ${row.drivers_limit}, expected 12`)
+ })
+ 
+-postCase('B67. drivers: 5 active of 6, one more is allowed', async () => {
+-  const { agency } = await enforcedAgency('s2-dr-5')
+-  await addDrivers(agency, 5)
+-  expectAllowed(await guard(agency, 'driver_add', 1), 'driver_add 5 -> 6')
++postCase('B67. drivers: 11 active of 12, one more is allowed', async () => {
++  const { agency } = await enforcedAgency('s2-dr-11')
++  await addDrivers(agency, 11)
++  expectAllowed(await guard(agency, 'driver_add', 1), 'driver_add 11 -> 12')
+ })
+ 
+-postCase('B68. drivers: 6 active of 6, one more is refused with SB001 resource drivers', async () => {
+-  const { agency } = await enforcedAgency('s2-dr-6')
+-  await addDrivers(agency, 6)
++postCase('B68. drivers: 12 active of 12, one more is refused with SB001 resource drivers', async () => {
++  const { agency } = await enforcedAgency('s2-dr-12')
++  await addDrivers(agency, 12)
+   const res = await guard(agency, 'driver_add', 1)
+-  expectBlocked(res, 'SB001', 'driver_add 6 -> 7')
+-  expectDetail(res, { code: 'SB001', resource: 'drivers', limit: 6, used: 6, plan: 'starter', status: 'active' }, 'drivers SB001')
++  expectBlocked(res, 'SB001', 'driver_add 12 -> 13')
++  expectDetail(res, { code: 'SB001', resource: 'drivers', limit: 12, used: 12, plan: 'starter', status: 'active' }, 'drivers SB001')
+ })
+ 
+-postCase('B69. drivers: an ended employment is not counted (5 active + 1 ended allows one more)', async () => {
++postCase('B69. drivers: an ended employment is not counted (11 active + 1 ended allows one more)', async () => {
+   const { agency } = await enforcedAgency('s2-dr-ended')
+-  await addDrivers(agency, 5, { ended: 1 })
+-  expectAllowed(await guard(agency, 'driver_add', 1), 'driver_add 5 active + 1 ended -> 6')
++  await addDrivers(agency, 11, { ended: 1 })
++  expectAllowed(await guard(agency, 'driver_add', 1), 'driver_add 11 active + 1 ended -> 12')
+ })
+ 
+-postCase('B70. drivers quota is not tied to live trucks: 0 trucks with 6 drivers still refuses a seventh', async () => {
++postCase('B70. drivers quota is not tied to live trucks: 0 trucks with 12 drivers still refuses a 13th', async () => {
+   const { agency } = await enforcedAgency('s2-dr-notrucks')
+-  await addDrivers(agency, 6)
+-  expectBlocked(await guard(agency, 'driver_add', 1), 'SB001', 'driver_add 6 with 0 trucks -> 7')
++  await addDrivers(agency, 12)
++  expectBlocked(await guard(agency, 'driver_add', 1), 'SB001', 'driver_add 12 with 0 trucks -> 13')
+ })
+ 
+-// --- orders per Asia/Kolkata month (Starter: 50) -----------------------------
++// --- orders per Asia/Kolkata month (Starter: 200 since 2026-11-29, was 50) -----------------
+ 
+-postCase('B71. orders: 0 this month, importing 50 is allowed (exactly the limit)', async () => {
+-  const { agency } = await enforcedAgency('s2-or-50')
+-  expectAllowed(await guard(agency, 'order_import', 50), 'order_import 0 + 50')
++postCase('B71. orders: 0 this month, importing 200 is allowed (exactly the limit)', async () => {
++  const { agency } = await enforcedAgency('s2-or-200')
++  expectAllowed(await guard(agency, 'order_import', 200), 'order_import 0 + 200')
+ })
+ 
+-postCase('B72. orders: 0 this month, importing 51 is refused with SB001 resource orders_month', async () => {
+-  const { agency } = await enforcedAgency('s2-or-51')
+-  const res = await guard(agency, 'order_import', 51)
+-  expectBlocked(res, 'SB001', 'order_import 0 + 51')
+-  expectDetail(res, { code: 'SB001', resource: 'orders_month', limit: 50, used: 0, plan: 'starter', status: 'active' }, 'orders SB001')
++postCase('B72. orders: 0 this month, importing 201 is refused with SB001 resource orders_month', async () => {
++  const { agency } = await enforcedAgency('s2-or-201')
++  const res = await guard(agency, 'order_import', 201)
++  expectBlocked(res, 'SB001', 'order_import 0 + 201')
++  expectDetail(res, { code: 'SB001', resource: 'orders_month', limit: 200, used: 0, plan: 'starter', status: 'active' }, 'orders SB001')
+ })
+ 
+-postCase('B73. orders: two imports in the same month share the count (30 imported, then 20 allowed, then 1 refused)', async () => {
++postCase('B73. orders: two imports in the same month share the count (120 imported, then 80 allowed, then 1 refused)', async () => {
+   const { agency } = await enforcedAgency('s2-or-two')
+-  await addOrders(agency, 30)
+-  expectAllowed(await guard(agency, 'order_import', 20), 'second import 30 + 20')
+-  await addOrders(agency, 20)
++  await addOrders(agency, 120)
++  expectAllowed(await guard(agency, 'order_import', 80), 'second import 120 + 80')
++  await addOrders(agency, 80)
+   const res = await guard(agency, 'order_import', 1)
+-  expectBlocked(res, 'SB001', 'third import 50 + 1')
+-  expectDetail(res, { code: 'SB001', resource: 'orders_month', limit: 50, used: 50, plan: 'starter', status: 'active' }, 'orders two imports')
++  expectBlocked(res, 'SB001', 'third import 200 + 1')
++  expectDetail(res, { code: 'SB001', resource: 'orders_month', limit: 200, used: 200, plan: 'starter', status: 'active' }, 'orders two imports')
+ })
+ 
+-postCase('B74. orders: last month is not counted (60 orders created two months ago leave room for 50)', async () => {
++postCase('B74. orders: last month is not counted (240 orders created two months ago leave room for 200)', async () => {
+   const { agency } = await enforcedAgency('s2-or-old')
+-  await addOrders(agency, 60, `now() - interval '2 months'`)
+-  expectAllowed(await guard(agency, 'order_import', 50), 'order_import 50 with 60 orders two months ago')
++  await addOrders(agency, 240, `now() - interval '2 months'`)
++  expectAllowed(await guard(agency, 'order_import', 200), 'order_import 200 with 240 orders two months ago')
+ })
+ 
+-postCase('B75. IST boundary: 50 orders created 1 minute before the Asia/Kolkata month start do not count', async () => {
++postCase('B75. IST boundary: 200 orders created 1 minute before the Asia/Kolkata month start do not count', async () => {
+   const { agency } = await enforcedAgency('s2-or-ist-before')
+-  await addOrders(agency, 50, `${IST_MONTH_START} - interval '1 minute'`)
+-  expectAllowed(await guard(agency, 'order_import', 50), 'order_import 50 with 50 orders 1 min before IST month start')
++  await addOrders(agency, 200, `${IST_MONTH_START} - interval '1 minute'`)
++  expectAllowed(await guard(agency, 'order_import', 200), 'order_import 200 with 200 orders 1 min before IST month start')
+ })
+ 
+-postCase('B76. IST boundary: 50 orders created 1 minute after the Asia/Kolkata month start do count', async () => {
++postCase('B76. IST boundary: 200 orders created 1 minute after the Asia/Kolkata month start do count', async () => {
+   const { agency } = await enforcedAgency('s2-or-ist-after')
+-  await addOrders(agency, 50, `${IST_MONTH_START} + interval '1 minute'`)
++  await addOrders(agency, 200, `${IST_MONTH_START} + interval '1 minute'`)
+   const res = await guard(agency, 'order_import', 1)
+-  expectBlocked(res, 'SB001', 'order_import 1 with 50 orders 1 min after IST month start')
++  expectBlocked(res, 'SB001', 'order_import 1 with 200 orders 1 min after IST month start')
+ })
+ 
+ // --- status matrix ----------------------------------------------------------
+@@ -1074,9 +1088,9 @@ postCase('B89. no subscription at all: staff_add and order_import are refused wi
+ postCase('B90. another agency at its truck limit does not block this agency', async () => {
+   await setEnforcement(true)
+   const x = await mkAgency('s2-iso-x')
+-  await addTrucks(x.agency, 3)
++  await addTrucks(x.agency, 6)
+   const y = await mkAgency('s2-iso-y')
+-  expectBlocked(await guard(x.agency, 'truck_add', 1), 'SB001', 'agency X at 3/3')
++  expectBlocked(await guard(x.agency, 'truck_add', 1), 'SB001', 'agency X at 6/6')
+   expectAllowed(await guard(y.agency, 'truck_add', 1), 'agency Y unaffected by X')
+ })
+ 
+@@ -1087,12 +1101,12 @@ postCase('B91. another agency in grace or expired does not block dispatch for th
+   expectAllowed(await guard(x.agency, 'dispatch', 1), 'agency X dispatch while agency Y is expired')
+ })
+ 
+-postCase("B92. trucks are counted per agency (agency Y's 3 trucks do not count against agency X)", async () => {
++postCase("B92. trucks are counted per agency (agency Y's 6 trucks do not count against agency X)", async () => {
+   await setEnforcement(true)
+   const x = await mkAgency('s2-iso-cx')
+   const y = await mkAgency('s2-iso-cy')
+-  await addTrucks(y.agency, 3)
+-  expectAllowed(await guard(x.agency, 'truck_add', 3), 'agency X 0 + 3 with agency Y at 3')
++  await addTrucks(y.agency, 6)
++  expectAllowed(await guard(x.agency, 'truck_add', 6), 'agency X 0 + 6 with agency Y at 6')
+ })
+ 
+ // --- lock -------------------------------------------------------------------
+@@ -1136,19 +1150,19 @@ postCase("B94. the guard's lock is keyed to this agency only (another agency's k
+ 
+ postCase('B95. turning enforcement OFF at the limit lets the same agency through immediately', async () => {
+   const { agency } = await enforcedAgency('s2-tog-off')
+-  await addTrucks(agency, 3)
+-  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'ON at 3/3')
++  await addTrucks(agency, 6)
++  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'ON at 6/6')
+   await setEnforcement(false)
+-  expectAllowed(await guard(agency, 'truck_add', 1), 'OFF at 3/3')
++  expectAllowed(await guard(agency, 'truck_add', 1), 'OFF at 6/6')
+ })
+ 
+ postCase('B96. turning enforcement back ON re-applies the limit to the same agency', async () => {
+   const { agency } = await enforcedAgency('s2-tog-on')
+-  await addTrucks(agency, 3)
++  await addTrucks(agency, 6)
+   await setEnforcement(false)
+-  expectAllowed(await guard(agency, 'truck_add', 1), 'OFF at 3/3')
++  expectAllowed(await guard(agency, 'truck_add', 1), 'OFF at 6/6')
+   await setEnforcement(true)
+-  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'ON again at 3/3')
++  expectBlocked(await guard(agency, 'truck_add', 1), 'SB001', 'ON again at 6/6')
+ })
+ 
+ // --- unlimited plan ---------------------------------------------------------
+@@ -1229,7 +1243,7 @@ postCase('B101. a subscription whose plan row is missing fails closed with SB002
+ 
+ postCase('B102. add = 0 skips the limit comparison (seat already counted) but still applies the status checks', async () => {
+   const { agency } = await enforcedAgency('s2-add0')
+-  await addActiveStaff(agency, 2)
++  await addActiveStaff(agency, 3)
+   expectBlocked(await guard(agency, 'staff_add', 1), 'SB001', 'staff full, add 1')
+   expectAllowed(await guard(agency, 'staff_add', 0), 'staff full, add 0 (downgrade, seat already counted)')
+   const g = await enforcedAgency('s2-add0-grace', { subStatus: 'grace' })
+@@ -1254,6 +1268,7 @@ async function main() {
+   console.log(`engine: ${version.split(',')[0]}`)
+   console.log(`migrations applied before ${MIGRATION_FILE}: ${preFiles.length} (last=${preFiles[preFiles.length - 1]})`)
+   console.log(`migration ${MIGRATION_FILE}: ${MIGRATION_PRESENT ? 'present' : 'MISSING'}`)
++  console.log(`plan-limits ${PLAN_LIMITS_FILE}: ${PLAN_LIMITS_PRESENT ? 'present' : 'MISSING'}`)
+ 
+   if (MIGRATION_PRESENT) {
+     try {
+@@ -1264,6 +1279,18 @@ async function main() {
+     }
+   }
+ 
++  // The 2026-11-29 Starter limit raise is applied right after 027 and BEFORE the pre-cases: it is a single
++  // idempotent UPDATE of subscription_plans, so B28-B32 ("enforcement OFF, no settings table") run at the
++  // CURRENT limits (6 trucks / 3 staff / 12 drivers / 200 orders) exactly like the post-028 cases do.
++  if (migrationApplied && PLAN_LIMITS_PRESENT) {
++    try {
++      await applyFiles([PLAN_LIMITS_FILE])
++      planLimitsApplied = true
++    } catch (error) {
++      planLimitsError = firstLine(error)
++    }
++  }
++
+   for (const c of PRE) await testCase(c.name, c.fn)
+ 
+   // Settings table (platform_billing_settings) comes from 028, which runs after this file.
+diff --git a/scripts/subscription_starter_limits.db.test.mjs b/scripts/subscription_starter_limits.db.test.mjs
+new file mode 100644
+index 00000000..75169e14
+--- /dev/null
++++ b/scripts/subscription_starter_limits.db.test.mjs
+@@ -0,0 +1,455 @@
++#!/usr/bin/env node
++/**
++ * STARTER LIMITS — 2026-11-29 plan raise. PGlite battery.
++ *
++ * LEVEL: SQL-level proof on a REAL PostgreSQL engine (PGlite WASM), same boot as the other batteries:
++ * the shared BOOTSTRAP roles/schemas, then the full supabase/migrations chain replayed in filename order
++ * (agency_subscriptions 026, the limit guard 027, the billing settings table 028, the write guards 035,
++ * and 20261129000000_starter_limits.sql included), so every case runs against the CURRENT plan rows.
++ *
++ * What it pins (owner-approved Starter raise, 2026-11-29; architect review: 3 trucks / 2 staff wall every
++ * real prospect with 5-10 trucks in week one):
++ *   - subscription_plans Starter: trucks_limit 6, users_limit 3, drivers_limit 12 (still 2 x trucks),
++ *     shipments_monthly 200. Prices UNCHANGED: 49900 monthly / 499000 yearly paise.
++ *   - Growth and Professional rows unchanged (Growth 20/10/40/500).
++ *   - The guard sees the new numbers: 6th truck allowed, 7th refused with SB001 for an active Starter agency.
++ *   - The 14-day trial uses the Starter plan row, so agency_subscription_entitlement reports the new limits.
++ *
++ * The column that feeds the 'orders' limit is public.shipments_monthly: subscription_entitlement_snapshot
++ * builds limits.orders_month from it and agency_subscription_assert's order_import branch reads the same
++ * column, so one UPDATE covers both (asserted here via the guard boundary, not by function-body grep).
++ *
++ * Evidence class: local DB only (PGlite, single session). Hosted PostgREST and GoTrue behaviour is not covered.
++ *
++ * Usage:  node scripts/subscription_starter_limits.db.test.mjs   (from the repo root)
++ * Exit 0 = every case passed; any failure exits 1. A missing PGlite install is a loud failure, never a skip.
++ */
++
++import { readFileSync, readdirSync, existsSync } from 'node:fs'
++import { createHash } from 'node:crypto'
++import { dirname, join, resolve } from 'node:path'
++import { fileURLToPath, pathToFileURL } from 'node:url'
++import { BOOTSTRAP } from './_pgliteBootstrap.mjs'
++
++const here = dirname(fileURLToPath(import.meta.url))
++const REPO_ROOT = resolve(here, '..')
++const PGLITE_BASE = join(REPO_ROOT, 'frontend', 'node_modules', '@electric-sql', 'pglite')
++const MIGRATIONS_DIR = join(REPO_ROOT, 'supabase', 'migrations')
++const MIGRATION_FILE = '20261129000000_starter_limits.sql'
++const MIGRATION_PRESENT = existsSync(join(MIGRATIONS_DIR, MIGRATION_FILE))
++
++if (!existsSync(PGLITE_BASE)) {
++  console.error('FAIL: PGlite not found at ' + PGLITE_BASE + ' — run `npm ci` in frontend/ first.')
++  process.exit(1)
++}
++
++const { PGlite } = await import(pathToFileURL(join(PGLITE_BASE, 'dist', 'index.js')).href)
++const { uuid_ossp } = await import(pathToFileURL(join(PGLITE_BASE, 'dist', 'contrib', 'uuid_ossp.js')).href)
++
++const db = await PGlite.create({ extensions: { uuid_ossp } })
++
++// Annotate failures with the offending SQL so a harness error is diagnosable.
++const rawQuery = db.query.bind(db)
++const rawExec = db.exec.bind(db)
++db.query = async (sql, params) => {
++  try {
++    return await rawQuery(sql, params)
++  } catch (error) {
++    error.message = `${error.message} [SQL: ${String(sql).replace(/\s+/g, ' ').trim().slice(0, 140)}]`
++    throw error
++  }
++}
++db.exec = async (sql) => {
++  try {
++    return await rawExec(sql)
++  } catch (error) {
++    error.message = `${error.message} [SQL: ${String(sql).replace(/\s+/g, ' ').trim().slice(0, 140)}]`
++    throw error
++  }
++}
++
++const results = []
++
++function record(name, pass, detail = '') {
++  results.push({ name, pass, detail })
++  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`)
++}
++
++function expect(cond, message) {
++  if (!cond) throw new Error(message)
++}
++
++/** First line of an error message with the harness's [SQL: ...] annotation removed. */
++function firstLine(error) {
++  const raw = error && error.message ? error.message : String(error)
++  return raw.split('\n')[0].split(' [SQL:')[0].trim()
++}
++
++/** Per-case resilience: a failing assertion records FAIL and the battery keeps running. */
++async function testCase(name, fn) {
++  try {
++    await fn()
++    record(name, true)
++  } catch (error) {
++    const message = error && error.message ? error.message.split('\n')[0].slice(0, 240) : String(error)
++    record(name, false, message)
++  }
++}
++
++const CASES = []
++function caseN(name, fn) {
++  CASES.push({ name, fn })
++}
++
++async function applyFiles(files) {
++  for (const file of files) {
++    const sqlText = readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
++    try {
++      await db.exec(sqlText)
++    } catch (error) {
++      const message = error && error.message ? error.message.split('\n')[0] : String(error)
++      throw new Error(`migration ${file} failed: ${message}`)
++    }
++  }
++}
++
++// ---------------------------------------------------------------------------
++// Ids and role switching (what PostgREST does per request)
++// ---------------------------------------------------------------------------
++let seq = 0
++const uid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`
++let nonce = 0
++const nx = (prefix) => `${prefix}-${++nonce}`
++const genGstin = () => `07ABCDE${1000 + ++seq}A1Z5`
++
++async function actAsService() {
++  await db.exec('RESET ROLE')
++  await db.query(`SELECT set_config('request.jwt.claims', $1, false)`, ['{}'])
++}
++
++async function actAs(sub) {
++  await db.exec('RESET ROLE')
++  await db.query(`SELECT set_config('request.jwt.claims', $1, false)`, [
++    sub ? JSON.stringify({ sub, role: 'authenticated' }) : '{}',
++  ])
++  await db.exec('SET ROLE authenticated')
++}
++
++/** Runs fn as the authenticated role for `userId`, then returns to superuser. */
++async function asActor(userId, fn) {
++  await actAs(userId)
++  try {
++    return await fn()
++  } finally {
++    await actAsService()
++  }
++}
++
++/** Superuser statement (service-equivalent fixture write). Always resets the role first. */
++async function su(sql, params = []) {
++  await actAsService()
++  return db.query(sql, params)
++}
++
++async function suOne(sql, params = []) {
++  return (await su(sql, params)).rows[0]
++}
++
++function parseJson(value) {
++  return typeof value === 'string' ? JSON.parse(value) : value
++}
++
++function parseDetail(detail) {
++  if (!detail) return null
++  if (typeof detail === 'object') return detail
++  try {
++    return JSON.parse(detail)
++  } catch {
++    return null
++  }
++}
++
++// ---------------------------------------------------------------------------
++// Fixture builders (superuser)
++// ---------------------------------------------------------------------------
++async function createUser(tag) {
++  const id = uid()
++  const email = `${tag}-${seq}@example.com`
++  await su(`INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ($1, $2, $3::jsonb)`, [id, email, '{}'])
++  await su(`INSERT INTO public.users (id, email) VALUES ($1, $2)`, [id, email])
++  return id
++}
++
++async function createAgencyRow(userId, tag, status = 'approved') {
++  const id = uid()
++  await su(
++    `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number, created_at)
++     VALUES ($1, $2, $3, 'Delhi', $4, $5, $6, now())`,
++    [id, userId, `${tag} Transport Pvt Ltd`, status, genGstin(), `ABCDE${String(1000 + (seq % 9000)).padStart(4, '0')}Q`]
++  )
++  return id
++}
++
++/** Subscription row seeded by superuser (agency-keyed). */
++async function insertSub({ agencyId, userId, plan, status }) {
++  const id = uid()
++  await su(
++    `INSERT INTO public.subscriptions
++       (id, user_id, agency_id, plan_id, status, billing_cycle, current_period_start, current_period_end)
++     VALUES ($1, $2, $3, (SELECT id FROM public.subscription_plans WHERE name = $4), $5, 'monthly',
++             now(), now() + interval '30 days')`,
++    [id, userId, agencyId, plan, status]
++  )
++  return id
++}
++
++async function mkAgency(tag, o = {}) {
++  const { status = 'approved', plan = 'Starter', subStatus = 'active' } = o
++  const owner = await createUser(tag)
++  const agency = await createAgencyRow(owner, tag, status)
++  let sub = null
++  if (plan) sub = await insertSub({ agencyId: agency, userId: owner, plan, status: subStatus })
++  return { owner, agency, sub }
++}
++
++async function addTrucks(agencyId, n) {
++  if (n <= 0) return
++  await su(
++    `INSERT INTO public.agency_trucks (id, agency_id, vehicle_type, rc_number)
++     SELECT gen_random_uuid(), $1, 'eicher_14ft', 'ST-RC-' || $2 || '-' || g FROM generate_series(1, $3) g`,
++    [agencyId, nx('t'), n]
++  )
++}
++
++async function ensureAgreement(agencyId) {
++  const row = await suOne(
++    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key)
++     VALUES (gen_random_uuid(), $1, 'ST Client', 'active', $2) RETURNING id`,
++    [agencyId, nx('st-agr')]
++  )
++  return row.id
++}
++
++async function addOrders(agencyId, n, tsSql = 'now()') {
++  if (n <= 0) return
++  const agreementId = await ensureAgreement(agencyId)
++  await su(
++    `INSERT INTO public.agency_orders (id, agency_id, agreement_id, client_order_ref, status, version, created_at)
++     SELECT gen_random_uuid(), $1, $2, 'ST-' || $3 || '-' || g, 'draft', 1, ${tsSql}
++       FROM generate_series(1, $4) g`,
++    [agencyId, agreementId, nx('o'), n]
++  )
++}
++
++async function setEnforcement(on) {
++  await su(`UPDATE public.platform_billing_settings SET enforcement_enabled = $1`, [on])
++}
++
++async function enforcedAgency(tag, o = {}) {
++  await setEnforcement(true)
++  return mkAgency(tag, o)
++}
++
++// ---------------------------------------------------------------------------
++// Call helpers
++// ---------------------------------------------------------------------------
++const TRIAL_SQL = 'SELECT public.agency_subscription_start_trial() AS r'
++const ENT_SQL = 'SELECT public.agency_subscription_entitlement() AS r'
++
++/** Runs an RPC as `userId`. Returns {raised, code, message} or {raised:false, value}. */
++async function callAs(userId, sql, params = []) {
++  return asActor(userId, async () => {
++    try {
++      const res = await db.query(sql, params)
++      return { raised: false, value: parseJson(res.rows[0].r) }
++    } catch (error) {
++      return { raised: true, code: error.code || null, message: firstLine(error) }
++    }
++  })
++}
++
++/**
++ * Calls the guard as superuser (service-internal). Returns {raised, code, message, detail}.
++ * detail is the parsed DETAIL JSON or null.
++ */
++async function guard(agencyId, action, add) {
++  await actAsService()
++  try {
++    await db.query('SELECT public.agency_subscription_assert($1::uuid, $2::text, $3::int)', [agencyId, action, add])
++    return { raised: false }
++  } catch (error) {
++    return {
++      raised: true,
++      code: error.code || null,
++      message: firstLine(error),
++      detail: parseDetail(error.detail),
++    }
++  }
++}
++
++function describe(res) {
++  return res.raised ? `${res.code} ${res.message}` : 'no error'
++}
++
++function expectAllowed(res, label) {
++  expect(!res.raised, `${label}: expected allowed, got ${describe(res)}`)
++}
++
++function expectBlocked(res, code, label) {
++  expect(
++    res.raised && res.code === code && res.message.startsWith(code),
++    `${label}: expected ${code}, got ${describe(res)}`
++  )
++}
++
++function expectDetail(res, expected, label) {
++  const d = res.detail
++  expect(d && typeof d === 'object', `${label}: DETAIL is not JSON (${JSON.stringify(res.detail)})`)
++  for (const key of ['code', 'resource', 'limit', 'used', 'plan', 'status']) {
++    expect(key in d, `${label}: DETAIL is missing key "${key}"`)
++  }
++  for (const [key, value] of Object.entries(expected)) {
++    expect(d[key] === value, `${label}: DETAIL.${key} expected ${JSON.stringify(value)}, got ${JSON.stringify(d[key])}`)
++  }
++}
++
++function describeValue(res) {
++  return res.raised ? `raised ${res.code} ${res.message}` : JSON.stringify(res.value)
++}
++
++// ===========================================================================
++// Cases
++// ===========================================================================
++
++caseN('ST01. the full migration chain (20261129000000_starter_limits.sql included) applies cleanly', async () => {
++  expect(MIGRATION_PRESENT, `migration ${MIGRATION_FILE} is missing`)
++})
++
++caseN('ST02. Starter plan row: trucks_limit 6, users_limit 3, drivers_limit 12, shipments_monthly 200', async () => {
++  const row = await suOne(
++    `SELECT trucks_limit, users_limit, drivers_limit, shipments_monthly
++       FROM public.subscription_plans WHERE tier = 'starter' AND is_active IS NOT FALSE`
++  )
++  expect(row, 'no active Starter plan row')
++  expect(
++    row.trucks_limit === 6 && row.users_limit === 3 && row.drivers_limit === 12 && row.shipments_monthly === 200,
++    `Starter row is ${JSON.stringify(row)}`
++  )
++})
++
++caseN('ST03. Starter price unchanged: 49900 monthly, 499000 yearly paise (10 x monthly)', async () => {
++  const row = await suOne(
++    `SELECT price_monthly, price_yearly FROM public.subscription_plans WHERE tier = 'starter'`
++  )
++  expect(row.price_monthly === 49900 && row.price_yearly === 499000, `Starter price is ${JSON.stringify(row)}`)
++  expect(row.price_yearly === 10 * row.price_monthly, 'Starter price_yearly is not 10 x price_monthly')
++})
++
++caseN('ST04. Growth unchanged: trucks 20, staff 10, drivers 40, orders 500, price 199900/1999000', async () => {
++  const row = await suOne(
++    `SELECT trucks_limit, users_limit, drivers_limit, shipments_monthly, price_monthly, price_yearly
++       FROM public.subscription_plans WHERE tier = 'growth'`
++  )
++  expect(
++    row.trucks_limit === 20 && row.users_limit === 10 && row.drivers_limit === 40 && row.shipments_monthly === 500,
++    `Growth limits are ${JSON.stringify(row)}`
++  )
++  expect(row.price_monthly === 199900 && row.price_yearly === 1999000, `Growth price is ${JSON.stringify(row)}`)
++})
++
++caseN('ST05. Professional unchanged: trucks 50, staff 25, drivers 100, orders 2000, price 499900/4999000', async () => {
++  const row = await suOne(
++    `SELECT trucks_limit, users_limit, drivers_limit, shipments_monthly, price_monthly, price_yearly
++       FROM public.subscription_plans WHERE tier = 'professional'`
++  )
++  expect(
++    row.trucks_limit === 50 && row.users_limit === 25 && row.drivers_limit === 100 && row.shipments_monthly === 2000,
++    `Professional limits are ${JSON.stringify(row)}`
++  )
++  expect(row.price_monthly === 499900 && row.price_yearly === 4999000, `Professional price is ${JSON.stringify(row)}`)
++})
++
++caseN('ST06. guard sees the new limit: 5 trucks used, the 6th is allowed for an active Starter agency', async () => {
++  const { agency } = await enforcedAgency('st-6th-truck')
++  await addTrucks(agency, 5)
++  expectAllowed(await guard(agency, 'truck_add', 1), 'truck_add 5 -> 6')
++})
++
++caseN('ST07. guard sees the new limit: 6 trucks used, the 7th is refused with SB001', async () => {
++  const { agency } = await enforcedAgency('st-7th-truck')
++  await addTrucks(agency, 6)
++  const res = await guard(agency, 'truck_add', 1)
++  expectBlocked(res, 'SB001', 'truck_add 6 -> 7')
++  expectDetail(res, { code: 'SB001', resource: 'trucks', limit: 6, used: 6, plan: 'starter', status: 'active' }, 'trucks SB001')
++})
++
++caseN('ST08. orders: 200 this month is allowed, the 201st is refused with SB001 (shipments_monthly feeds orders_month)', async () => {
++  const { agency } = await enforcedAgency('st-orders')
++  expectAllowed(await guard(agency, 'order_import', 200), 'order_import 0 + 200')
++  await addOrders(agency, 200)
++  const res = await guard(agency, 'order_import', 1)
++  expectBlocked(res, 'SB001', 'order_import 200 + 1')
++  expectDetail(res, { code: 'SB001', resource: 'orders_month', limit: 200, used: 200, plan: 'starter', status: 'active' }, 'orders SB001')
++})
++
++caseN('ST09. entitlement of an active Starter agency reports the new limits', async () => {
++  const { owner } = await enforcedAgency('st-ent-active')
++  const v = (await callAs(owner, ENT_SQL)).value
++  const l = v.limits || {}
++  expect(v.status === 'active' && v.plan_tier === 'starter' && v.ok === true, JSON.stringify(v))
++  expect(l.trucks === 6 && l.staff === 3 && l.drivers === 12 && l.orders_month === 200, `limits=${JSON.stringify(l)}`)
++})
++
++caseN('ST10. the 14-day trial path gives a Starter trial with the new limits via agency_subscription_entitlement', async () => {
++  const owner = await createUser('st-trial-owner')
++  const agency = await createAgencyRow(owner, 'st-trial', 'approved')
++  const started = await callAs(owner, TRIAL_SQL)
++  expect(!started.raised && started.value && started.value.ok === true, `start_trial: ${describeValue(started)}`)
++  expect(started.value.plan_tier === 'starter' && started.value.status === 'trial', JSON.stringify(started.value))
++  const v = (await callAs(owner, ENT_SQL)).value
++  const l = v.limits || {}
++  expect(v.status === 'trial' && v.plan_tier === 'starter' && v.can_write === true, JSON.stringify(v))
++  expect(l.trucks === 6 && l.staff === 3 && l.drivers === 12 && l.orders_month === 200, `limits=${JSON.stringify(l)}`)
++})
++
++caseN('ST11. the trial guard is already at the new limit: 6 trucks used, the 7th is refused (trial inherits the raise)', async () => {
++  const { agency } = await enforcedAgency('st-trial-limit', { subStatus: 'trial' })
++  await addTrucks(agency, 6)
++  const res = await guard(agency, 'truck_add', 1)
++  expectBlocked(res, 'SB001', 'trial truck_add 6 -> 7')
++  expectDetail(res, { code: 'SB001', resource: 'trucks', limit: 6, used: 6, plan: 'starter', status: 'trial' }, 'trial SB001')
++})
++
++// ===========================================================================
++// Main
++// ===========================================================================
++async function main() {
++  await db.exec(BOOTSTRAP)
++  const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
++  await applyFiles(files)
++
++  const version = (await db.query('SELECT version() AS v')).rows[0].v
++  console.log(`engine: ${version.split(',')[0]}`)
++  console.log(`migrations applied: ${files.length} (last=${files[files.length - 1]})`)
++  console.log(`migration ${MIGRATION_FILE}: ${MIGRATION_PRESENT ? 'applied in the chain' : 'MISSING'}`)
++
++  for (const c of CASES) await testCase(c.name, c.fn)
++
++  const passed = results.filter((r) => r.pass).length
++  const failed = results.filter((r) => !r.pass)
++  console.log(`\n${passed}/${results.length} cases passed; ${failed.length} failed`)
++  if (failed.length) {
++    console.log('First failing cases:')
++    for (const f of failed.slice(0, 10)) console.log(`  - ${f.name}`)
++  }
++  return passed === results.length
++}
++
++let ok = false
++try {
++  ok = await main()
++} catch (error) {
++  console.error('FAIL: harness error:', error && error.message ? error.message : error)
++  ok = false
++}
++process.exit(ok ? 0 : 1)
+diff --git a/supabase/migrations/20261129000000_starter_limits.sql b/supabase/migrations/20261129000000_starter_limits.sql
+new file mode 100644
+index 00000000..1f7d3f6f
+--- /dev/null
++++ b/supabase/migrations/20261129000000_starter_limits.sql
+@@ -0,0 +1,28 @@
++-- ===========================================================================
++-- Starter plan limit raise, 2026-11-29 (owner-approved after an architect review).
++--
++-- Why: 3 trucks and 2 staff make every real prospect with 5-10 trucks hit a wall
++-- in week one, so Starter becomes 6 trucks / 3 staff (users_limit) / 12 drivers
++-- (still 2 x trucks) / 200 shipments-orders per month.
++--
++-- The price is NOT touched: Starter stays Rs 499 monthly (49900 paise) and
++-- Rs 4,990 yearly (499000 paise); Growth and Professional keep their rows.
++-- The 14-day trial uses the Starter plan row, so it inherits these numbers too.
++--
++-- Which column feeds the 'orders' limit: public.shipments_monthly is the only
++-- source of orders-month. subscription_entitlement_snapshot builds
++-- limits.orders_month from it (20261026000000_agency_subscriptions.sql, re-declared
++-- unchanged by 20261035000000_subscription_write_guards.sql), and
++-- agency_subscription_assert's order_import branch reads the same column
++-- (20261027000000_subscription_limits.sql line ~125, re-declared unchanged by
++-- 20261035000000_subscription_write_guards.sql).
++--
++-- Idempotent by construction: re-running the UPDATE yields the same values.
++-- ===========================================================================
++
++UPDATE public.subscription_plans
++   SET trucks_limit      = 6,
++       users_limit       = 3,
++       drivers_limit     = 12,          -- 2 x trucks_limit, per TO-152 rulings section 1
++       shipments_monthly = 200
++ WHERE tier = 'starter';

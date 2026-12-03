@@ -1,0 +1,74 @@
+{
+  "/": {
+    "finalUrl": "/",
+    "status": 200,
+    "textLen": 2375,
+    "chunkErrors": 0,
+    "errors": []
+  },
+  "/login": {
+    "finalUrl": "/login",
+    "status": 200,
+    "textLen": 371,
+    "chunkErrors": 0,
+    "errors": [
+      "console: Failed to load resource: net::ERR_FAILED"
+    ]
+  },
+  "/pricing": {
+    "finalUrl": "/pricing",
+    "status": 200,
+    "textLen": 2673,
+    "chunkErrors": 0,
+    "errors": [
+      "console: Failed to load resource: net::ERR_FAILED",
+      "console: Failed to load resource: net::ERR_FAILED"
+    ]
+  },
+  "/terms": {
+    "finalUrl": "/terms",
+    "status": 200,
+    "textLen": 2176,
+    "chunkErrors": 0,
+    "errors": []
+  },
+  "/contact": {
+    "finalUrl": "/contact",
+    "status": 200,
+    "textLen": 362,
+    "chunkErrors": 0,
+    "errors": []
+  },
+  "/driver/register": {
+    "finalUrl": "/driver/register",
+    "status": 200,
+    "textLen": 198,
+    "chunkErrors": 0,
+    "errors": []
+  },
+  "/agency/register": {
+    "finalUrl": "/agency/register",
+    "status": 200,
+    "textLen": 340,
+    "chunkErrors": 0,
+    "errors": []
+  },
+  "/packing": {
+    "finalUrl": "/login",
+    "status": 200,
+    "textLen": 371,
+    "chunkErrors": 0,
+    "errors": [
+      "console: Failed to load resource: net::ERR_FAILED"
+    ]
+  },
+  "/routes": {
+    "finalUrl": "/login",
+    "status": 200,
+    "textLen": 371,
+    "chunkErrors": 0,
+    "errors": [
+      "console: Failed to load resource: net::ERR_FAILED"
+    ]
+  }
+}

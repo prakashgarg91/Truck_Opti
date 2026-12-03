@@ -1,0 +1,204 @@
+diff --git a/frontend/src/components/billing/BillingGate.tsx b/frontend/src/components/billing/BillingGate.tsx
+index 80f90f8c..4a19e9d2 100644
+--- a/frontend/src/components/billing/BillingGate.tsx
++++ b/frontend/src/components/billing/BillingGate.tsx
+@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
+ import { useInRouterContext, useNavigate } from 'react-router-dom'
+ import { useEntitlement } from './useEntitlement'
+ import LimitPrompt from './LimitPrompt'
++import UsageNudge from './UsageNudge'
+ import type { BillingView, Entitlement, SubscriptionErrorInfo } from '../../lib/billingState'
+ 
+ export interface BillingGate {
+@@ -98,12 +99,18 @@ export function applyStaffRestriction(gate: BillingGate, deniedTitle: string | n
+ 
+ /** Mount once in the agency layout; it is the only place that reads the entitlement for gating. */
+ export function BillingGateProvider({ children, staffDeniedTitle }: { children: ReactNode; staffDeniedTitle?: string | null }) {
+-  const { entitlement, view, isLoading } = useEntitlement()
++  const { entitlement, view, isLoading, isError } = useEntitlement()
+   const value = useMemo(
+     () => applyStaffRestriction(deriveBillingGate(entitlement, view, isLoading), staffDeniedTitle),
+     [entitlement, view, isLoading, staffDeniedTitle],
+   )
+-  return <BillingGateContext.Provider value={value}>{children}</BillingGateContext.Provider>
++  return (
++    <BillingGateContext.Provider value={value}>
++      {/* Same slot the billing banner lives in: one calm usage warning ahead of the page content. */}
++      <UsageNudge entitlement={entitlement} loading={isLoading} isError={isError} />
++      {children}
++    </BillingGateContext.Provider>
++  )
+ }
+ 
+ /** Outside the provider (tests, other layouts) everything is allowed. */
+diff --git a/frontend/src/components/billing/UsageNudge.test.ts b/frontend/src/components/billing/UsageNudge.test.ts
+new file mode 100644
+index 00000000..58c11c3a
+--- /dev/null
++++ b/frontend/src/components/billing/UsageNudge.test.ts
+@@ -0,0 +1,73 @@
++import { createElement } from 'react'
++import { renderToStaticMarkup } from 'react-dom/server'
++import { describe, expect, it } from 'vitest'
++import UsageNudge, { pickUsageNudge } from './UsageNudge'
++import { parseEntitlement, type Entitlement } from '../../lib/billingState'
++import { SUPPORT_EMAIL } from '../../config/support'
++
++const ent = (over: Record<string, unknown> = {}): Entitlement =>
++  parseEntitlement({
++    ok: true, agency_id: 'a', status: 'active', plan_tier: 'starter', period_end: '2027-01-31T00:00:00Z',
++    can_write: true, can_dispatch: true,
++    limits: { trucks: 100, staff: 100, drivers: 100, orders_month: 100 },
++    usage: { trucks: 1, staff: 1, drivers: 1, orders_month: 1 },
++    ...over,
++  })
++
++const html = (e: Entitlement | undefined, loading = false, isError = false) =>
++  renderToStaticMarkup(createElement(UsageNudge, { entitlement: e, loading, isError }))
++
++describe('UsageNudge visibility', () => {
++  it('is hidden below 80% usage', () => {
++    expect(html(ent({ usage: { trucks: 79, staff: 1, drivers: 1, orders_month: 1 } }))).toBe('')
++  })
++  it('shows at exactly 80% and at 99%', () => {
++    expect(html(ent({ usage: { trucks: 80, staff: 1, drivers: 1, orders_month: 1 } }))).toContain('You have used 80 of 100 trucks')
++    expect(html(ent({ usage: { trucks: 99, staff: 1, drivers: 1, orders_month: 1 } }))).toContain('You have used 99 of 100 trucks')
++  })
++  it('is hidden at 100% (LimitPrompt and UsageBars own that case)', () => {
++    expect(html(ent({ usage: { trucks: 100, staff: 1, drivers: 1, orders_month: 1 } }))).toBe('')
++  })
++  it('is hidden when limits are null, unlimited or zero', () => {
++    const e = ent({
++      limits: { trucks: null, staff: -1, drivers: 0, orders_month: 100 },
++      usage: { trucks: 99, staff: 99, drivers: 0, orders_month: 1 },
++    })
++    expect(html(e)).toBe('')
++  })
++  it('is hidden while loading, on error, without an entitlement, and for an entitlement that is not ok', () => {
++    const loaded = ent({ usage: { trucks: 90, staff: 1, drivers: 1, orders_month: 1 } })
++    expect(html(loaded, true, false)).toBe('')
++    expect(html(loaded, false, true)).toBe('')
++    expect(html(undefined, false, false)).toBe('')
++    expect(html(ent({ ok: false, usage: { trucks: 90, staff: 1, drivers: 1, orders_month: 1 } }))).toBe('')
++  })
++})
++
++describe('UsageNudge content', () => {
++  it('is one calm status line in the trial banner amber style with the exact numbers', () => {
++    const h = html(ent({ limits: { trucks: 10, staff: 100, drivers: 100, orders_month: 100 }, usage: { trucks: 9, staff: 1, drivers: 1, orders_month: 1 } }))
++    expect(h).toContain('role="status"')
++    expect(h).toContain('border-amber-300')
++    expect(h).toContain('You have used 9 of 10 trucks. Plan limits stop new trucks at 10.')
++  })
++  it('offers the support email and never a payment button', () => {
++    const h = html(ent({ usage: { trucks: 90, staff: 1, drivers: 1, orders_month: 1 } }))
++    expect(h).toContain(`href="mailto:${SUPPORT_EMAIL}"`)
++    expect(h).toContain('Ask us about a bigger plan.')
++    expect(h).not.toMatch(/Pay now|Upgrade plan|Choose a plan|Renew/)
++    expect(h).not.toContain('<button')
++  })
++  it('names the most-used resource when several qualify', () => {
++    const e = ent({
++      limits: { trucks: 10, staff: 100, drivers: 20, orders_month: 50 },
++      usage: { trucks: 9, staff: 1, drivers: 17, orders_month: 40 },
++    })
++    // trucks 90%, drivers 85%, orders this month 80% — trucks wins.
++    expect(pickUsageNudge(e)?.key).toBe('trucks')
++    const h = html(e)
++    expect(h).toContain('You have used 9 of 10 trucks.')
++    expect(h).not.toContain('drivers')
++    expect(h).not.toContain('orders')
++  })
++})
+diff --git a/frontend/src/components/billing/UsageNudge.tsx b/frontend/src/components/billing/UsageNudge.tsx
+new file mode 100644
+index 00000000..44e80e09
+--- /dev/null
++++ b/frontend/src/components/billing/UsageNudge.tsx
+@@ -0,0 +1,71 @@
++import type { Entitlement, UsageKey } from '../../lib/billingState'
++import { SUPPORT_EMAIL } from '../../config/support'
++
++/** In-sentence labels; the usage-table labels in billingState are card headings. */
++const NUDGE_LABELS: ReadonlyArray<{ key: UsageKey; label: string }> = [
++  { key: 'trucks', label: 'trucks' },
++  { key: 'staff', label: 'staff seats' },
++  { key: 'drivers', label: 'drivers' },
++  { key: 'orders_month', label: 'orders this month' },
++]
++
++export interface UsageNudgeInfo {
++  key: UsageKey
++  label: string
++  used: number
++  limit: number
++}
++
++/**
++ * The single most-used resource at 80–99% of a finite plan limit, or null.
++ * A null limit (server reported none), -1 (unlimited on enterprise plans) and a
++ * zero limit never qualify, and 100% is left to LimitPrompt/UsageBars. Integer
++ * cross-multiplication keeps the threshold and the comparison exact.
++ */
++export function pickUsageNudge(entitlement: Entitlement): UsageNudgeInfo | null {
++  let best: UsageNudgeInfo | null = null
++  for (const { key, label } of NUDGE_LABELS) {
++    const used = entitlement.usage[key]
++    const limit = entitlement.limits[key]
++    if (limit === null || limit <= 0) continue
++    if (used >= limit) continue
++    if (used * 5 < limit * 4) continue // below 80%
++    if (best && used * best.limit <= best.used * limit) continue // a more-used resource wins; ties keep the earlier row
++    best = { key, label, used, limit }
++  }
++  return best
++}
++
++interface Props {
++  /** Loaded entitlement; undefined while loading, on an RPC error, or for non-agency users. */
++  entitlement: Entitlement | undefined
++  loading: boolean
++  isError: boolean
++}
++
++/**
++ * One calm amber line (role="status", the trial banner's style) when a metered
++ * resource approaches its plan limit. Mounted by BillingGateProvider in the
++ * agency layout, next to the billing banner. No payment button while payments
++ * are not live in the pilot: support is email only (SUPPORT_EMAIL).
++ */
++export default function UsageNudge({ entitlement, loading, isError }: Props) {
++  if (loading || isError || !entitlement?.ok) return null
++  const nudge = pickUsageNudge(entitlement)
++  if (!nudge) return null
++  return (
++    <div className="px-4 pt-4 md:px-8 md:pt-6" data-testid="usage-nudge">
++      <div
++        role="status"
++        className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-100"
++      >
++        <p className="text-sm font-medium">
++          You have used {nudge.used} of {nudge.limit} {nudge.label}. Plan limits stop new {nudge.label} at {nudge.limit}.{' '}
++          <a href={`mailto:${SUPPORT_EMAIL}`} className="underline underline-offset-2">
++            Ask us about a bigger plan.
++          </a>
++        </p>
++      </div>
++    </div>
++  )
++}
+diff --git a/frontend/src/components/billing/billingComponents.test.ts b/frontend/src/components/billing/billingComponents.test.ts
+index 18b3676b..d573b2f5 100644
+--- a/frontend/src/components/billing/billingComponents.test.ts
++++ b/frontend/src/components/billing/billingComponents.test.ts
+@@ -70,6 +70,10 @@ describe('LimitPrompt', () => {
+ 
+ describe('page guards (source level, no browser)', () => {
+   const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
++  it('UsageNudge is mounted exactly once, by BillingGateProvider where the billing banner lives', () => {
++    expect(read('./BillingGate.tsx').match(/<UsageNudge/g)).toHaveLength(1)
++    expect(read('../../layouts/AgencyLayout.tsx')).not.toContain('UsageNudge')
++  })
+   it('CheckoutPage has no PhonePe, no tax maths and sends no amount', () => {
+     const src = read('../../pages/CheckoutPage.tsx')
+     expect(src).not.toMatch(/phonepe/i)

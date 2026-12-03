@@ -1,0 +1,23 @@
+allow: supabase/functions/admin-portal-dashboard/index.ts, scripts/edge-harness/admin-portal-dashboard.test.mjs
+Goal: admin-portal-dashboard (index.ts ~lines 48-63) selects whole tables (all delivered agency_jobs, all job_offers, all shipments with created_by). PostgREST returns at most 1000 rows (supabase/config.toml max_rows), so revenue totals silently become wrong as data grows. Fix with the smallest correct change: page through the rows in chunks of 1000 using `.range(from, to)` with a stable `.order('id')` until a chunk returns fewer than 1000 rows, accumulating in memory, with a hard safety cap of 200 pages that returns an error `Dashboard data is too large to summarise right now.` (HTTP 500 via the file's existing error style) rather than a wrong total. Keep the response shape and every number's meaning identical for small datasets.
+Done-test: `npm run test:edge-harness` passes; add harness tests (scripts/edge-harness/admin-portal-dashboard.test.mjs, same style as neighbours; scripts/edge-harness/fake.mjs already supports `.range`) with 2500 delivered jobs proving the total equals the true sum, and a small dataset proving unchanged output.
+Do not touch: other functions, migrations, frontend, fake.mjs unless a missing operation makes the test impossible (then add only that operation).
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-ultra (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-ultra); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: supabase/functions/admin-portal-dashboard/index.ts, scripts/edge-harness/admin-portal-dashboard.test.mjs.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

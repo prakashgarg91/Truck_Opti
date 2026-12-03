@@ -1,0 +1,52 @@
+{
+  "jobs": {
+    "01-starter-limits": {
+      "status": "merged",
+      "attempts": 0,
+      "start_seq": 1,
+      "quota_retries": 0,
+      "log": [],
+      "zjob": "01-starter-limits-a1",
+      "started": 1796008718.5913892,
+      "response": "Everything is green. Final verification sweep is complete \u2014 here is the full report.\n\n## Summary\n\nThe Starter plan now carries the owner-approved 2026-11-29 limits \u2014 6 trucks, 3 staff, 12 drivers, 200 shipments/orders per month \u2014 in one new idempotent migration, with every database battery, frontend test, typecheck and lint passing. Prices, Growth and Professional are untouched, and the 14-day trial inherits the raise automatically because it reads the same Starter plan row.\n\n**The column that feeds the 'orders' limit is `subscription_plans.shipments_monthly`.** `subscription_entitlement_snapshot` builds `limits.orders_month` from it (20261026000000, re-declared unchanged by 20261035000000) and `agency_subscription_assert`'s `order_import` branch reads the same column (20261027000000 line 125, re-declared by 20261035000000) \u2014 so one UPDATE covers both the guard and the entitlement JSON.\n\n### Files changed (all within the allow list)\n\n| File | Change |\n|---|---|\n| `supabase/migrations/20261129000000_starter_limits.sql` | NEW \u2014 idempotent `UPDATE ... SET trucks_limit=6, users_limit=3, drivers_limit=12, shipments_monthly=200 WHERE tier='starter'`; no prices touched |\n| `scripts/subscription_starter_limits.db.test.mjs` | NEW battery, 11 cases (ST01\u2013ST11), full-chain boot like the journey batteries |\n| `scripts/subscription_limits.db.test.mjs` | Boot now also applies the new plan-limits file after 027 (same out-of-order pattern it already used for the 028 settings file) with a `requirePlans()` gate; boundary numbers updated |\n| `scripts/subscription_agency.db.test.mjs` | Boot applies the plan-limits file after 026, gated; S01.15 and S01.74 updated |\n| `scripts/subscription_journey.db.test.mjs` | Staff journey extended to fill the new limit: a real 3rd seat (viewer) invited and accepted, the *4th* invite refused |\n| `frontend/src/config/pricing.ts` | Starter `limits`: users 2\u21923, trucksManaged 3\u21926, shipmentsPerMonth 50\u2192200; `targetAudience` \u2192 \"Small transport agencies with up to 6 trucks\" |\n| `frontend/src/config/pricing.test.ts` | Starter row 3/2\u21926/3 and a new shipmentsPerMonth column (200/500/2000) in the plan-facts table |\n| `docs/TO-152-rulings.md` | Section 1 Plans line records the 2026-11-29 raise, reason, and unchanged prices in one sentence |\n\n`frontend/src/types/database.types.ts` needed no edit (no schema change; drift check confirms).\n\n### Assertion changes, old \u2192 new\n\n**subscription_limits.db.test.mjs** \u2014 B28 addTrucks 3\u21926; B31 order_import 51\u2192201; B32/B34/B38 addTrucks 3\u21926 (\"3 of 3\"\u2192\"6 of 6\"); B39 addActiveStaff 1\u21923; B43/B45/B49/B50/B51/B53/B55/B57/B90 addTrucks 3\u21926 (4th truck\u21927th truck; count stays 3\u21926); B44/B52/B54 2-of-3\u21925-of-6 (addTrucks 2\u21925); B46 bulk 3\u21926 allowed; B47 bulk 4\u21927 refused; B48 DETAIL limit/used 3/3\u21926/6 (also B50); B58 staff 0+2\u21920+3; B59 1 active+1 pending (limit 2, used 2)\u21922 active+1 pending (limit 3, used 3); B63 2-active-of-2\u21923-active-of-3 (third\u2192fourth); B64 invite fixture 1 active\u21922 active (2 of 2\u21923 of 3); B66 trucks_l",
+      "commit": "da5eec03"
+    }
+  },
+  "tests": [
+    {
+      "tests": 0,
+      "pass": 0,
+      "fail": 0,
+      "failed_names": [],
+      "parsed": false,
+      "compiled": false,
+      "reason": "no test summary in the output (empty, unparseable or the run died)",
+      "exit": 0,
+      "timed_out": false,
+      "green": false,
+      "first_run_failures": [],
+      "at": "2026-11-30 09:19",
+      "head": "da5eec03"
+    }
+  ],
+  "reviews": [
+    {
+      "round": 1,
+      "report": "E:/scratch/swarm-reviews-p1\\truckopti-p1-1\\REVIEW.md",
+      "head": "da5eec03",
+      "at": "2026-11-30 09:26",
+      "codex_exit": 0,
+      "model": "gpt-6.2-sol",
+      "codex": "E:/tools/codex-latest/node_modules/.bin/codex.cmd",
+      "verdict": "FIX",
+      "P0": 0,
+      "P1": 0,
+      "P2": 3,
+      "P3": 0,
+      "overall": "Overall: **FIX \u2014 0 P0, 0 P1, 3 P2**"
+    }
+  ],
+  "round": 0,
+  "planned_rounds": [],
+  "plan_seq": 1
+}

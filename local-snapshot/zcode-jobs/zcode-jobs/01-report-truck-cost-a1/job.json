@@ -1,0 +1,19 @@
+{
+  "id": "01-report-truck-cost-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\01-report-truck-cost-a1\\wt",
+  "baseline": "0c51b2e6df84472777115e217b5978bf6d501be3",
+  "pid": 31412,
+  "allow": [
+    "frontend/src/lib/reports/truckCostReport.ts",
+    "frontend/src/lib/reports/truckCostReport.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796097219.5182388,
+  "state": "DONE",
+  "plan": "start"
+}

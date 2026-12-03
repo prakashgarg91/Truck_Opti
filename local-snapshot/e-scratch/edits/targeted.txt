@@ -1,0 +1,451 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mE:/scratch/truckopti-uifix/frontend[39m
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mrenders an accessible modal dialog with a labelled heading and plain-language body
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mrenders an accessible modal dialog with a labelled heading and plain-language body
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2moffers Allow and Not now buttons at least 44px tall
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2moffers Allow and Not now buttons at least 44px tall
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mAllow calls onAllow only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/components/admin/ListCapNotice.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mAllow calls onAllow only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mNot now calls onNotNow only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mNot now calls onNotNow only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mEscape is the same as Not now
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mEscape is the same as Not now
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mmoves focus into the dialog on open and returns it to the previous control on close
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mmoves focus into the dialog on open and returns it to the previous control on close
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mTab on the last button wraps focus back to the first button
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/driver/LocationConsentDialog.test.ts[2m > [22m[2mLocationConsentDialog[2m > [22m[2mTab on the last button wraps focus back to the first button
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/components/driver/LocationConsentDialog.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m src/components/billing/UsageNudge.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/components/billing/billingComponents.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m src/layouts/DriverLayout.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32m✓[39m src/components/billing/AgencyTrialPanel.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 262[2mms[22m[39m
+[90mstderr[2m | src/components/GoogleSignInButton.test.ts[2m > [22m[2mGoogleSignInButton[2m > [22m[2mstarts the Supabase Google OAuth redirect, carrying a safe return-to, without touching local identity
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/billing/useEntitlement.test.ts[2m > [22m[2museEntitlement access gate[2m > [22m[2mdoes not call the RPC for an admin (no agency) and stays idle
+[22m[39mWarning: `ReactDOMTestUtils.act` is deprecated in favor of `React.act`. Import `act` from `react` instead of `react-dom/test-utils`. See https://react.dev/warnings/react-dom-test-utils for more info.
+
+[90mstderr[2m | src/components/GoogleSignInButton.test.ts[2m > [22m[2mGoogleSignInButton[2m > [22m[2mpasses no return-to when the login surface did not request one
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/GoogleSignInButton.test.ts[2m > [22m[2mGoogleSignInButton[2m > [22m[2mfails closed with an honest message when the sign-in backend is unreachable
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/GoogleSignInButton.test.ts[2m > [22m[2mGoogleSignInButton[2m > [22m[2mfails closed with an honest message when the sign-in backend is unreachable
+[22m[39m[GoogleSignIn] failed to start OAuth: Error: Google sign-in is unavailable right now because the sign-in backend cannot be reached. You can continue offline on this device.
+    at startGoogleSignIn [90m(E:\scratch\truckopti-uifix\frontend\[39msrc\components\GoogleSignInButton.tsx:37:15[90m)[39m
+[90m    at processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/GoogleSignInButton.test.ts[2m > [22m[2mGoogleSignInButton[2m > [22m[2mrenders nothing when the sign-in backend is not configured, so no surface suggests an unavailable method
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/components/GoogleSignInButton.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 451[2mms[22m[39m
+   [33m[2m✓[22m[39m GoogleSignInButton[2m > [22mstarts the Supabase Google OAuth redirect, carrying a safe return-to, without touching local identity [33m 399[2mms[22m[39m
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mloading renders a busy status region
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/billing/BillingGate.test.ts[2m > [22m[2mAgencyBillingBanner[2m > [22m[2mrenders nothing while loading (no flash) and when there is no entitlement
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+
+[90mstderr[2m | src/components/billing/BillingGate.test.ts[2m > [22m[2mAgencyBillingBanner[2m > [22m[2mrenders nothing for status none and active
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+
+[90mstderr[2m | src/components/billing/BillingGate.test.ts[2m > [22m[2mAgencyBillingBanner[2m > [22m[2mshows the grace and expired banners
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+
+[90mstderr[2m | src/components/billing/BillingGate.test.ts[2m > [22m[2mAgencyBillingBanner[2m > [22m[2mshows trial days left and past_due
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at AgencyBillingBanner (E:\scratch\truckopti-uifix\frontend\src\components\billing\AgencyBillingBanner.tsx:11:57)
+    at Router (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7134:13)
+    at MemoryRouter (file:///E:/scratch/truckopti-uifix/frontend/node_modules/react-router/dist/development/chunk-BV7QT456.mjs:7044:3)
+
+ [32m✓[39m src/components/billing/BillingGate.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mloading renders a busy status region
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mlists invitations with phone, status text and expiry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mlists invitations with phone, status text and expiry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mlists invitations with phone, status text and expiry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mempty state explains the flow
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mempty state explains the flow
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mempty state explains the flow
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2merror state offers Retry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/layouts/AgencyLayout.contrast.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 76[2mms[22m[39m
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2merror state offers Retry
+[22m[39m[DriverInvitationsPanel] load failed: UserFacingError: Failed to load driver invitations
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\components\DriverInvitationsPanel.test.ts:109:38
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2merror state offers Retry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2merror state offers Retry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2merror state offers Retry
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrejects a malformed phone before calling the server
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2mlist failure shows one toast and a calm error state with a 44px Retry, not the empty board
+[22m[39m[AgencyJobsPage] fetchAgency failed: Error: edge function down
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:252:38
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrejects a malformed phone before calling the server
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrejects a malformed phone before calling the server
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2mRetry refetches once and a successful answer replaces the error state with the jobs
+[22m[39m[AgencyJobsPage] fetchAgency failed: Error: edge function down
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:267:38
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+
+ [32m✓[39m src/layouts/AgencyLayout.staff.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 127[2mms[22m[39m
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrejects a malformed phone before calling the server
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrejects a malformed phone before calling the server
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrejects a malformed phone before calling the server
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/layouts/AgencyLayout.notifications.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 186[2mms[22m[39m
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2mauthorizations failure renders the role=alert retry copy while jobs still load
+[22m[39m[AgencyJobsPage] fetchAuthorizations failed: Error: rls denied
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:280:52
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mnormalises a 10-digit Indian mobile to +91, shows the code once and never lists it
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mrevoke names the number and sends the expected version; a conflict shows one message and one refetch
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/pages/AgencyTyresPage.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 468[2mms[22m[39m
+ [32m✓[39m src/layouts/AgencyLayout.more.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 265[2mms[22m[39m
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39m[DriverInvitationsPanel] create failed: SubscriptionLimitError: Your subscription is read-only, so new orders, trucks, drivers and team members cannot be added. Renew to continue. Your data stays visible.
+    at Module.sbError [90m(E:\scratch\truckopti-uifix\frontend\[39msrc\components\billing\testGate.ts:53:10[90m)[39m
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\components\DriverInvitationsPanel.test.ts:161:36
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m {
+  info: {
+    code: [32m'SB002'[39m,
+    kind: [32m'read_only'[39m,
+    resource: [32m'order_import'[39m,
+    limit: [1mnull[22m,
+    used: [1mnull[22m,
+    plan: [32m'starter'[39m,
+    status: [32m'grace'[39m,
+    title: [32m'Your account is read-only'[39m,
+    message: [32m'Your subscription is read-only, so new orders, trucks, drivers and team members cannot be added. Renew to continue. Your data stays visible.'[39m,
+    action: [32m'renew'[39m
+  }
+}
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mSB002 on invite creation shows the read-only prompt
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mdisables Invite driver with an explanation while read-only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mdisables Invite driver with an explanation while read-only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+Warning: The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/components/DriverInvitationsPanel.test.ts[2m > [22m[2mDriverInvitationsPanel[2m > [22m[2mdisables Invite driver with an explanation while read-only
+[22m[39mWarning: The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/components/DriverInvitationsPanel.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 281[2mms[22m[39m
+ [32m✓[39m src/pages/AgencyFuelPage.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 565[2mms[22m[39m
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2ma failed Accept toasts once and leaves the job pending with working actions
+[22m[39mAccept error: Error: edge down
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:393:46
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2ma failed assignment toasts and keeps the modal open for another try
+[22m[39mAssign error: Error: edge down
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:459:46
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+
+ [32m✓[39m src/components/billing/useEntitlement.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 770[2mms[22m[39m
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2ma thrown createJob error surfaces its message and keeps the typed fare
+[22m[39m[AgencyJobsPage] createJob failed: Error: Agency profile not found
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:568:43
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runFiles [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3[90m)[39m
+
+[90mstderr[2m | src/pages/AgencyJobsPage.test.ts[2m > [22m[2mAgencyJobsPage[2m > [22m[2mSB003 on assign driver shows the dispatch-locked prompt in the modal
+[22m[39mAssign error: SubscriptionLimitError: Your subscription has expired, so dispatch actions are locked. Renew to resume dispatch. Your data stays visible.
+    at Module.sbError [90m(E:\scratch\truckopti-uifix\frontend\[39msrc\components\billing\testGate.ts:53:10[90m)[39m
+    at [90mE:\scratch\truckopti-uifix\frontend\[39msrc\pages\AgencyJobsPage.test.ts:590:46
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m
+    at runSuite [90m(file:///E:/scratch/truckopti-uifix/frontend/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8[90m)[39m {
+  info: {
+    code: [32m'SB003'[39m,
+    kind: [32m'dispatch_locked'[39m,
+    resource: [32m'dispatch'[39m,
+    limit: [1mnull[22m,
+    used: [1mnull[22m,
+    plan: [32m'starter'[39m,
+    status: [32m'expired'[39m,
+    title: [32m'Dispatch is locked'[39m,
+    message: [32m'Your subscription has expired, so dispatch actions are locked. Renew to resume dispatch. Your data stays visible.'[39m,
+    action: [32m'renew'[39m
+  }
+}
+
+ [32m✓[39m src/pages/AgencyJobsPage.test.ts [2m([22m[2m46 tests[22m[2m)[22m[33m 1351[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m17 passed[39m[22m[90m (17)[39m
+[2m      Tests [22m [1m[32m174 passed[39m[22m[90m (174)[39m
+[2m   Start at [22m 12:49:10
+[2m   Duration [22m 3.33s[2m (transform 1.58s, setup 0ms, collect 9.14s, tests 4.99s, environment 11.37s, prepare 2.42s)[22m
+

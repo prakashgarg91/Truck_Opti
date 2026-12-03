@@ -1,0 +1,19 @@
+{
+  "id": "08-auto-plan-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\08-auto-plan-a1\\wt",
+  "baseline": "4e0346b25f98eb0fd6dc827353b6be7d17aaf362",
+  "pid": 13832,
+  "allow": [
+    "frontend/src/lib/truckSelection/autoPlan.ts",
+    "frontend/src/lib/truckSelection/autoPlan.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796098994.740354,
+  "state": "DONE",
+  "plan": "start"
+}

@@ -1,0 +1,146 @@
+{
+  "results": {
+    "/": [
+      {
+        "route": "/",
+        "fcpMs": 5916,
+        "lcpMs": 5916,
+        "lcpTag": "H1",
+        "loadEventMs": 4817,
+        "domContentLoadedMs": 4813,
+        "wallLoadMs": 4823,
+        "transferBytes": 740194,
+        "requests": 11,
+        "blockedHosts": [],
+        "blockedCount": 0,
+        "longTaskCount": 4,
+        "longTaskTotalMs": 1925,
+        "longTaskMaxMs": 1063,
+        "title": "TruckOpti: Load Planning and Dispatch for Indian Transport Agencies",
+        "bodyTextLen": 2360
+      },
+      {
+        "route": "/",
+        "fcpMs": 7056,
+        "lcpMs": 7056,
+        "lcpTag": "H1",
+        "loadEventMs": 4450,
+        "domContentLoadedMs": 4448,
+        "wallLoadMs": 4455,
+        "transferBytes": 740194,
+        "requests": 11,
+        "blockedHosts": [],
+        "blockedCount": 0,
+        "longTaskCount": 5,
+        "longTaskTotalMs": 4950,
+        "longTaskMaxMs": 2252,
+        "title": "TruckOpti: Load Planning and Dispatch for Indian Transport Agencies",
+        "bodyTextLen": 2360
+      },
+      {
+        "route": "/",
+        "fcpMs": 5580,
+        "lcpMs": 5580,
+        "lcpTag": "H1",
+        "loadEventMs": 4399,
+        "domContentLoadedMs": 4390,
+        "wallLoadMs": 4402,
+        "transferBytes": 740194,
+        "requests": 11,
+        "blockedHosts": [],
+        "blockedCount": 0,
+        "longTaskCount": 5,
+        "longTaskTotalMs": 1348,
+        "longTaskMaxMs": 504,
+        "title": "TruckOpti: Load Planning and Dispatch for Indian Transport Agencies",
+        "bodyTextLen": 2360
+      }
+    ],
+    "/login": [
+      {
+        "route": "/login",
+        "fcpMs": 5144,
+        "lcpMs": 5252,
+        "lcpTag": "SPAN",
+        "loadEventMs": 4698,
+        "domContentLoadedMs": 4695,
+        "wallLoadMs": 4700,
+        "transferBytes": 735329,
+        "requests": 12,
+        "blockedHosts": [
+          "example.invalid"
+        ],
+        "blockedCount": 1,
+        "longTaskCount": 4,
+        "longTaskTotalMs": 664,
+        "longTaskMaxMs": 332,
+        "title": "Welcome Back - TruckOpti",
+        "bodyTextLen": 373
+      },
+      {
+        "route": "/login",
+        "fcpMs": 4036,
+        "lcpMs": 4116,
+        "lcpTag": "SPAN",
+        "loadEventMs": 3775,
+        "domContentLoadedMs": 3773,
+        "wallLoadMs": 3776,
+        "transferBytes": 735329,
+        "requests": 12,
+        "blockedHosts": [
+          "example.invalid"
+        ],
+        "blockedCount": 1,
+        "longTaskCount": 4,
+        "longTaskTotalMs": 445,
+        "longTaskMaxMs": 193,
+        "title": "Welcome Back - TruckOpti",
+        "bodyTextLen": 373
+      },
+      {
+        "route": "/login",
+        "fcpMs": 4124,
+        "lcpMs": 4180,
+        "lcpTag": "SPAN",
+        "loadEventMs": 3842,
+        "domContentLoadedMs": 3839,
+        "wallLoadMs": 3843,
+        "transferBytes": 735329,
+        "requests": 12,
+        "blockedHosts": [
+          "example.invalid"
+        ],
+        "blockedCount": 1,
+        "longTaskCount": 3,
+        "longTaskTotalMs": 435,
+        "longTaskMaxMs": 198,
+        "title": "Welcome Back - TruckOpti",
+        "bodyTextLen": 373
+      }
+    ]
+  },
+  "summary": {
+    "/": {
+      "runs": 3,
+      "medianFcpMs": 5916,
+      "medianLcpMs": 5916,
+      "medianLoadEventMs": 4450,
+      "medianTransferKiB": 722.8,
+      "medianRequests": 11,
+      "medianLongTaskCount": 5,
+      "medianLongTaskTotalMs": 1925,
+      "medianLongTaskMaxMs": 1063
+    },
+    "/login": {
+      "runs": 3,
+      "medianFcpMs": 4124,
+      "medianLcpMs": 4180,
+      "medianLoadEventMs": 3842,
+      "medianTransferKiB": 718.1,
+      "medianRequests": 12,
+      "medianLongTaskCount": 4,
+      "medianLongTaskTotalMs": 445,
+      "medianLongTaskMaxMs": 198
+    }
+  }
+}

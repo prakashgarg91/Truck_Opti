@@ -1,0 +1,4 @@
+allow: frontend/src/pages/SaleOrdersPage.tsx, frontend/src/pages/SaleOrdersPage.test.ts, frontend/src/pages/Dashboard.tsx, frontend/src/pages/Dashboard.test.ts, frontend/src/pages/LandingPage.tsx, frontend/src/pages/LandingPage.test.ts
+Goal: glossary leftovers found after the main relabel (docs/GLOSSARY.md Concepts table is the authority): SaleOrdersPage.tsx document title "Sale Orders - TruckOpti" -> "Sale orders - TruckOpti"; Dashboard.tsx "Recent Sale Orders" -> "Recent sale orders"; LandingPage.tsx line ~11 "3D Bin Packing" -> "Packing" ONLY where it names the menu/feature (keep marketing prose that describes 3D packing as a capability). Visible text only.
+Done-test: `cd frontend && npx vitest run src/pages/SaleOrdersPage.test.ts src/pages/Dashboard.test.ts src/pages/LandingPage.test.ts` pass (expected strings updated), tsc and eslint clean. List every old -> new.
+Do not touch: other files.

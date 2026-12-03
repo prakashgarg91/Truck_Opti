@@ -1,0 +1,76 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mE:/scratch/truckopti-uifix/frontend[39m
+
+ [31m❯[39m src/layouts/AgencyLayout.contrast.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[32m 62[2mms[22m[39m
+[31m   [31m×[31m AgencyLayout label contrast[2m > [22mno light-only slate-400 text remains in the shell (sidebar, header, bottom nav, More sheet)[39m[32m 35[2mms[22m[39m
+[31m     → expected 9 to be +0 // Object.is equality[39m
+[31m   [31m×[31m AgencyLayout label contrast[2m > [22mthe sidebar MENU label and the signed-in email use slate-500 in light mode and slate-400 in dark mode[39m[32m 16[2mms[22m[39m
+[31m     → expected false to be true // Object.is equality[39m
+[31m   [31m×[31m AgencyLayout label contrast[2m > [22mmobile bottom-nav labels use slate-500 (dark: slate-400) whenever the tab is inactive[39m[32m 10[2mms[22m[39m
+[31m     → expected false to be true // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 3 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m src/layouts/AgencyLayout.contrast.test.ts[2m > [22mAgencyLayout label contrast[2m > [22mno light-only slate-400 text remains in the shell (sidebar, header, bottom nav, More sheet)
+[31m[1mAssertionError[22m: expected 9 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 9[39m
+
+[36m [2m❯[22m src/layouts/AgencyLayout.contrast.test.ts:[2m75:66[22m[39m
+    [90m 73| [39m    [34msetAuth[39m()
+    [90m 74| [39m    [35mawait[39m [34mrenderAt[39m([32m'/agency/fleet'[39m)
+    [90m 75| [39m    expect(container.querySelectorAll('.text-slate-400').length).toBe(…
+    [90m   | [39m                                                                 [31m^[39m
+    [90m 76| [39m  })
+    [90m 77| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/layouts/AgencyLayout.contrast.test.ts[2m > [22mAgencyLayout label contrast[2m > [22mthe sidebar MENU label and the signed-in email use slate-500 in light mode and slate-400 in dark mode
+[31m[1mAssertionError[22m: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m src/layouts/AgencyLayout.contrast.test.ts:[2m83:56[22m[39m
+    [90m 81| [39m    [35mfor[39m ([35mconst[39m el [35mof[39m [[34mlabelled[39m([32m'p'[39m[33m,[39m [32m'Menu'[39m)[33m,[39m [34mlabelled[39m([32m'p'[39m[33m,[39m [32m'a@b.c'[39m)]) {
+    [90m 82| [39m      [34mexpect[39m(el)[33m.[39m[34mtoBeDefined[39m()
+    [90m 83| [39m      [34mexpect[39m(el[33m![39m[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'text-slate-500'[39m))[33m.[39m[34mtoBe[39m([35mtrue[39m)
+    [90m   | [39m                                                       [31m^[39m
+    [90m 84| [39m      [34mexpect[39m(el[33m![39m[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'dark:text-slate-400'[39m))[33m.[39m[34mtoBe[39m([35mtrue[39m)
+    [90m 85| [39m    }
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/layouts/AgencyLayout.contrast.test.ts[2m > [22mAgencyLayout label contrast[2m > [22mmobile bottom-nav labels use slate-500 (dark: slate-400) whenever the tab is inactive
+[31m[1mAssertionError[22m: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m src/layouts/AgencyLayout.contrast.test.ts:[2m97:56[22m[39m
+    [90m 95| [39m    [34mexpect[39m(inactive[33m.[39mlength)[33m.[39m[34mtoBeGreaterThan[39m([34m0[39m)
+    [90m 96| [39m    [35mfor[39m ([35mconst[39m tab [35mof[39m inactive) {
+    [90m 97| [39m      [34mexpect[39m(tab[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'text-slate-500'[39m))[33m.[39m[34mtoBe[39m([35mtrue[39m)
+    [90m   | [39m                                                       [31m^[39m
+    [90m 98| [39m      [34mexpect[39m(tab[33m.[39mclassName)[33m.[39m[34mtoContain[39m([32m'dark:text-slate-400'[39m)
+    [90m 99| [39m    }
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[90m (3)[39m
+[2m   Start at [22m 12:49:00
+[2m   Duration [22m 1.19s[2m (transform 93ms, setup 0ms, collect 365ms, tests 62ms, environment 306ms, prepare 57ms)[22m
+

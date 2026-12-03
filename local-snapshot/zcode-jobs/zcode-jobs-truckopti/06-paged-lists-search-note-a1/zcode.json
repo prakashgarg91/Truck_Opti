@@ -1,0 +1,26 @@
+{
+  "sessionId": "sess_b59d8626-c355-410b-b6f0-ac280c2dca7d",
+  "traceId": "f2e79658-b7f2-4378-8561-b912ce8cd912",
+  "turnId": "turn_503a42c1-072c-41b9-86b4-42152d395acc",
+  "response": "Done. All checks pass and only the eight allowed files are modified.\n\n**What changed**\n\nEach of the four admin list pages now renders one polite, display-only line — `Search and export cover the rows loaded so far. Load more to include the rest.` — as a `<p role=\"status\">` in the page's existing muted `text-xs text-slate-500 dark:text-slate-400` style, gated on `!loading && !loadError && hasMore`. Paging behaviour is untouched.\n\n- `frontend/src/pages/AdminAgenciesPage.tsx` — note under the search box inside the sticky header.\n- `frontend/src/pages/AdminUsersPage.tsx` — note directly below the search/role-filter row.\n- `frontend/src/pages/AdminDriversPage.tsx` — note below the search box (kept outside the `relative` search div so the absolutely-positioned icon stays aligned); CSV button in the header is untouched.\n- `frontend/src/pages/AdminContactPage.tsx` — note below the filter tabs (this page has no search box or export; text kept verbatim per the brief).\n\n**Tests added** — one new `describe` per test file (16 tests total): has_more true → note shown with exact text; false → hidden; plus hidden while loading and in the error state, matching the brief's visibility rule.\n\n**Verification (real results)**\n\n- `npx vitest run` on the four page tests: **4 files, 124 tests passed** (up from 108 before my additions).\n- `npx tsc --noEmit`: clean.\n- `npx eslint` on all eight files with `--max-warnings 0`: clean.\n- `git status --short`: exactly the eight allowed files, nothing else.\n\n**Not verified / notes:** no browser screenshot pass (not part of the done-test). The `act(...)` environment warnings in the Drivers test output are pre-existing (that file predates this change and doesn't set `IS_REACT_ACT_ENVIRONMENT`). No MCP context tools were needed — the brief's allow-list named the files exactly, so I read them directly.",
+  "usage": {
+    "source": "provider",
+    "modelRequestCount": 14,
+    "inputTokens": 1510978,
+    "outputTokens": 14062,
+    "totalTokens": 1525040,
+    "cacheReadTokens": 1388032,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+  },
+  "eventCount": 10571,
+  "projection": {
+    "status": "idle",
+    "turnCount": 1,
+    "totalTokenCount": 1525040,
+    "contextUsed": 123308,
+    "contextWindow": 200000
+  }
+}

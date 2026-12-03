@@ -1,0 +1,16 @@
+{
+  "id": "plan-day2-r1-s1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\plan-day2-r1-s1\\wt",
+  "baseline": "5d951548f6d989f6125b770ad133a3a48e45d52a",
+  "pid": 35476,
+  "allow": [],
+  "check": null,
+  "readonly": true,
+  "timeout": 900,
+  "started": 1796100783.9809008,
+  "state": "DONE",
+  "plan": "start"
+}

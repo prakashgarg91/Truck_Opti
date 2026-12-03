@@ -1,0 +1,26 @@
+{
+  "sessionId": "sess_6b58889d-9782-475a-babf-727b67c696ca",
+  "traceId": "46d872fa-531a-4a49-89c1-f9701cb1a898",
+  "turnId": "turn_cab17f2e-fa6a-4709-9ac2-3afa0bee4b34",
+  "response": "Done. All three glossary leftovers are fixed, verified, and the change stays exactly within the six allowed files (5 modified + 1 new).\n\n## Changes (old -> new, visible text only)\n\n**Source files:**\n- `SaleOrdersPage.tsx` — document title: `Sale Orders - TruckOpti` -> `Sale orders - TruckOpti`\n- `Dashboard.tsx` — section heading: `Recent Sale Orders` -> `Recent sale orders`\n- `LandingPage.tsx` — feature card title: `3D Bin Packing` -> `Packing`\n\n**Kept on purpose (capability prose, per the brief):** LandingPage's card description \"3D bin packing with three optimisation methods\", the hero subtitle, the \"3D\" hero stat, the \"3D load plans before dispatch\" checklist item, and the \"3D packing plan\" how-it-works step. Also left the non-visible JSX comment `{/* Recent Sale Orders */}` in Dashboard.tsx and the internal `recentSaleOrders` identifiers untouched, since the brief scoped to visible text.\n\n**Tests:**\n- `SaleOrdersPage.test.ts` — **new file** (none existed). Mounts the page with mocked `saleOrdersSupabaseApi`/`useSubscription` and asserts the document title plus the on-screen \"Sale orders\" heading with no title-case \"Sale Orders\" remaining.\n- `Dashboard.test.ts` — added a test locking in `Recent sale orders` and asserting `Recent Sale Orders` no longer appears.\n- `LandingPage.test.ts` — added a test asserting a feature-card heading equals `Packing`, `3D Bin Packing` is gone, and the lowercase capability prose survives.\n\n## Verification (all run in `frontend/`)\n\n- `npx vitest run src/pages/SaleOrdersPage.test.ts src/pages/Dashboard.test.ts src/pages/LandingPage.test.ts` — **3 files, 54 tests, all passed**\n- `npx tsc --noEmit` — exit 0\n- `npx eslint <the six files> --report-unused-disable-directives --max-warnings 0` — exit 0\n- `git status` shows only the six allowed paths changed.\n\nOne note: the `act(...)` environment warnings in LandingPage.test.ts are pre-existing (that file never sets `IS_REACT_ACT_ENVIRONMENT`) and are unrelated to this change; my new test file follows Dashboard.test.ts and sets the flag. No commits were made, per the factory rules.",
+  "usage": {
+    "source": "provider",
+    "modelRequestCount": 12,
+    "inputTokens": 1141749,
+    "outputTokens": 8982,
+    "totalTokens": 1150731,
+    "cacheReadTokens": 1091968,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+  },
+  "eventCount": 7121,
+  "projection": {
+    "status": "idle",
+    "turnCount": 1,
+    "totalTokenCount": 1150731,
+    "contextUsed": 104052,
+    "contextWindow": 200000
+  }
+}

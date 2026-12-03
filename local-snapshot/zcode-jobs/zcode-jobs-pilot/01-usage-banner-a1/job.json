@@ -1,0 +1,21 @@
+{
+  "id": "01-usage-banner-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-pilot\\01-usage-banner-a1\\wt",
+  "baseline": "3ce7a4ec43798a23731d0e337b1e3f4794101f28",
+  "pid": 2400,
+  "allow": [
+    "frontend/src/components/billing/UsageNudge.tsx",
+    "frontend/src/components/billing/UsageNudge.test.ts",
+    "frontend/src/components/billing/BillingGate.tsx",
+    "frontend/src/components/billing/billingComponents.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795934790.2363389,
+  "state": "DONE",
+  "plan": "start"
+}

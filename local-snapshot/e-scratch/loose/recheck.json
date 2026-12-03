@@ -1,0 +1,142 @@
+{
+  "generated": "2026-11-30T06:16:02.888Z",
+  "finished": "2026-11-30T06:16:22.518Z",
+  "supabase_ref": "ydkhgclfjdksicpwqzmw",
+  "viewports": {
+    "desktop": 1280,
+    "mobile": 390
+  },
+  "notes": [
+    "Console errors are counted and sampled but do not fail a row (matches hosted_journey.browser.mjs). Uncaught page errors and Supabase HTTP >= 400 or failed requests do fail a row.",
+    "Protected routes are opened at 1280px only for roles that may not use them (deny checks).",
+    "/test-payment is DEV-only in App.tsx and excluded.",
+    "Staff is judged as agency (agency_memberships active member). If the staff member has no active membership, authStore resolves them to user and the agency rows FAIL."
+  ],
+  "setup_error": null,
+  "counts": {
+    "public": {
+      "label": "public (signed out)",
+      "appRole": null,
+      "PASS": 0,
+      "FAIL": 0
+    },
+    "customer": {
+      "label": "customer (user)",
+      "appRole": "user",
+      "PASS": 0,
+      "FAIL": 0
+    },
+    "owner": {
+      "label": "agency owner",
+      "appRole": "agency",
+      "PASS": 0,
+      "FAIL": 0
+    },
+    "staff": {
+      "label": "agency staff",
+      "appRole": "agency",
+      "PASS": 1,
+      "FAIL": 1
+    },
+    "driver": {
+      "label": "driver",
+      "appRole": "driver",
+      "PASS": 0,
+      "FAIL": 0
+    },
+    "admin": {
+      "label": "admin",
+      "appRole": "admin",
+      "PASS": 0,
+      "FAIL": 0
+    }
+  },
+  "total": {
+    "rows": 2,
+    "PASS": 1,
+    "FAIL": 1
+  },
+  "results": [
+    {
+      "role": "staff",
+      "route": "/agency/drivers",
+      "concrete": "/agency/drivers",
+      "expectation": "render",
+      "pass": false,
+      "reasons": [
+        "1280px HTTP 403 POST /functions/v1/agency-portal-drivers",
+        "390px HTTP 403 POST /functions/v1/agency-portal-drivers"
+      ],
+      "observations": [
+        {
+          "width": 1280,
+          "final": "/agency/drivers",
+          "errorBoundary": false,
+          "blank": false,
+          "hscrollPx": 0,
+          "pageErrors": 0,
+          "consoleErrorCount": 6,
+          "consoleSample": [
+            "Failed to load resource: the server responded with a status of 403 ()",
+            "[portal-api] agency-portal-drivers: FunctionsHttpError (status 403)",
+            "[AgencyDriversPage] fetchData UserFacingError: You do not have permission to perform this action. at Object.getSnapshot (http://localhost:5197/src/services/agencyPortalApi.ts:427:15) at async http://l"
+          ],
+          "supabaseHttp": [
+            "HTTP 403 POST /functions/v1/agency-portal-drivers",
+            "HTTP 403 POST /functions/v1/agency-portal-drivers"
+          ]
+        },
+        {
+          "width": 390,
+          "final": "/agency/drivers",
+          "errorBoundary": false,
+          "blank": false,
+          "hscrollPx": 0,
+          "pageErrors": 0,
+          "consoleErrorCount": 6,
+          "consoleSample": [
+            "Failed to load resource: the server responded with a status of 403 ()",
+            "[portal-api] agency-portal-drivers: FunctionsHttpError (status 403)",
+            "[AgencyDriversPage] fetchData UserFacingError: You do not have permission to perform this action. at Object.getSnapshot (http://localhost:5197/src/services/agencyPortalApi.ts:427:15) at async http://l"
+          ],
+          "supabaseHttp": [
+            "HTTP 403 POST /functions/v1/agency-portal-drivers",
+            "HTTP 403 POST /functions/v1/agency-portal-drivers"
+          ]
+        }
+      ]
+    },
+    {
+      "role": "staff",
+      "route": "/agency/clients",
+      "concrete": "/agency/clients",
+      "expectation": "render",
+      "pass": true,
+      "reasons": [],
+      "observations": [
+        {
+          "width": 1280,
+          "final": "/agency/clients",
+          "errorBoundary": false,
+          "blank": false,
+          "hscrollPx": 0,
+          "pageErrors": 0,
+          "consoleErrorCount": 0,
+          "consoleSample": [],
+          "supabaseHttp": []
+        },
+        {
+          "width": 390,
+          "final": "/agency/clients",
+          "errorBoundary": false,
+          "blank": false,
+          "hscrollPx": 0,
+          "pageErrors": 0,
+          "consoleErrorCount": 0,
+          "consoleSample": [],
+          "supabaseHttp": []
+        }
+      ]
+    }
+  ]
+}

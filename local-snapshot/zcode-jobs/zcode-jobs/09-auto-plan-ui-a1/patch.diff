@@ -1,0 +1,531 @@
+diff --git a/frontend/src/pages/AgencyJobsPage.test.ts b/frontend/src/pages/AgencyJobsPage.test.ts
+index 53417a51..a6de6d50 100644
+--- a/frontend/src/pages/AgencyJobsPage.test.ts
++++ b/frontend/src/pages/AgencyJobsPage.test.ts
+@@ -826,3 +826,133 @@ describe('AgencyJobsPage Assign Driver dialog focus and keyboard', () => {
+         expect(dialog()!.contains(document.activeElement)).toBe(true)
+     })
+ })
++
++describe('AgencyJobsPage suggest trucks for all', () => {
++    // Accepted job without a driver: the aggregate trigger for the plan.
++    const heavy = (weight: number) =>
++        row({
++            id: 'job-a',
++            status: 'accepted',
++            shipments: { shipment_id: 'SHIP-REF-1', origin: 'Mumbai', destination: 'Pune', total_weight: weight, estimated_cost: 999 },
++        })
++
++    async function keydown(target: HTMLElement, key: string, shiftKey = false) {
++        await act(async () => {
++            target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
++        })
++    }
++
++    it('hides the button when no accepted job is waiting for a driver', async () => {
++        h.list.mockResolvedValue([
++            row({ id: 'job-p', status: 'pending' }),
++            row({ id: 'job-d', status: 'accepted', driver_id: 'driver-1' }),
++        ])
++        await mountPage()
++        expect(buttons(/Suggest trucks for all/)).toHaveLength(0)
++    })
++
++    it('opens a modal dialog listing one suggestion with the plan reasons and the caveat line', async () => {
++        h.list.mockResolvedValue([heavy(1200)])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        const trigger = buttons(/Suggest trucks for all/)[0]
++        expect(trigger).toBeTruthy()
++        trigger.focus()
++        await click(trigger)
++        const dialog = q('[role="dialog"]') as HTMLElement
++        expect(dialog.getAttribute('aria-modal')).toBe('true')
++        expect(document.getElementById(dialog.getAttribute('aria-labelledby') as string)?.textContent).toBe('Suggested trucks for all jobs')
++        expect(text()).toContain('Based on type, capacity, documents, reservations and current jobs. Distance is not considered.')
++        expect(text()).toContain('Ravi Kumar')
++        expect(text()).toContain('Eicher 14ft (3T) • RC-123')
++        expect(text()).toContain('Carries 40% of rated capacity (1,200 kg of 3,000 kg)')
++        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
++        expect(h.getAssignableDrivers).toHaveBeenCalledTimes(1)
++    })
++
++    it('Assign on a suggestion calls assignDriver(job, driver) once, marks the row and keeps the dialog open', async () => {
++        h.list.mockResolvedValue([heavy(1200)])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        await click(buttons(/Suggest trucks for all/)[0])
++        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
++        expect(h.assignDriver).toHaveBeenCalledTimes(1)
++        expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1')
++        expect(text()).toContain('Assigned')
++        expect(q('button[aria-label="Close suggested trucks dialog"]')).not.toBeNull()
++        expect(h.list).toHaveBeenCalledTimes(2)
++    })
++
++    it('a failed row assignment shows the error next to the row and keeps the Assign button', async () => {
++        h.assignDriver.mockRejectedValueOnce(new Error('edge down'))
++        h.list.mockResolvedValue([heavy(1200)])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        await click(buttons(/Suggest trucks for all/)[0])
++        await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
++        expect(h.assignDriver).toHaveBeenCalledTimes(1)
++        expect(text()).toContain('Failed to assign driver')
++        expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
++    })
++
++    it('Escape closes the dialog and returns focus to the Suggest trucks for all button', async () => {
++        h.list.mockResolvedValue([heavy(1200)])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        const trigger = buttons(/Suggest trucks for all/)[0]
++        trigger.focus()
++        await click(trigger)
++        expect(q('[role="dialog"]')).not.toBeNull()
++        await keydown(document.activeElement as HTMLElement, 'Escape')
++        expect(q('[role="dialog"]')).toBeNull()
++        expect(document.activeElement).toBe(trigger)
++    })
++
++    it('Tab and Shift+Tab stay inside the dialog at both ends', async () => {
++        h.list.mockResolvedValue([heavy(1200)])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        await click(buttons(/Suggest trucks for all/)[0])
++        const dialog = q('[role="dialog"][aria-labelledby="suggest-trucks-title"]') as HTMLElement
++        const items = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled])'))
++        const first = items[0]
++        const last = items[items.length - 1]
++        last.focus()
++        await keydown(last, 'Tab')
++        expect(document.activeElement).toBe(first)
++        await keydown(first, 'Tab', true)
++        expect(document.activeElement).toBe(last)
++        expect(dialog.contains(document.activeElement)).toBe(true)
++    })
++
++    it('lists jobs no truck could take, with the plan reason', async () => {
++        h.list.mockResolvedValue([heavy(9000)])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        await click(buttons(/Suggest trucks for all/)[0])
++        expect(text()).toContain('No truck suggested')
++        expect(text()).toContain('No single truck can carry 9,000 kg')
++        expect(text()).toContain('short by 6,000 kg')
++        expect(q('button[aria-label^="Assign "]')).toBeNull()
++    })
++
++    it('skips trucks whose driver already runs an active job and says so', async () => {
++        h.list.mockResolvedValue([
++            row({ id: 'job-busy', status: 'accepted', driver_id: 'driver-1' }),
++            heavy(1200),
++        ])
++        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
++        await mountPage()
++        await click(buttons(/Suggest trucks for all/)[0])
++        expect(q('button[aria-label^="Assign "]')).toBeNull()
++        expect(text()).toContain('Already on a job')
++    })
++
++    it('is disabled with an explanation once dispatch is locked', async () => {
++        h.list.mockResolvedValue([heavy(1200)])
++        await mountPage(gateFor('expired'))
++        const b = buttons(/Suggest trucks for all/)[0] as HTMLButtonElement
++        expect(b.disabled).toBe(true)
++        expect(b.title).toContain('dispatch is locked')
++    })
++})
+diff --git a/frontend/src/pages/AgencyJobsPage.tsx b/frontend/src/pages/AgencyJobsPage.tsx
+index 5a966e3e..54a500e2 100644
+--- a/frontend/src/pages/AgencyJobsPage.tsx
++++ b/frontend/src/pages/AgencyJobsPage.tsx
+@@ -22,6 +22,8 @@ import { agencyPayrollApi, type DriverDirectoryEntry } from '../services/agencyP
+ import { vehicleTypeLabel } from '../lib/vehicleLabels'
+ import { rankTrucks } from '../lib/truckSelection/scoreTrucks'
+ import { candidateFromAssignableTruck, orderFromJob } from '../lib/truckSelection/candidates'
++import { autoPlan } from '../lib/truckSelection/autoPlan'
++import { busyTruckIds } from '../lib/truckSelection/busyTrucks'
+ 
+ type JobFilter = 'all' | 'in_transit' | 'pending' | 'accepted' | 'delivered' | 'cancelled'
+ 
+@@ -95,6 +97,49 @@ const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+ 
+ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
+ 
++// Shared adapters: the Assign Driver modal scores one job, the suggest-all
++// dialog plans every unassigned accepted job. See lib/truckSelection.
++const orderOfJob = (job: AgencyJob) =>
++  orderFromJob({
++    weightKg: job.weight_kg,
++    origin: job.origin,
++    destination: job.destination,
++    vehicleType: job.vehicle_type,
++    offeredAt: job.offered_at,
++  })
++
++const candidateOfDriver = (d: AvailableDriver) =>
++  candidateFromAssignableTruck({
++    truckId: d.truck_id,
++    vehicleType: d.vehicle_type,
++    rcNumber: d.rc_number,
++    driverName: d.driver_name,
++    payloadKg: d.payload_kg,
++    isAvailable: d.is_available,
++    maintenanceBlocked: d.maintenance_blocked,
++    insuranceExpiry: d.insurance_expiry,
++    fitnessExpiry: d.fitness_expiry,
++    reservedWindows: d.reserved_windows,
++  })
++
++// Snapshot of one autoPlan run shown in the suggest-all dialog: rows keep the
++// job they were planned from, so assigning a row never reshuffles the table.
++interface SuggestedTruckRow {
++  readonly job: AgencyJob
++  readonly truckId: string
++  readonly reasons: readonly string[]
++}
++
++interface UnassignedJobRow {
++  readonly job: AgencyJob
++  readonly reason: string
++}
++
++interface SuggestAllData {
++  readonly suggestions: readonly SuggestedTruckRow[]
++  readonly unassigned: readonly UnassignedJobRow[]
++}
++
+ export default function AgencyJobsPage() {
+   useEffect(() => {
+     document.title = 'Agency Jobs - TruckOpti'
+@@ -117,6 +162,16 @@ export default function AgencyJobsPage() {
+   const gate = useBillingGate()
+   const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
+ 
++  // Suggest trucks for all — one-shot dispatch proposal (autoPlan) for every
++  // accepted job that still has no driver. A suggestion is only ever applied
++  // through its own Assign click; nothing is auto-assigned.
++  const [showSuggestAll, setShowSuggestAll] = useState(false)
++  const [suggestData, setSuggestData] = useState<SuggestAllData | null>(null)
++  const [suggestRowStatus, setSuggestRowStatus] = useState<Record<string, 'assigned' | 'failed'>>({})
++  const [suggestAssigningJobId, setSuggestAssigningJobId] = useState<string | null>(null)
++  const suggestDialogRef = useRef<HTMLDivElement | null>(null)
++  const suggestTriggerRef = useRef<HTMLElement | null>(null)
++
+   // Track Live Modal State
+   const [showTrackModal, setShowTrackModal] = useState(false)
+   const [trackingJob, setTrackingJob] = useState<AgencyJob | null>(null)
+@@ -129,27 +184,8 @@ export default function AgencyJobsPage() {
+   // Suggested trucks for the job being assigned. Pure scoring; see lib/truckSelection.
+   const suggestion = showAssignModal && selectedJob
+     ? rankTrucks(
+-        orderFromJob({
+-          weightKg: selectedJob.weight_kg,
+-          origin: selectedJob.origin,
+-          destination: selectedJob.destination,
+-          vehicleType: selectedJob.vehicle_type,
+-          offeredAt: selectedJob.offered_at,
+-        }),
+-        availableDrivers.map((d) =>
+-          candidateFromAssignableTruck({
+-            truckId: d.truck_id,
+-            vehicleType: d.vehicle_type,
+-            rcNumber: d.rc_number,
+-            driverName: d.driver_name,
+-            payloadKg: d.payload_kg,
+-            isAvailable: d.is_available,
+-            maintenanceBlocked: d.maintenance_blocked,
+-            insuranceExpiry: d.insurance_expiry,
+-            fitnessExpiry: d.fitness_expiry,
+-            reservedWindows: d.reserved_windows,
+-          })
+-        ),
++        orderOfJob(selectedJob),
++        availableDrivers.map(candidateOfDriver),
+         { typeLabel: vehicleTypeLabel },
+       )
+     : null
+@@ -265,8 +301,9 @@ export default function AgencyJobsPage() {
+ 
+   useEffect(() => { fetchAgency() }, [fetchAgency])
+ 
+-  // Fetch available drivers when modal opens
+-  const fetchAvailableDrivers = async () => {
++  // Fetch available drivers when modal opens. Resolves with the loaded list, or
++  // null when the load failed — the suggest-all dialog plans from that value.
++  const fetchAvailableDrivers = async (): Promise<AvailableDriver[] | null> => {
+     setDriversLoading(true)
+     setDriversError(false)
+     try {
+@@ -292,10 +329,12 @@ export default function AgencyJobsPage() {
+       }).filter(d => d.id)
+ 
+       setAvailableDrivers(drivers)
++      return drivers
+     } catch (_error) {
+       setAvailableDrivers([])
+       setDriversError(true)
+       toast.error('Failed to load drivers')
++      return null
+     } finally {
+       setDriversLoading(false)
+     }
+@@ -327,10 +366,10 @@ export default function AgencyJobsPage() {
+   }, [showAssignModal])
+ 
+   // Escape closes; Tab cycles inside the dialog so focus cannot leak to the page behind it.
+-  const onAssignDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
++  const dialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>, onClose: () => void) => {
+     if (event.key === 'Escape') {
+       event.preventDefault()
+-      closeAssignModal()
++      onClose()
+       return
+     }
+     if (event.key !== 'Tab') return
+@@ -355,6 +394,9 @@ export default function AgencyJobsPage() {
+     }
+   }
+ 
++  const onAssignDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => dialogKeyDown(event, closeAssignModal)
++  const onSuggestDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => dialogKeyDown(event, closeSuggestAll)
++
+   const handleAssignDriver = async (driver: AvailableDriver) => {
+     if (!selectedJob) return
+     setAssigning(true)
+@@ -376,6 +418,82 @@ export default function AgencyJobsPage() {
+     }
+   }
+ 
++  // Accepted jobs still waiting for a driver: what the suggest-all dialog plans.
++  const unassignedAcceptedJobs = jobs.filter((j) => j.status === 'accepted' && !j.driver_id)
++
++  // Plans every unassigned accepted job against the loaded trucks. Trucks whose
++  // driver already runs an active job never enter the pool (busyTruckIds).
++  const buildSuggestAllData = (drivers: AvailableDriver[]): SuggestAllData => {
++    const plan = autoPlan(
++      unassignedAcceptedJobs.map((job) => ({ ...orderOfJob(job), orderId: job.id })),
++      drivers.map(candidateOfDriver),
++      {
++        busyTruckIds: busyTruckIds(
++          jobs,
++          drivers.map((d) => ({ id: d.truck_id, driver_id: d.id })),
++        ),
++        typeLabel: vehicleTypeLabel,
++      },
++    )
++    const jobById = new Map(jobs.map((j) => [j.id, j]))
++    return {
++      suggestions: plan.assignments.flatMap((a) => {
++        const job = jobById.get(a.orderId)
++        return job ? [{ job, truckId: a.truckId, reasons: a.reasons }] : []
++      }),
++      unassigned: plan.unassigned.flatMap((u) => {
++        const job = jobById.get(u.orderId)
++        return job ? [{ job, reason: u.reason }] : []
++      }),
++    }
++  }
++
++  const runSuggestAll = async () => {
++    setSuggestData(null)
++    setSuggestRowStatus({})
++    const drivers = await fetchAvailableDrivers()
++    if (drivers !== null) setSuggestData(buildSuggestAllData(drivers))
++  }
++
++  const openSuggestAll = async () => {
++    const active = document.activeElement
++    if (active instanceof HTMLElement && active !== document.body) suggestTriggerRef.current = active
++    setShowSuggestAll(true)
++    await runSuggestAll()
++  }
++
++  const closeSuggestAll = () => {
++    setShowSuggestAll(false)
++    setSuggestData(null)
++    setSuggestRowStatus({})
++  }
++
++  // Move focus into the suggest-all dialog on open and back to its trigger on close.
++  const wasSuggestOpen = useRef(false)
++  useEffect(() => {
++    if (showSuggestAll && !wasSuggestOpen.current) suggestDialogRef.current?.focus()
++    if (!showSuggestAll && wasSuggestOpen.current) {
++      const trigger = suggestTriggerRef.current
++      if (trigger?.isConnected) trigger.focus()
++    }
++    wasSuggestOpen.current = showSuggestAll
++  }, [showSuggestAll])
++
++  // One suggestion at a time; a row is only ever assigned by its own click.
++  const handleSuggestAssign = async (jobId: string, driver: AvailableDriver) => {
++    setSuggestAssigningJobId(jobId)
++    try {
++      await agencyJobsApi.assignDriver(jobId, driver.id)
++      setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'assigned' }))
++      fetchAgency()
++    } catch (err) {
++      logger.error('Assign error:', err)
++      setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'failed' }))
++    } finally {
++      setSuggestAssigningJobId(null)
++    }
++  }
++
+   const handleAccept = async (job: AgencyJob) => {
+     setProcessingJobId(job.id)
+     try {
+@@ -488,9 +606,23 @@ export default function AgencyJobsPage() {
+   return (
+     <div className="p-4 md:p-8 space-y-4 max-w-2xl md:max-w-5xl mx-auto">
+       {/* Header */}
+-      <div>
+-        <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Jobs</h1>
+-        <p className="text-sm text-slate-500 dark:text-slate-400">{filteredJobs.length} jobs shown</p>
++      <div className="flex items-start justify-between gap-2">
++        <div>
++          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Jobs</h1>
++          <p className="text-sm text-slate-500 dark:text-slate-400">{filteredJobs.length} jobs shown</p>
++        </div>
++        {unassignedAcceptedJobs.length > 0 && (
++          <button
++            type="button"
++            onClick={() => openSuggestAll()}
++            disabled={!gate.canDispatch}
++            title={gate.dispatchTitle}
++            className={`flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap ${FOCUS_RING}`}
++          >
++            <Truck size={14} aria-hidden="true" />
++            Suggest trucks for all
++          </button>
++        )}
+       </div>
+ 
+       {/* Filter Tabs */}
+@@ -855,6 +987,124 @@ export default function AgencyJobsPage() {
+         </div>
+       )}
+ 
++      {/* Suggest trucks for all — one-shot dispatch proposal dialog */}
++      {showSuggestAll && (
++        <div className="fixed inset-0 bg-black/50 flex items-end z-50">
++          <div
++            ref={suggestDialogRef}
++            tabIndex={-1}
++            role="dialog"
++            aria-modal="true"
++            aria-labelledby="suggest-trucks-title"
++            onKeyDown={onSuggestDialogKeyDown}
++            className="bg-white dark:bg-slate-800 rounded-t-3xl w-full max-h-[80vh] overflow-hidden focus:outline-none"
++          >
++            <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
++              <h2 id="suggest-trucks-title" className="text-lg font-bold text-slate-800 dark:text-slate-100">Suggested trucks for all jobs</h2>
++              <button aria-label="Close suggested trucks dialog"
++                onClick={closeSuggestAll}
++                className={`min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl ${FOCUS_RING}`}
++              >
++                <X size={20} aria-hidden="true" />
++              </button>
++            </div>
++
++            <div className="p-4 overflow-y-auto max-h-[60vh]">
++              <p className="text-xs text-slate-500 mb-3">
++                Based on type, capacity, documents, reservations and current jobs. Distance is not considered.
++              </p>
++              {driversLoading ? (
++                <p role="status" className="text-sm text-slate-500">Finding the best trucks...</p>
++              ) : driversError ? (
++                <div role="alert" className="flex items-center justify-between gap-3 text-sm text-red-600 dark:text-red-400">
++                  <span>Could not load suggestions.</span>
++                  <button
++                    type="button"
++                    onClick={() => runSuggestAll()}
++                    className={`min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 ${FOCUS_RING}`}
++                  >
++                    Try again
++                  </button>
++                </div>
++              ) : suggestData && (
++                <table className="w-full text-xs text-left border-collapse">
++                  <thead>
++                    <tr className="text-slate-500 dark:text-slate-400">
++                      <th scope="col" className="py-2 pr-3 font-semibold">Job</th>
++                      <th scope="col" className="py-2 pr-3 font-semibold">Suggested truck and driver</th>
++                      <th scope="col" className="py-2 pr-3 font-semibold">Reasons</th>
++                      <th scope="col" className="py-2 font-semibold"><span className="sr-only">Actions</span></th>
++                    </tr>
++                  </thead>
++                  <tbody>
++                    {suggestData.suggestions.map((row) => {
++                      const driver = availableDrivers.find((d) => d.truck_id === row.truckId)
++                      const status = suggestRowStatus[row.job.id]
++                      const jobRef = row.job.shipment_ref || row.job.id
++                      return (
++                        <tr key={row.job.id} className="border-t border-slate-100 dark:border-slate-700 align-top">
++                          <td className="py-3 pr-3">
++                            <p className="font-mono font-medium text-slate-700 dark:text-slate-200">{jobRef}</p>
++                            <p className="mt-0.5 text-slate-500 dark:text-slate-400">{row.job.origin} → {row.job.destination}</p>
++                            <p className="text-slate-400">{row.job.weight_kg} kg</p>
++                          </td>
++                          <td className="py-3 pr-3">
++                            <p className="font-semibold text-slate-800 dark:text-slate-100">{driver?.driver_name ?? 'Unknown driver'}</p>
++                            <p className="mt-0.5 text-slate-500 dark:text-slate-400">{vehicleTypeLabel(driver?.vehicle_type)} • {driver?.rc_number}</p>
++                          </td>
++                          <td className="py-3 pr-3">
++                            <ul className="list-disc pl-4 text-slate-600 dark:text-slate-300 space-y-0.5">
++                              {row.reasons.map((reason) => (
++                                <li key={reason}>{reason}</li>
++                              ))}
++                            </ul>
++                          </td>
++                          <td className="py-3">
++                            {status === 'assigned' ? (
++                              <span className="inline-flex items-center gap-1 min-h-[44px] text-green-600 dark:text-green-400 font-semibold">
++                                <UserCheck size={14} aria-hidden="true" />
++                                Assigned
++                              </span>
++                            ) : (
++                              <div className="flex flex-col items-start gap-1">
++                                {status === 'failed' && (
++                                  <p role="alert" className="text-red-600 dark:text-red-400">Failed to assign driver</p>
++                                )}
++                                <button
++                                  type="button"
++                                  aria-label={`Assign ${driver?.driver_name ?? 'this truck'} to ${jobRef}`}
++                                  onClick={() => { if (driver) handleSuggestAssign(row.job.id, driver) }}
++                                  disabled={!driver || suggestAssigningJobId !== null || !gate.canDispatch}
++                                  title={gate.dispatchTitle}
++                                  className={`min-h-[44px] px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
++                                >
++                                  Assign
++                                </button>
++                              </div>
++                            )}
++                          </td>
++                        </tr>
++                      )
++                    })}
++                    {suggestData.unassigned.map((row) => (
++                      <tr key={row.job.id} className="border-t border-slate-100 dark:border-slate-700 align-top">
++                        <td className="py-3 pr-3">
++                          <p className="font-mono font-medium text-slate-700 dark:text-slate-200">{row.job.shipment_ref || row.job.id}</p>
++                          <p className="mt-0.5 text-slate-500 dark:text-slate-400">{row.job.origin} → {row.job.destination}</p>
++                        </td>
++                        <td className="py-3 pr-3 text-slate-500 dark:text-slate-400">No truck suggested</td>
++                        <td className="py-3 pr-3 text-slate-600 dark:text-slate-300">{row.reason}</td>
++                        <td className="py-3" />
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              )}
++            </div>
++          </div>
++        </div>
++      )}
++
+       {/* Track Live Modal */}
+       {showTrackModal && trackingJob && (
+         <div className="fixed inset-0 bg-black/50 flex items-end z-50">

@@ -1,0 +1,23 @@
+allow: frontend/src/lib/reports/tyreReport.ts, frontend/src/lib/reports/tyreReport.test.ts
+Goal: a pure function `tyreReport(input)`: one row per tyre with serial, brand, size, status, purchase cost, life km (use the existing tyreLifeKm in frontend/src/lib/fleetCare.ts, read it first and reuse it), cost per 1000 km (null when life km is 0), current truck RC and position when fitted; plus a per-brand summary (tyre count, average life km, average cost per 1000 km) sorted by best cost per 1000 km. Export `tyreReportCsv(report)` using csvSafe from frontend/src/lib/accounting/csvSafe.ts. Inputs: TyreRow, TyreEventRow, TruckRow from frontend/src/services/agencyFleetCareApi.ts. Tests: empty input, tyre with no events has life 0 and null cost per 1000 km, brand averages ignore tyres with 0 life, retired tyres are included, CSV safety.
+
+Rules: work only in frontend/ files listed in `allow`. Read the named existing files first and follow their style (TypeScript, 2-space, no semicolons, tests are *.test.ts using vitest; React tests use createElement, not tsx). No new npm dependencies. No network calls. Pure functions must be deterministic and never throw on empty or malformed input. Money in the app is rupees (numbers) unless the source type says paise. Done-test (run from the frontend folder, all must exit 0): npx vitest run src/lib/reports/tyreReport; `npx tsc --noEmit -p .`; `npx eslint src/lib/reports/tyreReport.ts src/lib/reports/tyreReport.test.ts --max-warnings 0`.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-swarm3 (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-swarm3); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+FACTORY RULES (non-negotiable):
+- You are working in an isolated git worktree. Edit ONLY files matching: frontend/src/lib/reports/tyreReport.ts, frontend/src/lib/reports/tyreReport.test.ts.
+  Any other changed file is a scope violation and your work will be rejected.
+- Never read or print .env files, tokens, API keys or anything under data/secrets.
+- Never contact a broker, never place orders, never run Live-*.bat, never git commit/push/merge.
+- Read the files you change before editing. Use only functions/fields that exist in files you read.
+- Write a NEW test file for your change when a test path is allowed, and make it pass.
+- Finish with a short plain summary: files changed, tests added, what you could not verify.

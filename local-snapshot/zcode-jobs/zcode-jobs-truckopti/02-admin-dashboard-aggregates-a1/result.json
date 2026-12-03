@@ -1,0 +1,14 @@
+{
+  "id": "02-admin-dashboard-aggregates-a1",
+  "state": "FAILED",
+  "changed": [
+    "supabase/functions/admin-portal-dashboard/index.ts"
+  ],
+  "scope_violations": [],
+  "patch": "E:\\scratch\\zcode-jobs-truckopti\\02-admin-dashboard-aggregates-a1\\patch.diff",
+  "check": null,
+  "tokens": null,
+  "response": "",
+  "response_file": "E:\\scratch\\zcode-jobs-truckopti\\02-admin-dashboard-aggregates-a1\\response.md",
+  "stderr_tail": "st-Headers, Origin',\n    via: 'ens-cache32.l2eo166-17[576,0,DP], ens-cache52.l2su121-10[606,0,DP], ens-cache34.l2hk12[610,0,DP], ens-cache9.sg25[644,0,DP], ens-cache9.sg25[644,0]',\n    'x-content-type-options': 'nosniff',\n    'x-log-id': '20261123121918da8646a076cd4f58',\n    'x-process-time': '0.288321',\n    'x-request-id': '202611230419189cf36ee8f5be8da326b6, e1ba2aa6-2463-4928-833b-69e8b3a511b3',\n    'x-should-retry': 'true',\n    'x-site-cache-status': 'DYNAMIC'\n  },\n  responseStatus: 429,\n  statusCode: undefined\n}\nError: Turn execution failed (traceId: bb188ac5-84b4-4a96-93ab-d5419ffffc1d)\n"
+}

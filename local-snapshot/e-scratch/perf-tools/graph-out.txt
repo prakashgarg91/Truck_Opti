@@ -1,0 +1,83 @@
+ids 3175 entry E:/scratch/truckopti-perf/frontend/src/main.tsx importedIds 13
+STATIC-REACHABLE from main.tsx: modules 2121
+PKG @tanstack/react-query count 23
+  chain:
+    src/main.tsx
+    -> node_modules/@tanstack/react-query/build/modern/index.js
+PKG react-hot-toast count 1
+  chain:
+    src/main.tsx
+    -> node_modules/react-hot-toast/dist/index.mjs
+PKG @sentry/react count 18
+  chain:
+    src/main.tsx
+    -> node_modules/@sentry/react/build/esm/index.js
+PKG @tanstack/query-core count 23
+  chain:
+    src/main.tsx
+    -> node_modules/@tanstack/react-query/build/modern/index.js
+    -> node_modules/@tanstack/query-core/build/modern/index.js
+PKG @sentry/browser count 46
+  chain:
+    src/main.tsx
+    -> node_modules/@sentry/react/build/esm/index.js
+    -> node_modules/@sentry/browser/build/npm/esm/prod/index.js
+PKG @sentry/core count 182
+  chain:
+    src/main.tsx
+    -> node_modules/@sentry/react/build/esm/index.js
+    -> node_modules/@sentry/browser/build/npm/esm/prod/index.js
+    -> node_modules/@sentry/core/build/esm/index.js
+PKG lucide-react count 1545
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/layouts/MobileLayout.tsx
+    -> node_modules/lucide-react/dist/esm/lucide-react.js
+PKG @supabase/supabase-js count 1
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/stores/authStore.ts
+    -> src/lib/supabase.ts
+    -> node_modules/@supabase/supabase-js/dist/index.mjs
+PKG @supabase/functions-js count 4
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/stores/authStore.ts
+    -> src/lib/supabase.ts
+    -> node_modules/@supabase/supabase-js/dist/index.mjs
+    -> node_modules/@supabase/functions-js/dist/module/index.js
+PKG @supabase/postgrest-js count 1
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/stores/authStore.ts
+    -> src/lib/supabase.ts
+    -> node_modules/@supabase/supabase-js/dist/index.mjs
+    -> node_modules/@supabase/postgrest-js/dist/index.mjs
+PKG @supabase/realtime-js count 11
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/stores/authStore.ts
+    -> src/lib/supabase.ts
+    -> node_modules/@supabase/supabase-js/dist/index.mjs
+    -> node_modules/@supabase/realtime-js/dist/module/index.js
+PKG @supabase/storage-js count 1
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/stores/authStore.ts
+    -> src/lib/supabase.ts
+    -> node_modules/@supabase/supabase-js/dist/index.mjs
+    -> node_modules/@supabase/storage-js/dist/index.mjs
+PKG @supabase/auth-js count 18
+  chain:
+    src/main.tsx
+    -> src/App.tsx
+    -> src/stores/authStore.ts
+    -> src/lib/supabase.ts
+    -> node_modules/@supabase/supabase-js/dist/index.mjs
+    -> node_modules/@supabase/auth-js/dist/module/index.js

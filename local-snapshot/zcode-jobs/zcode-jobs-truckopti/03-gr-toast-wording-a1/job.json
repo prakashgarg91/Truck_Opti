@@ -1,0 +1,21 @@
+{
+  "id": "03-gr-toast-wording-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-truckopti\\03-gr-toast-wording-a1\\wt",
+  "baseline": "2af09bd15357c35fda862b227ea6253f98a415bd",
+  "pid": 24980,
+  "allow": [
+    "frontend/src/pages/AgencyConsignmentsPage.tsx",
+    "frontend/src/pages/AgencyConsignmentsPage.test.ts",
+    "frontend/src/pages/AgencyInvoicesPage.tsx",
+    "frontend/src/pages/AgencyInvoicesPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795407236.4987373,
+  "state": "DONE",
+  "plan": "start"
+}

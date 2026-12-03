@@ -1,0 +1,19 @@
+{
+  "id": "05-reports-page-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\05-reports-page-a1\\wt",
+  "baseline": "7609dd5cd0c78742133fb18f36e6ce3841001364",
+  "pid": 5480,
+  "allow": [
+    "frontend/src/pages/AgencyReportsPage.tsx",
+    "frontend/src/pages/AgencyReportsPage.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796098527.604809,
+  "state": "DONE",
+  "plan": "start"
+}

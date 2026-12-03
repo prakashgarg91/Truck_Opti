@@ -1,0 +1,76 @@
+{
+  "name": "truckopti-pilot",
+  "integration_repo": "E:/scratch/truckopti-ultra",
+  "jobs_dir": "E:/scratch/zcode-jobs-pilot",
+  "tmp": "E:/tmp",
+  "concurrency": 2,
+  "stagger_s": 50,
+  "max_attempts": 3,
+  "job_timeout_s": 2700,
+  "test": {
+    "cmd": "cd frontend && npx tsc --noEmit -p . && npx vitest run && cd .. && npm run test:edge-writes && npm run test:secrets",
+    "cwd": ".",
+    "timeout_s": 1800
+  },
+  "review": {
+    "base": "E:/scratch/truckopti-base2",
+    "dir": "E:/scratch/swarm-reviews-pilot",
+    "minutes": 25,
+    "codex": "E:/tools/codex-latest/node_modules/.bin/codex.cmd",
+    "model": "gpt-6.2-sol"
+  },
+  "jobs": [
+    {
+      "id": "01-usage-banner",
+      "brief": "D:/tmp/briefs-pilot/01-usage-banner.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/components/billing/UsageNudge.tsx",
+        "frontend/src/components/billing/UsageNudge.test.ts",
+        "frontend/src/components/billing/BillingGate.tsx",
+        "frontend/src/components/billing/billingComponents.test.ts"
+      ]
+    },
+    {
+      "id": "02-support-email-env",
+      "brief": "D:/tmp/briefs-pilot/02-support-email-env.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/config/support.ts",
+        "frontend/src/config/support.test.ts",
+        "frontend/.env.example"
+      ]
+    },
+    {
+      "id": "03-cloudflare-pages",
+      "brief": "D:/tmp/briefs-pilot/03-cloudflare-pages.md",
+      "depends": [],
+      "allow": [
+        "frontend/public/_redirects",
+        "frontend/public/_headers",
+        "docs/HOSTING-CLOUDFLARE-PAGES.md",
+        "scripts/hosting_config.test.mjs"
+      ]
+    },
+    {
+      "id": "04-backup-restore-scripts",
+      "brief": "D:/tmp/briefs-pilot/04-backup-restore-scripts.md",
+      "depends": [],
+      "allow": [
+        "scripts/prod/backup_db.mjs",
+        "scripts/prod/restore_db.mjs",
+        "scripts/prod/backup_restore.test.mjs",
+        "docs/BACKUP-AND-RESTORE.md"
+      ]
+    }
+  ],
+  "workdir": ".",
+  "land": {
+    "target_repo": "D:/Github/Truck_Opti",
+    "base_commit": "3ce7a4ec43798a23731d0e337b1e3f4794101f28",
+    "test_cmd": "cd frontend && npx tsc --noEmit -p . && npx vitest run && cd .. && npm run test:edge-writes && npm run test:secrets",
+    "message": "feat: truckopti-pilot (swarm landing)",
+    "base_tree": "E:/scratch/truckopti-base2/.",
+    "lock_cmd": "node -e 0"
+  }
+}

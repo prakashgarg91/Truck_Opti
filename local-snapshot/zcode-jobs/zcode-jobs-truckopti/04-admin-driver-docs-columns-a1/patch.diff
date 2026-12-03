@@ -1,0 +1,782 @@
+diff --git a/frontend/src/pages/AdminDriverDetailPage.test.ts b/frontend/src/pages/AdminDriverDetailPage.test.ts
+new file mode 100644
+index 00000000..3861c667
+--- /dev/null
++++ b/frontend/src/pages/AdminDriverDetailPage.test.ts
+@@ -0,0 +1,221 @@
++/**
++ * Component tests for AdminDriverDetailPage — the admin driver documents
++ * view. The page is exercised through react-dom (no Testing Library in this
++ * repo) with adminSupabaseApi mocked, so every assertion proves the screen
++ * renders the merged document view per the server contract: KYC rows are
++ * the source of truth for drivers who sign up now, the legacy dl_url/rc_url
++ * columns appear presence-only for pre-KYC drivers, and a failed load shows
++ * an error with Retry instead of an empty list.
++ */
++import { act } from 'react'
++import { createElement } from 'react'
++import { createRoot, type Root } from 'react-dom/client'
++import { MemoryRouter, Route, Routes } from 'react-router-dom'
++import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
++
++import type { AdminDriverDocumentSummary, AdminDriverProfile } from '../services/adminSupabaseApi'
++import { UserFacingError } from '../utils/userFacingError'
++
++const getDriverKycDocumentsMock = vi.hoisted(() => vi.fn())
++
++vi.mock('../services/adminSupabaseApi', () => ({
++    adminSupabaseApi: {
++        getDriverKycDocuments: getDriverKycDocumentsMock,
++    },
++}))
++
++import AdminDriverDetailPage from './AdminDriverDetailPage'
++
++;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
++
++const AT = '2026-10-03T08:00:00.000Z'
++const DRIVER_ID = 'd1d1d1d1-2222-4333-8444-555555555555'
++const LEGACY_DL_PATH = 'user-1/driving_license/legacy.pdf'
++
++const DRIVER: AdminDriverProfile = {
++    id: DRIVER_ID,
++    user_id: 'uuuuuuuu-1111-4222-8333-444444444444',
++    full_name: 'KYC Driver',
++    phone: '+911234567890',
++    aadhaar_last4: '1234',
++    pan_number: 'ABCDE1234F',
++    date_of_birth: '1990-01-01',
++    vehicle_type: 'tata_407',
++    rc_number: 'RC1234',
++    license_number: 'DL1234',
++    vehicle_capacity: 1,
++    dl_url: null,
++    rc_url: null,
++    insurance_url: null,
++    selfie_url: null,
++    bank_account: null,
++    ifsc_code: null,
++    upi_id: null,
++    status: 'pending',
++    rejection_reason: null,
++    approved_by: null,
++    approved_at: null,
++    home_city: 'Pune',
++    rating: 4.5,
++    total_trips: 3,
++    is_online: false,
++    created_at: AT,
++    updated_at: AT,
++}
++
++/** New-driver document set: three KYC rows (accepted / pending review / rejected) and one missing. */
++const NEW_DRIVER_DOCUMENTS: AdminDriverDocumentSummary[] = [
++    { kind: 'rc_book', title: 'RC Book', source: 'kyc', status: 'accepted', version: 2, fileName: 'rc.pdf', uploadedAt: AT, reviewedAt: AT, rejectionReason: null },
++    { kind: 'driving_license', title: 'Driving License', source: 'kyc', status: 'pending_review', version: 1, fileName: 'licence.jpg', uploadedAt: AT, reviewedAt: null, rejectionReason: null },
++    { kind: 'aadhaar', title: 'Aadhaar (Combined)', source: 'kyc', status: 'rejected', version: 1, fileName: 'aadhaar.jpg', uploadedAt: AT, reviewedAt: AT, rejectionReason: 'Both sides not readable' },
++    { kind: 'truck_photo', title: 'Truck Photo', source: 'missing', status: 'pending', version: 0, fileName: null, uploadedAt: null, reviewedAt: null, rejectionReason: null },
++]
++
++/** Legacy driver: dl_url/rc_url columns only, no KYC rows anywhere. */
++const LEGACY_DRIVER_DOCUMENTS: AdminDriverDocumentSummary[] = [
++    { kind: 'rc_book', title: 'RC Book', source: 'legacy', status: 'legacy', version: 0, fileName: null, uploadedAt: null, reviewedAt: null, rejectionReason: null },
++    { kind: 'driving_license', title: 'Driving License', source: 'legacy', status: 'legacy', version: 0, fileName: null, uploadedAt: null, reviewedAt: null, rejectionReason: null },
++    { kind: 'aadhaar', title: 'Aadhaar (Combined)', source: 'missing', status: 'pending', version: 0, fileName: null, uploadedAt: null, reviewedAt: null, rejectionReason: null },
++    { kind: 'truck_photo', title: 'Truck Photo', source: 'missing', status: 'pending', version: 0, fileName: null, uploadedAt: null, reviewedAt: null, rejectionReason: null },
++]
++
++/** Driver with neither KYC rows nor legacy url columns. */
++const EMPTY_DOCUMENTS: AdminDriverDocumentSummary[] = NEW_DRIVER_DOCUMENTS.map((doc) => ({
++    ...doc,
++    source: 'missing',
++    status: 'pending',
++    version: 0,
++    fileName: null,
++    uploadedAt: null,
++    reviewedAt: null,
++    rejectionReason: null,
++}))
++
++let root: Root | null = null
++let container: HTMLElement | null = null
++
++async function renderPage() {
++    container = document.createElement('div')
++    document.body.appendChild(container)
++    root = createRoot(container)
++    await act(async () => {
++        root!.render(
++            createElement(
++                MemoryRouter,
++                { initialEntries: [`/admin/drivers/${DRIVER_ID}`] },
++                createElement(
++                    Routes,
++                    null,
++                    createElement(Route, { path: '/admin/drivers/:id', element: createElement(AdminDriverDetailPage) }),
++                ),
++            ),
++        )
++    })
++    return container
++}
++
++function bodyText(): string {
++    return document.body.textContent ?? ''
++}
++
++function docSection(kind: AdminDriverDocumentSummary['kind']): HTMLElement | null {
++    return document.getElementById(`admin-driver-doc-${kind}`)
++}
++
++function countText(text: string): number {
++    return bodyText().split(text).length - 1
++}
++
++beforeEach(() => {
++    getDriverKycDocumentsMock.mockResolvedValue({ driver: { ...DRIVER }, documents: NEW_DRIVER_DOCUMENTS.map((doc) => ({ ...doc })) })
++})
++
++afterEach(async () => {
++    await act(async () => {
++        root?.unmount()
++    })
++    container?.remove()
++    root = null
++    container = null
++})
++
++describe('AdminDriverDetailPage documents view', () => {
++    it('new driver: renders each KYC document status and uploaded date from the real source', async () => {
++        await renderPage()
++
++        expect(getDriverKycDocumentsMock).toHaveBeenCalledWith(DRIVER_ID)
++        const rc = docSection('rc_book')
++        expect(rc?.textContent).toContain('Accepted')
++        expect(rc?.textContent).toContain('v2')
++        expect(rc?.textContent).toContain('rc.pdf')
++        expect(rc?.textContent).toContain('Uploaded')
++        expect(rc?.textContent).toContain('Reviewed')
++        expect(docSection('driving_license')?.textContent).toContain('Pending review')
++        const aadhaar = docSection('aadhaar')
++        expect(aadhaar?.textContent).toContain('Review Needed')
++        expect(aadhaar?.textContent).toContain('Both sides not readable')
++        // Missing document is reported honestly as not uploaded.
++        expect(docSection('truck_photo')?.textContent).toContain('No document uploaded yet')
++        expect(bodyText()).toContain('3 of 4 documents through KYC upload')
++    })
++
++    it('legacy driver: falls back to the url columns presence-only, never as a link', async () => {
++        getDriverKycDocumentsMock.mockResolvedValue({
++            driver: { ...DRIVER, dl_url: LEGACY_DL_PATH },
++            documents: LEGACY_DRIVER_DOCUMENTS.map((doc) => ({ ...doc })),
++        })
++
++        await renderPage()
++
++        expect(docSection('driving_license')?.textContent).toContain('On file (legacy)')
++        expect(docSection('rc_book')?.textContent).toContain('On file (legacy)')
++        expect(docSection('aadhaar')?.textContent).toContain('No document uploaded yet')
++        expect(docSection('truck_photo')?.textContent).toContain('No document uploaded yet')
++        expect(bodyText()).toContain('0 of 4 documents through KYC upload')
++        expect(bodyText()).toContain('2 legacy copies on file')
++        // The stored legacy path is never rendered.
++        expect(bodyText()).not.toContain(LEGACY_DL_PATH)
++        expect([...document.querySelectorAll('a')].some((a) => (a.getAttribute('href') ?? '').includes('legacy'))).toBe(false)
++    })
++
++    it('driver with neither KYC rows nor legacy columns: every kind reports not uploaded', async () => {
++        getDriverKycDocumentsMock.mockResolvedValue({
++            driver: { ...DRIVER },
++            documents: EMPTY_DOCUMENTS.map((doc) => ({ ...doc })),
++        })
++
++        await renderPage()
++
++        expect(countText('No document uploaded yet')).toBe(4)
++        expect(bodyText()).not.toContain('On file (legacy)')
++        expect(bodyText()).toContain('0 of 4 documents through KYC upload')
++    })
++
++    it('a failed load shows the error with Retry, never an empty document list', async () => {
++        getDriverKycDocumentsMock.mockRejectedValue(
++            new UserFacingError('Could not load the driver’s KYC status. Please try again.'),
++        )
++
++        await renderPage()
++
++        expect(bodyText()).toContain('Could not load the driver’s KYC status. Please try again.')
++        expect(bodyText()).not.toContain('No document uploaded yet')
++        const retry = [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Retry')) as HTMLButtonElement
++        expect(retry).toBeDefined()
++
++        getDriverKycDocumentsMock.mockResolvedValue({ driver: { ...DRIVER }, documents: NEW_DRIVER_DOCUMENTS.map((doc) => ({ ...doc })) })
++        await act(async () => {
++            retry.click()
++        })
++        expect(docSection('rc_book')?.textContent).toContain('Accepted')
++    })
++
++    it('a missing driver surfaces the not-found error', async () => {
++        getDriverKycDocumentsMock.mockRejectedValue(new UserFacingError('Driver not found.'))
++
++        await renderPage()
++
++        expect(bodyText()).toContain('Driver not found.')
++        expect(docSection('rc_book')).toBeNull()
++    })
++})
+diff --git a/frontend/src/pages/AdminDriverDetailPage.tsx b/frontend/src/pages/AdminDriverDetailPage.tsx
+new file mode 100644
+index 00000000..d6c17238
+--- /dev/null
++++ b/frontend/src/pages/AdminDriverDetailPage.tsx
+@@ -0,0 +1,214 @@
++import { useCallback, useEffect, useState } from 'react'
++import { ArrowLeft, AlertTriangle, FileText, RefreshCw, ShieldCheck } from 'lucide-react'
++import { useNavigate, useParams } from 'react-router-dom'
++import {
++  adminSupabaseApi,
++  type AdminDriverDocumentSummary,
++  type AdminDriverProfile,
++} from '../services/adminSupabaseApi'
++import { toUserFacingErrorMessage } from '../utils/userFacingError'
++
++/**
++ * Admin driver detail — documents view.
++ *
++ * The real documents for drivers who sign up now live in
++ * driver_kyc_documents (read through the admin-checked driver-kyc path via
++ * adminSupabaseApi.getDriverKycDocuments); the drivers-row dl_url/rc_url
++ * columns are only a legacy fallback and are shown presence-only, never as
++ * links. Every status, version and timestamp rendered here came from the
++ * server; a failed load shows an error with Retry, never an empty list.
++ */
++
++const DRIVER_STATUS_COLORS: Record<string, string> = {
++  pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
++  approved: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400',
++  rejected: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
++  suspended: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400',
++}
++
++const DOCUMENT_STATUS_META: Record<string, { label: string; badge: string }> = {
++  pending: { label: 'Not uploaded', badge: 'bg-slate-100 text-slate-500 dark:bg-slate-700/50 dark:text-slate-400' },
++  pending_review: { label: 'Pending review', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400' },
++  accepted: { label: 'Accepted', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400' },
++  rejected: { label: 'Review Needed', badge: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400' },
++  legacy: { label: 'On file (legacy)', badge: 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-400' },
++}
++
++function formatDocumentTime(value: string | null): string {
++  if (!value) return '—'
++  return new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
++}
++
++function DocumentRow({ doc }: { doc: AdminDriverDocumentSummary }) {
++  const statusMeta = DOCUMENT_STATUS_META[doc.status] ?? DOCUMENT_STATUS_META.pending
++  return (
++    <article
++      id={`admin-driver-doc-${doc.kind}`}
++      aria-label={doc.title}
++      className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-1.5"
++    >
++      <div className="flex items-center justify-between gap-2">
++        <div className="flex items-center gap-2 min-w-0">
++          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{doc.title}</p>
++          {doc.source === 'kyc' && doc.version > 0 && (
++            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
++              v{doc.version}
++            </span>
++          )}
++        </div>
++        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${statusMeta.badge}`}>
++          {statusMeta.label}
++        </span>
++      </div>
++
++      {doc.source === 'kyc' && (
++        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
++          {doc.fileName ?? 'Uploaded file'} · Uploaded {formatDocumentTime(doc.uploadedAt)}
++        </p>
++      )}
++      {doc.source === 'kyc' && doc.reviewedAt && (
++        <p className="text-xs text-slate-400 dark:text-slate-500">Reviewed {formatDocumentTime(doc.reviewedAt)}</p>
++      )}
++      {doc.source === 'kyc' && doc.status === 'rejected' && doc.rejectionReason && (
++        <p className="text-xs text-red-600 dark:text-red-400 flex items-start gap-1.5">
++          <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
++          Rejection reason: {doc.rejectionReason}
++        </p>
++      )}
++
++      {doc.source === 'legacy' && (
++        <p className="text-xs text-slate-500 dark:text-slate-400">
++          Legacy copy from the pre-KYC registration. Ask the driver to re-upload it for review.
++        </p>
++      )}
++      {doc.source === 'missing' && (
++        <p className="text-xs text-slate-400 dark:text-slate-500">No document uploaded yet.</p>
++      )}
++    </article>
++  )
++}
++
++export default function AdminDriverDetailPage() {
++  useEffect(() => {
++    document.title = 'Driver Details - TruckOpti'
++  }, [])
++  const { id } = useParams<{ id: string }>()
++  const navigate = useNavigate()
++  const [driver, setDriver] = useState<AdminDriverProfile | null>(null)
++  const [documents, setDocuments] = useState<AdminDriverDocumentSummary[] | null>(null)
++  const [loading, setLoading] = useState(true)
++  const [error, setError] = useState<string | null>(null)
++
++  const load = useCallback(async () => {
++    if (!id) return
++    setLoading(true)
++    setError(null)
++    try {
++      const data = await adminSupabaseApi.getDriverKycDocuments(id)
++      setDriver(data.driver)
++      setDocuments(data.documents)
++    } catch (caught) {
++      setError(toUserFacingErrorMessage(caught, 'Unable to load driver details right now. Please try again.'))
++    } finally {
++      setLoading(false)
++    }
++  }, [id])
++
++  useEffect(() => {
++    void load()
++  }, [load])
++
++  if (loading && !documents) {
++    return (
++      <div className="min-h-screen flex items-center justify-center" aria-label="Loading driver details">
++        <RefreshCw size={28} className="animate-spin text-blue-600" />
++      </div>
++    )
++  }
++
++  if (error) {
++    return (
++      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-4 md:p-8 max-w-md md:max-w-3xl mx-auto">
++        <div role="alert" className="rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/30 p-4 space-y-3">
++          <p className="text-sm text-red-600 dark:text-red-400 flex items-center gap-1.5">
++            <AlertTriangle size={14} />
++            {error}
++          </p>
++          <button
++            type="button"
++            onClick={() => void load()}
++            disabled={loading}
++            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 text-white disabled:opacity-50"
++          >
++            Retry
++          </button>
++        </div>
++      </div>
++    )
++  }
++
++  if (!driver || !documents) return null
++
++  const kycCount = documents.filter((doc) => doc.source === 'kyc').length
++  const legacyCount = documents.filter((doc) => doc.source === 'legacy').length
++
++  return (
++    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
++      {/* Header */}
++      <div className="sticky top-0 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 z-10 px-4 py-3 flex items-center gap-3">
++        <button aria-label="Back to drivers" onClick={() => navigate('/admin/drivers')} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700">
++          <ArrowLeft size={20} className="text-slate-600 dark:text-slate-300" />
++        </button>
++        <div className="flex-1 min-w-0">
++          <h1 className="font-bold text-slate-800 dark:text-slate-100 truncate">{driver.full_name}</h1>
++          <p className="text-xs text-slate-500 dark:text-slate-400">Driver Documents</p>
++        </div>
++        <span className={`text-xs px-2.5 py-1 rounded-full font-semibold flex-shrink-0 ${DRIVER_STATUS_COLORS[driver.status] ?? DRIVER_STATUS_COLORS.pending}`}>
++          {driver.status}
++        </span>
++      </div>
++
++      <div className="p-4 md:p-8 space-y-4 max-w-md md:max-w-3xl mx-auto">
++        {/* Summary */}
++        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm space-y-1">
++          <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">{driver.full_name}</h2>
++          <p className="text-sm text-slate-600 dark:text-slate-400">{driver.phone}</p>
++          <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
++            {kycCount} of {documents.length} documents through KYC upload
++            {legacyCount > 0 ? ` · ${legacyCount} legacy cop${legacyCount === 1 ? 'y' : 'ies'} on file` : ''}
++          </p>
++        </div>
++
++        {/* Documents */}
++        <section aria-label="KYC Documents" className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
++          <div className="flex items-center justify-between gap-2">
++            <h3 className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
++              <FileText size={16} className="text-blue-500" />
++              Documents
++            </h3>
++            <button
++              type="button"
++              onClick={() => void load()}
++              aria-label="Refresh documents"
++              disabled={loading}
++              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 disabled:opacity-50"
++            >
++              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
++            </button>
++          </div>
++
++          <div className="space-y-2.5">
++            {documents.map((doc) => (
++              <DocumentRow key={doc.kind} doc={doc} />
++            ))}
++          </div>
++
++          <p className="text-[11px] text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
++            <ShieldCheck size={12} />
++            Statuses, versions and timestamps come from the server. Legacy copies predate the KYC upload flow and are not reviewable here.
++          </p>
++        </section>
++      </div>
++    </div>
++  )
++}
+diff --git a/frontend/src/services/adminSupabaseApi.test.ts b/frontend/src/services/adminSupabaseApi.test.ts
+index 827dc94a..c6a2237e 100644
+--- a/frontend/src/services/adminSupabaseApi.test.ts
++++ b/frontend/src/services/adminSupabaseApi.test.ts
+@@ -22,9 +22,18 @@ import {
+     adminPayoutsApi,
+     adminDashboardApi,
+     adminSupabaseApi,
++    buildDriverDocumentSummaries,
+     type Agency,
+     type DriverPayout,
++    type AdminDriverProfile,
+ } from './adminSupabaseApi'
++import type { KycApiSubmissionState } from './driverKycApi'
++import {
++    KYC_DOC_KINDS,
++    createInitialKycState,
++    type KycDocKind,
++    type KycDocument,
++} from './driverKycDocuments'
+ 
+ describe('adminSupabaseApi', () => {
+     beforeEach(() => {
+@@ -888,3 +897,185 @@ describe('admin list paging (agencies and users)', () => {
+         expect(invokeMock).toHaveBeenLastCalledWith('admin-portal-users', { body: { action: 'list', offset: 0 } })
+     })
+ })
++
++// ============= ADMIN DRIVER KYC DOCUMENTS =============
++// New drivers register documents through driver-kyc (dl_url/rc_url stay
++// null); the legacy url columns are only a fallback for pre-KYC drivers.
++const AT = '2026-10-03T08:00:00.000Z'
++const DRIVER_ID = 'd1d1d1d1-2222-4333-8444-555555555555'
++
++const DRIVER: AdminDriverProfile = {
++    id: DRIVER_ID,
++    user_id: 'uuuuuuuu-1111-4222-8333-444444444444',
++    full_name: 'KYC Driver',
++    phone: '+911234567890',
++    aadhaar_last4: '1234',
++    pan_number: 'ABCDE1234F',
++    date_of_birth: '1990-01-01',
++    vehicle_type: 'tata_407',
++    rc_number: 'RC1234',
++    license_number: 'DL1234',
++    vehicle_capacity: 1,
++    dl_url: null,
++    rc_url: null,
++    insurance_url: null,
++    selfie_url: null,
++    bank_account: null,
++    ifsc_code: null,
++    upi_id: null,
++    status: 'pending',
++    rejection_reason: null,
++    approved_by: null,
++    approved_at: null,
++    home_city: 'Pune',
++    rating: 4.5,
++    total_trips: 3,
++    is_online: false,
++    created_at: AT,
++    updated_at: AT,
++}
++
++function kycState(opts: {
++    versions?: Partial<Record<KycDocKind, number>>
++    docs?: Partial<Record<KycDocKind, Partial<KycDocument>>>
++} = {}): KycApiSubmissionState {
++    const state = createInitialKycState() as KycApiSubmissionState
++    state.versions = { rc_book: 0, driving_license: 0, aadhaar: 0, truck_photo: 0 }
++    for (const kind of KYC_DOC_KINDS) {
++        state.versions[kind] = opts.versions?.[kind] ?? 0
++        if (opts.docs?.[kind]) {
++            state.docs[kind] = { ...state.docs[kind], ...opts.docs?.[kind] }
++        }
++    }
++    return state
++}
++
++/** Server payload shape returned by the driver-kyc 'state' action (camelCase). */
++function kycServerPayload(opts: Parameters<typeof kycState>[0]): Record<string, unknown> {
++    const state = kycState(opts)
++    return {
++        docs: state.docs,
++        versions: state.versions,
++        submitted: false,
++        submittedAt: null,
++        locked: false,
++        lockedAt: null,
++    }
++}
++
++/** Serves admin-portal-drivers and driver-kyc from one invoke mock. */
++function mockDriverPortals(driverRow: AdminDriverProfile | null, kyc: { payload?: unknown; error?: unknown }) {
++    invokeMock.mockImplementation(async (fn: string) => {
++        if (fn === 'admin-portal-drivers') return { data: { driver: driverRow }, error: null }
++        if (fn === 'driver-kyc') {
++            return kyc.error ? { data: null, error: kyc.error } : { data: { state: kyc.payload }, error: null }
++        }
++        return { data: null, error: { message: `unexpected function: ${fn}` } }
++    })
++}
++
++describe('buildDriverDocumentSummaries (KYC source of truth, legacy fallback)', () => {
++    it('new driver with KYC rows: every row comes from the KYC state with status and uploaded date', () => {
++        const summaries = buildDriverDocumentSummaries(
++            DRIVER,
++            kycState({
++                versions: { rc_book: 2, driving_license: 1, aadhaar: 1, truck_photo: 0 },
++                docs: {
++                    rc_book: { status: 'accepted', fileName: 'rc.pdf', updatedAt: AT, reviewedAt: AT },
++                    driving_license: { status: 'pending_review', fileName: 'licence.jpg', updatedAt: AT },
++                    aadhaar: { status: 'rejected', rejectionReason: 'Both sides not readable', fileName: 'aadhaar.jpg', updatedAt: AT, reviewedAt: AT },
++                },
++            }),
++        )
++
++        expect(summaries.map((s) => s.kind)).toEqual(['rc_book', 'driving_license', 'aadhaar', 'truck_photo'])
++        expect(summaries[0]).toMatchObject({ source: 'kyc', status: 'accepted', version: 2, fileName: 'rc.pdf', uploadedAt: AT, reviewedAt: AT })
++        expect(summaries[1]).toMatchObject({ source: 'kyc', status: 'pending_review', version: 1, uploadedAt: AT, reviewedAt: null })
++        expect(summaries[2]).toMatchObject({ source: 'kyc', status: 'rejected', rejectionReason: 'Both sides not readable' })
++        expect(summaries[3]).toMatchObject({ source: 'missing', status: 'pending', version: 0, uploadedAt: null })
++    })
++
++    it('legacy driver with url columns only: dl_url/rc_url surface as legacy rows, never as links', () => {
++        const legacyDriver = { ...DRIVER, dl_url: 'user-1/driving_license/legacy.pdf', rc_url: 'user-1/rc_book/legacy.pdf' }
++        const summaries = buildDriverDocumentSummaries(legacyDriver, kycState())
++
++        expect(summaries[0]).toMatchObject({ kind: 'rc_book', source: 'legacy', status: 'legacy', version: 0, uploadedAt: null, fileName: null })
++        expect(summaries[1]).toMatchObject({ kind: 'driving_license', source: 'legacy', status: 'legacy', version: 0 })
++        expect(summaries[2]).toMatchObject({ kind: 'aadhaar', source: 'missing', status: 'pending' })
++        expect(summaries[3]).toMatchObject({ kind: 'truck_photo', source: 'missing', status: 'pending' })
++    })
++
++    it('driver with neither KYC rows nor legacy columns: every kind is missing', () => {
++        const summaries = buildDriverDocumentSummaries(DRIVER, kycState())
++
++        expect(summaries).toHaveLength(4)
++        for (const summary of summaries) {
++            expect(summary.source).toBe('missing')
++            expect(summary.status).toBe('pending')
++            expect(summary.uploadedAt).toBeNull()
++        }
++    })
++
++    it('a KYC row always wins over a legacy url column', () => {
++        const legacyDriver = { ...DRIVER, dl_url: 'user-1/driving_license/legacy.pdf' }
++        const summaries = buildDriverDocumentSummaries(
++            legacyDriver,
++            kycState({ versions: { driving_license: 1 }, docs: { driving_license: { status: 'pending_review', updatedAt: AT } } }),
++        )
++
++        expect(summaries[1]).toMatchObject({ kind: 'driving_license', source: 'kyc', status: 'pending_review', version: 1 })
++    })
++})
++
++describe('adminSupabaseApi.getDriverKycDocuments', () => {
++    beforeEach(() => {
++        vi.clearAllMocks()
++        loggerErrorMock.mockReset()
++    })
++
++    it('reads the driver row and the KYC state, and merges them per kind', async () => {
++        mockDriverPortals(DRIVER, {
++            payload: kycServerPayload({
++                versions: { rc_book: 2, driving_license: 1, aadhaar: 0, truck_photo: 0 },
++                docs: {
++                    rc_book: { status: 'accepted', fileName: 'rc.pdf', updatedAt: AT, reviewedAt: AT },
++                    driving_license: { status: 'pending_review', fileName: 'licence.jpg', updatedAt: AT },
++                },
++            }),
++        })
++
++        const result = await adminSupabaseApi.getDriverKycDocuments(DRIVER_ID)
++
++        expect(result.driver.id).toBe(DRIVER_ID)
++        expect(result.driver.dl_url).toBeNull()
++        expect(result.documents[0]).toMatchObject({ kind: 'rc_book', source: 'kyc', status: 'accepted', version: 2 })
++        expect(result.documents[1]).toMatchObject({ kind: 'driving_license', source: 'kyc', status: 'pending_review' })
++        expect(result.documents[2]).toMatchObject({ kind: 'aadhaar', source: 'missing' })
++        expect(invokeMock).toHaveBeenCalledWith('admin-portal-drivers', { body: { action: 'get', driverId: DRIVER_ID } })
++        expect(invokeMock).toHaveBeenCalledWith('driver-kyc', { body: { action: 'state', driverId: DRIVER_ID } })
++    })
++
++    it('legacy driver with url columns and no KYC rows gets legacy fallback rows', async () => {
++        mockDriverPortals({ ...DRIVER, dl_url: 'user-1/driving_license/legacy.pdf', rc_url: 'user-1/rc_book/legacy.pdf' }, { payload: kycServerPayload({}) })
++
++        const result = await adminSupabaseApi.getDriverKycDocuments(DRIVER_ID)
++
++        expect(result.documents[0]).toMatchObject({ kind: 'rc_book', source: 'legacy', status: 'legacy' })
++        expect(result.documents[1]).toMatchObject({ kind: 'driving_license', source: 'legacy', status: 'legacy' })
++        expect(result.documents[2]).toMatchObject({ kind: 'aadhaar', source: 'missing' })
++        expect(result.documents[3]).toMatchObject({ kind: 'truck_photo', source: 'missing' })
++    })
++
++    it('throws Driver not found when the driver row is absent', async () => {
++        mockDriverPortals(null, { payload: kycServerPayload({}) })
++
++        await expect(adminSupabaseApi.getDriverKycDocuments(DRIVER_ID)).rejects.toThrow('Driver not found.')
++    })
++
++    it('a failed KYC read throws instead of returning an empty document list', async () => {
++        mockDriverPortals(DRIVER, { error: { message: 'Function error' } })
++
++        await expect(adminSupabaseApi.getDriverKycDocuments(DRIVER_ID))
++            .rejects.toThrow('Could not load the driver’s KYC status. Please try again.')
++    })
++})
+diff --git a/frontend/src/services/adminSupabaseApi.ts b/frontend/src/services/adminSupabaseApi.ts
+index a00a2254..e5f1e4fb 100644
+--- a/frontend/src/services/adminSupabaseApi.ts
++++ b/frontend/src/services/adminSupabaseApi.ts
+@@ -1,5 +1,7 @@
+ import { supabase } from '../lib/supabase'
+ import { UserFacingError, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
++import { getDriverKycState, type KycApiSubmissionState } from './driverKycApi'
++import { KYC_DOC_KINDS, KYC_DOC_META, type KycDocKind, type KycDocStatus } from './driverKycDocuments'
+ 
+ // ============= TYPES =============
+ export interface Agency {
+@@ -181,6 +183,91 @@ export interface AdminDriverProfile {
+     updated_at: string
+ }
+ 
++// ============= ADMIN DRIVER KYC DOCUMENTS =============
++// Drivers who sign up now upload documents through the driver-kyc function:
++// their drivers row has dl_url/rc_url = null and the real documents live in
++// driver_kyc_documents (read through the admin-checked driver-kyc 'state'
++// path in driverKycApi.getDriverKycState). Only drivers registered before
++// that flow can still carry the legacy dl_url/rc_url columns, so those
++// columns are shown presence-only as a fallback — the stored values are
++// never surfaced as links.
++
++/** Where one document row on the admin driver detail comes from. */
++export type AdminDriverDocumentSource = 'kyc' | 'legacy' | 'missing'
++
++export interface AdminDriverDocumentSummary {
++    kind: KycDocKind
++    title: string
++    source: AdminDriverDocumentSource
++    /** Server-authoritative status for KYC rows; 'legacy' for pre-KYC copies; 'pending' when nothing is on file. */
++    status: KycDocStatus | 'legacy'
++    version: number
++    fileName: string | null
++    uploadedAt: string | null
++    reviewedAt: string | null
++    rejectionReason: string | null
++}
++
++/** kinds that existed as drivers-row url columns before the KYC upload flow */
++const LEGACY_DOCUMENT_COLUMNS: Partial<Record<KycDocKind, 'dl_url' | 'rc_url'>> = {
++    driving_license: 'dl_url',
++    rc_book: 'rc_url',
++}
++
++/**
++ * One summary per KYC document kind, in the canonical KYC_DOC_KINDS order.
++ * A KYC row always wins; the legacy url column is used only when the kind
++ * has no KYC row at all.
++ */
++export function buildDriverDocumentSummaries(
++    driver: AdminDriverProfile,
++    kyc: KycApiSubmissionState,
++): AdminDriverDocumentSummary[] {
++    return KYC_DOC_KINDS.map((kind) => {
++        const doc = kyc.docs[kind]
++        const version = kyc.versions[kind] ?? 0
++        const base = {
++            kind,
++            title: KYC_DOC_META[kind].title,
++            version,
++            fileName: null as string | null,
++            reviewedAt: null as string | null,
++            rejectionReason: null as string | null,
++        }
++
++        if (version > 0 && doc) {
++            return {
++                ...base,
++                source: 'kyc' as const,
++                status: doc.status,
++                fileName: doc.fileName,
++                uploadedAt: doc.updatedAt,
++                reviewedAt: doc.reviewedAt ?? null,
++                rejectionReason: doc.rejectionReason,
++            }
++        }
++
++        const legacyColumn = LEGACY_DOCUMENT_COLUMNS[kind]
++        if (legacyColumn && driver[legacyColumn]) {
++            return {
++                ...base,
++                version: 0,
++                source: 'legacy' as const,
++                status: 'legacy' as const,
++                uploadedAt: null,
++            }
++        }
++
++        return {
++            ...base,
++            version: 0,
++            source: 'missing' as const,
++            status: 'pending' as const,
++            uploadedAt: null,
++        }
++    })
++}
++
+ // TO-131: user-facing messages are resolved only from approved typed status
+ // codes; raw provider messages and payload strings are reported as bounded
+ // diagnostics instead of being surfaced.
+@@ -660,6 +747,21 @@ export const adminSupabaseApi = {
+         return data?.driver ?? null
+     },
+ 
++    /**
++     * Driver profile plus the merged per-kind document view: KYC rows from
++     * driver_kyc_documents are the source of truth; the legacy dl_url/rc_url
++     * columns appear only for kinds with no KYC row. A failed read throws
++     * (UserFacingError) so the page shows an error instead of an empty list.
++     */
++    async getDriverKycDocuments(driverId: string): Promise<{ driver: AdminDriverProfile; documents: AdminDriverDocumentSummary[] }> {
++        const driver = await adminSupabaseApi.getDriverById(driverId)
++        if (!driver) {
++            throw new UserFacingError('Driver not found.')
++        }
++        const kyc = await getDriverKycState(driverId)
++        return { driver, documents: buildDriverDocumentSummaries(driver, kyc) }
++    },
++
+     async approveDriver(driverId: string): Promise<AdminDriverProfile> {
+         const data = await invokeAdminFunction<{ driver: AdminDriverProfile }>('admin-portal-drivers', { action: 'approve', driverId }, 'Failed to approve driver. Please try again.')
+         return data.driver

@@ -1,0 +1,19 @@
+{
+  "id": "04-report-expense-summary-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-swarm3",
+  "worktree": "E:\\scratch\\zcode-jobs\\04-report-expense-summary-a1\\wt",
+  "baseline": "983abe398204d2314e9d8881847a95640e18d38c",
+  "pid": 10744,
+  "allow": [
+    "frontend/src/lib/reports/expenseSummaryReport.ts",
+    "frontend/src/lib/reports/expenseSummaryReport.test.ts"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1796097907.3355272,
+  "state": "DONE",
+  "plan": "start"
+}

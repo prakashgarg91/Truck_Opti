@@ -1,0 +1,21 @@
+{
+  "id": "03-cloudflare-pages-a1",
+  "engine": "zcode",
+  "model": null,
+  "repo": "E:\\scratch\\truckopti-ultra",
+  "worktree": "E:\\scratch\\zcode-jobs-pilot\\03-cloudflare-pages-a1\\wt",
+  "baseline": "60d9405051f5d1aa3eaac24eb2e4e96849814e50",
+  "pid": 38496,
+  "allow": [
+    "frontend/public/_redirects",
+    "frontend/public/_headers",
+    "docs/HOSTING-CLOUDFLARE-PAGES.md",
+    "scripts/hosting_config.test.mjs"
+  ],
+  "check": null,
+  "readonly": false,
+  "timeout": 2700,
+  "started": 1795935103.786657,
+  "state": "DONE",
+  "plan": "start"
+}

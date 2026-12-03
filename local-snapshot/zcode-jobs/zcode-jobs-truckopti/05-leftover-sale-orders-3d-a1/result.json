@@ -1,0 +1,19 @@
+{
+  "id": "05-leftover-sale-orders-3d-a1",
+  "state": "DONE",
+  "changed": [
+    "frontend/src/pages/Dashboard.test.ts",
+    "frontend/src/pages/Dashboard.tsx",
+    "frontend/src/pages/LandingPage.test.ts",
+    "frontend/src/pages/LandingPage.tsx",
+    "frontend/src/pages/SaleOrdersPage.test.ts",
+    "frontend/src/pages/SaleOrdersPage.tsx"
+  ],
+  "scope_violations": [],
+  "patch": "E:\\scratch\\zcode-jobs-truckopti\\05-leftover-sale-orders-3d-a1\\patch.diff",
+  "check": null,
+  "tokens": 1150731,
+  "response": "Done. All three glossary leftovers are fixed, verified, and the change stays exactly within the six allowed files (5 modified + 1 new).\n\n## Changes (old -> new, visible text only)\n\n**Source files:**\n- `SaleOrdersPage.tsx` \u2014 document title: `Sale Orders - TruckOpti` -> `Sale orders - TruckOpti`\n- `Dashboard.tsx` \u2014 section heading: `Recent Sale Orders` -> `Recent sale orders`\n- `LandingPage.tsx` \u2014 feature card title: `3D Bin Packing` -> `Packing`\n\n**Kept on purpose (capability prose, per the brief):** LandingPage's card description \"3D bin packing with three optimisation methods\", the hero subtitle, the \"3D\" hero stat, the \"3D load plans before dispatch\" checklist item, and the \"3D packing plan\" how-it-works step. Also left the non-visible JSX comment `{/* Recent Sale Orders */}` in Dashboard.tsx and the internal `recentSaleOrders` identifiers untouched, since the brief scoped to visible text.\n\n**Tests:**\n- `SaleOrdersPage.test.ts` \u2014 **new file** (none existed). Mounts the page with mocked `saleOrdersSupabaseApi`/`useSubscription` and asserts the document title plus the on-screen \"Sale orders\" heading with no title-case \"Sale Orders\" remaining.\n- `Dashboard.test.ts` \u2014 added a test locking in `Recent sale orders` and asserting `Recent Sale Orders` no longer appears.\n- `LandingPage.test.ts` \u2014 added a test asserting a feature-card heading equals `Packing`, `3D Bin Packing` is gone, and the lowercase capability prose survives.\n\n## Verification (all run in `frontend/`)\n\n- `npx vitest run src/pages/SaleOrdersPage.test.ts src/pages/Dashboard.test.ts src/pages/LandingPage.test.ts` \u2014 **3 files, 54 tests, all passed**\n- `npx tsc --noEmit` \u2014 exit 0\n- `npx eslint <the six files> --report-unused-disable-directives --max-warnings 0` \u2014 exit 0\n- `git status` shows only the six allowed paths changed.\n\nOne note: the `act(...)` environment warnings in LandingPage.test.ts are pre-existing (that file never sets `IS_REACT_ACT_ENVIRONMENT`) and are unrelated to this change; my new test file follows Dashboard.test.ts and sets the flag. No commits were made, per the factory rules.",
+  "response_file": "E:\\scratch\\zcode-jobs-truckopti\\05-leftover-sale-orders-3d-a1\\response.md",
+  "stderr_tail": ""
+}

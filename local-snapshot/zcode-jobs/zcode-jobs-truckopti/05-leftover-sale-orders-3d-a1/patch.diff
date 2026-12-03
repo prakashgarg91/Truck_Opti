@@ -1,0 +1,177 @@
+diff --git a/frontend/src/pages/Dashboard.test.ts b/frontend/src/pages/Dashboard.test.ts
+index f0ef03ea..77b099e9 100644
+--- a/frontend/src/pages/Dashboard.test.ts
++++ b/frontend/src/pages/Dashboard.test.ts
+@@ -211,6 +211,14 @@ describe('Dashboard empty first-run state', () => {
+     expect(currentPath()).toBe('/sale-orders')
+   })
+ 
++  it('labels the recent orders card with the glossary wording', async () => {
++    await mount()
++    await waitFor(() => text().includes('Recent sale orders'))
++
++    expect(text()).toContain('Recent sale orders')
++    expect(text()).not.toContain('Recent Sale Orders')
++  })
++
+   it('falls back to the three built-in activity rows when there are no packing jobs', async () => {
+     await mount()
+     await waitFor(() => text().includes('System ready for packing'))
+diff --git a/frontend/src/pages/Dashboard.tsx b/frontend/src/pages/Dashboard.tsx
+index b915c43a..e297738a 100644
+--- a/frontend/src/pages/Dashboard.tsx
++++ b/frontend/src/pages/Dashboard.tsx
+@@ -461,7 +461,7 @@ export default function Dashboard() {
+         <div className="animate-slide-up" style={{ animationDelay: '275ms' }}>
+           <div className="flex items-center justify-between mb-4">
+             <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+-              {'Recent Sale Orders'}
++              {'Recent sale orders'}
+             </h3>
+             <button
+               onClick={() => navigate('/sale-orders')}
+diff --git a/frontend/src/pages/LandingPage.test.ts b/frontend/src/pages/LandingPage.test.ts
+index 8db410bd..051c2ecb 100644
+--- a/frontend/src/pages/LandingPage.test.ts
++++ b/frontend/src/pages/LandingPage.test.ts
+@@ -91,4 +91,12 @@ describe('LandingPage', () => {
+         await mountPage()
+         expect(text()).toContain('Create a login, then register your agency or driver profile.')
+     })
++
++    it('names the packing feature card with the glossary term while keeping 3D capability prose', async () => {
++        await mountPage()
++        const headings = Array.from((container as HTMLElement).querySelectorAll('h3')).map((h) => (h.textContent || '').trim())
++        expect(headings).toContain('Packing')
++        expect(text()).not.toContain('3D Bin Packing')
++        expect(text()).toContain('3D bin packing with three optimisation methods')
++    })
+ })
+diff --git a/frontend/src/pages/LandingPage.tsx b/frontend/src/pages/LandingPage.tsx
+index 5abba42f..75457390 100644
+--- a/frontend/src/pages/LandingPage.tsx
++++ b/frontend/src/pages/LandingPage.tsx
+@@ -8,7 +8,7 @@ import {
+ const FEATURES = [
+   {
+     icon: Package,
+-    title: '3D Bin Packing',
++    title: 'Packing',
+     desc: '3D bin packing with three optimisation methods'
+   },
+   {
+diff --git a/frontend/src/pages/SaleOrdersPage.test.ts b/frontend/src/pages/SaleOrdersPage.test.ts
+new file mode 100644
+index 00000000..66505a85
+--- /dev/null
++++ b/frontend/src/pages/SaleOrdersPage.test.ts
+@@ -0,0 +1,96 @@
++import { act, createElement } from 'react'
++import { createRoot, type Root } from 'react-dom/client'
++import { MemoryRouter } from 'react-router-dom'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++
++// Customer sale-orders page (/sale-orders). Locks the glossary wording of the
++// document title and the on-screen headings after the app-wide relabel
++// (docs/GLOSSARY.md Concepts table: "Sale orders").
++
++const api = vi.hoisted(() => ({
++  getAll: vi.fn(),
++}))
++
++const subscription = vi.hoisted(() => ({
++  checkLimit: vi.fn(),
++  showUpgradePrompt: vi.fn(),
++}))
++
++vi.mock('../services/supabaseApi', () => ({
++  saleOrdersSupabaseApi: { getAll: api.getAll },
++}))
++
++vi.mock('../hooks/useSubscription', () => ({
++  useSubscription: () => subscription,
++}))
++
++import SaleOrdersPage from './SaleOrdersPage'
++
++;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
++
++let container: HTMLDivElement | null = null
++let root: Root | null = null
++
++function text(): string {
++  return document.body.textContent ?? ''
++}
++
++async function flush(ms = 0) {
++  await act(async () => {
++    await new Promise((r) => setTimeout(r, ms))
++  })
++}
++
++async function waitFor(predicate: () => boolean, attempts = 60) {
++  for (let i = 0; i < attempts; i++) {
++    if (predicate()) return
++    await flush(5)
++  }
++}
++
++async function mount(): Promise<HTMLElement> {
++  container = document.createElement('div')
++  document.body.appendChild(container)
++  root = createRoot(container)
++  await act(async () => {
++    root!.render(
++      createElement(
++        MemoryRouter,
++        { initialEntries: ['/sale-orders'] },
++        createElement(SaleOrdersPage),
++      ),
++    )
++  })
++  return container
++}
++
++beforeEach(() => {
++  subscription.checkLimit.mockReset().mockResolvedValue(true)
++  api.getAll.mockReset().mockResolvedValue([])
++})
++
++afterEach(async () => {
++  await act(async () => {
++    root?.unmount()
++  })
++  container?.remove()
++  root = null
++  container = null
++})
++
++describe('SaleOrdersPage glossary wording', () => {
++  it('sets the glossary document title', async () => {
++    await mount()
++    await waitFor(() => text().includes('Past Orders'))
++
++    expect(document.title).toBe('Sale orders - TruckOpti')
++  })
++
++  it('renders the glossary heading and empty state without the old title-case label', async () => {
++    await mount()
++    await waitFor(() => text().includes('No orders found'))
++
++    expect(text()).toContain('Sale orders')
++    expect(text()).not.toContain('Sale Orders')
++  })
++})
+diff --git a/frontend/src/pages/SaleOrdersPage.tsx b/frontend/src/pages/SaleOrdersPage.tsx
+index 5778662b..f299fa90 100644
+--- a/frontend/src/pages/SaleOrdersPage.tsx
++++ b/frontend/src/pages/SaleOrdersPage.tsx
+@@ -79,7 +79,7 @@ export default function SaleOrdersPage() {
+   }, [])
+ 
+   useEffect(() => {
+-    document.title = 'Sale Orders - TruckOpti'
++    document.title = 'Sale orders - TruckOpti'
+   }, [])
+ 
+   const fetchOrders = async () => {

@@ -1,0 +1,86 @@
+diff --git a/frontend/src/pages/AgencyConsignmentsPage.test.ts b/frontend/src/pages/AgencyConsignmentsPage.test.ts
+index 8d127175..293bb5a1 100644
+--- a/frontend/src/pages/AgencyConsignmentsPage.test.ts
++++ b/frontend/src/pages/AgencyConsignmentsPage.test.ts
+@@ -157,7 +157,7 @@ describe('AgencyConsignmentsPage', () => {
+         await click(button(/Create consignment note for SO-1/)!)
+         expect(h.createConsignment.mock.calls[1][1]).toBe(h.createConsignment.mock.calls[0][1])
+         expect(h.createConsignment.mock.calls[0][0]).toBe('o-1')
+-        expect(h.toastSuccess).toHaveBeenCalledWith('GR AGY/2026-27/000001 created')
++        expect(h.toastSuccess).toHaveBeenCalledWith('Consignment note AGY/2026-27/000001 created')
+         expect(h.listOrders).toHaveBeenCalledTimes(2)
+         expect(h.listConsignments).toHaveBeenCalledTimes(2)
+     })
+diff --git a/frontend/src/pages/AgencyConsignmentsPage.tsx b/frontend/src/pages/AgencyConsignmentsPage.tsx
+index cdaeefa2..f7ab8ca7 100644
+--- a/frontend/src/pages/AgencyConsignmentsPage.tsx
++++ b/frontend/src/pages/AgencyConsignmentsPage.tsx
+@@ -201,7 +201,7 @@ export default function AgencyConsignmentsPage() {
+     try {
+       const result = await agencyConsignmentsApi.createConsignment(order.id, keyFor(intent))
+       keys.current.delete(intent)
+-      if (result.ok) toast.success(result.replay ? `GR ${result.grNumber} was already created` : `GR ${result.grNumber} created`)
++      if (result.ok) toast.success(result.replay ? `Consignment note ${result.grNumber} was already created` : `Consignment note ${result.grNumber} created`)
+       else {
+         setFormMessage({ id: order.id, text: result.message })
+         toast.error(result.message)
+diff --git a/frontend/src/pages/AgencyInvoicesPage.test.ts b/frontend/src/pages/AgencyInvoicesPage.test.ts
+index 087b08f4..8a39cfe1 100644
+--- a/frontend/src/pages/AgencyInvoicesPage.test.ts
++++ b/frontend/src/pages/AgencyInvoicesPage.test.ts
+@@ -361,7 +361,7 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
+         await click(button(/Create invoice from consignment AGY\/2026-27\/000001/)!)
+         expect(q('[data-testid="invoice-form"]')).not.toBeNull()
+         expect((q('#inv-client') as HTMLSelectElement).value).toBe('c-1')
+-        expect(lineInputs()[0].value).toBe('Freight for GR AGY/2026-27/000001')
++        expect(lineInputs()[0].value).toBe('Freight for Consignment note AGY/2026-27/000001')
+         expect(lineInputs()[1].value).toBe('1')
+         expect(lineInputs()[2].value).toBe('')
+     })
+@@ -510,7 +510,7 @@ describe('AgencyInvoicesPage consignment link', () => {
+         await mountPage()
+         await click(button(/Create invoice from consignment AGY\/2026-27\/000001/)!)
+         await click(button(/Create invoice from consignment AGY\/2026-27\/000003/)!)
+-        expect(q('[data-testid="invoice-from-gr-note"]')?.textContent).toContain('One invoice bills one GR')
++        expect(q('[data-testid="invoice-from-gr-note"]')?.textContent).toContain('One invoice bills one consignment')
+     })
+ 
+     it('the link is dropped when the client is changed away from the GR client', async () => {
+diff --git a/frontend/src/pages/AgencyInvoicesPage.tsx b/frontend/src/pages/AgencyInvoicesPage.tsx
+index 5ee706da..5798a8e9 100644
+--- a/frontend/src/pages/AgencyInvoicesPage.tsx
++++ b/frontend/src/pages/AgencyInvoicesPage.tsx
+@@ -282,27 +282,27 @@ export default function AgencyInvoicesPage() {
+ 
+   /**
+    * Shortcut from a delivered or receipt-confirmed GR: opens the form with its client and
+-   * one "Freight for GR" line. The amount stays empty for the user. Typed lines for another
++   * one "Freight for Consignment note" line. The amount stays empty for the user. Typed lines for another
+    * client are never overwritten; the shortcut refuses and says why.
+    */
+   const prefillFromGr = (gr: InvoiceableGr) => {
+     const billedBy = invoiceByGr.get(gr.consignmentId)
+     if (billedBy) {
+-      setGrNote(`GR ${gr.grNumber} already has invoice ${billedBy.invoice_number}. Open that invoice instead of issuing another.`)
++      setGrNote(`Consignment note ${gr.grNumber} already has invoice ${billedBy.invoice_number}. Open that invoice instead of issuing another.`)
+       return
+     }
+-    const description = `Freight for GR ${gr.grNumber}`
++    const description = `Freight for Consignment note ${gr.grNumber}`
+     const typed = lines.some((l) => l.description.trim() !== '' || l.rate.trim() !== '')
+     if (typed && clientId !== '' && clientId !== gr.clientId) {
+-      setGrNote(`The invoice in progress is for another client. Issue it or clear its lines first, then choose GR ${gr.grNumber} again.`)
++      setGrNote(`The invoice in progress is for another client. Issue it or clear its lines first, then choose Consignment note ${gr.grNumber} again.`)
+       return
+     }
+     if (!clients.some((c) => c.id === gr.clientId)) {
+-      setGrNote(`GR ${gr.grNumber} belongs to a client with no agreement on the Clients page.`)
++      setGrNote(`Consignment note ${gr.grNumber} belongs to a client with no agreement on the Clients page.`)
+       return
+     }
+     if (consignmentId && consignmentId !== gr.consignmentId) {
+-      setGrNote(`One invoice bills one GR. Issue the invoice in progress or clear its lines first, then choose GR ${gr.grNumber} again.`)
++      setGrNote(`One invoice bills one consignment. Issue the invoice in progress or clear its lines first, then choose Consignment note ${gr.grNumber} again.`)
+       return
+     }
+     setGrNote(null)

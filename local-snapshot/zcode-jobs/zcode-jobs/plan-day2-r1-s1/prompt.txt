@@ -1,0 +1,19 @@
+# Job: turn a code review into small fix jobs (read-only planning)
+You are a planner. Do NOT edit files. Read the review report at E:/tmp/swarm-reviews\day2-1\REVIEW.md (and, if needed, the code under E:/scratch/truckopti-swarm3\frontend).
+For every P0, P1 and P2 finding write one fix job. Group findings that touch the same files into ONE job; different jobs MUST touch disjoint files.
+Each job brief must contain: what is wrong (quote the failing input), the exact fix wanted, the allowed files, 'tests first: failing at runtime, then fix, then green', and a report format asking for pasted test output.
+Answer with ONE JSON object only, in a ```json fenced block, with this shape:
+{"jobs":[{"id":"short-id","allow":["extensions/vibe-code/src/..."],"depends":[],"brief":"full markdown brief text"}]}
+Use at most 6 jobs. ASCII only. No other text outside the JSON block.
+
+CONTEXT TOOLKIT (use these BEFORE broad grep/read; they cost far fewer tokens):
+- The indexed primary checkout is E:/scratch/truckopti-swarm3 (your cwd is a temporary worktree of it). Query code tools with symbol names or that path.
+- codegraph_explore: ask a structural question or name symbols/files; it returns verbatim source, callers and blast radius. Use it first when locating or changing code.
+- roo-code-index-bridge: semantic code search (code-index-search / roo-code-index-search, workspace_path=E:/scratch/truckopti-swarm3); use it for 'where is X handled' questions.
+- context7 (resolve-library-id then query-docs): current docs for any library/framework API before you write against it.
+- stitch-mcp: ONLY for UI/UX design tasks (stitch_status first); never for non-visual work.
+- ai-work-factory: factory_status/project_memory for repo lessons; bus_inbox for messages from other agents, bus_say to report a blocker. Never use it to launch workers.
+If a tool errors, say so in your final summary and continue with plain file tools; do not loop on a broken tool.
+
+
+READ-ONLY JOB: do not create, edit or delete any file. Never read .env/secrets. Output only your report.

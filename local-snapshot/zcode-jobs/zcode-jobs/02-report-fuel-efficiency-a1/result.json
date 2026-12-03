@@ -1,0 +1,15 @@
+{
+  "id": "02-report-fuel-efficiency-a1",
+  "state": "DONE",
+  "changed": [
+    "frontend/src/lib/reports/fuelEfficiencyReport.test.ts",
+    "frontend/src/lib/reports/fuelEfficiencyReport.ts"
+  ],
+  "scope_violations": [],
+  "patch": "E:\\scratch\\zcode-jobs\\02-report-fuel-efficiency-a1\\patch.diff",
+  "check": null,
+  "tokens": 1098862,
+  "response": "All three done-tests pass with exit 0. Work complete.\n\n**Summary**\n\n- `frontend/src/lib/reports/fuelEfficiencyReport.ts` (new): pure `fuelEfficiencyReport(input)` that maps `FuelLogRow` snake_case rows to `FuelLogLike` and reuses `truckFuelStats` for per-truck fills/km-per-litre (no reimplementation). Each row carries `truckId`, roster `label` (RC number), `fills`, `kmPerLitre`, amount-weighted `averagePricePerLitre`, `totalLitres`, and `lowEfficiency` \u2014 flagged only when \u22653 trucks have a km/L and the truck's value is strictly more than 15% below the fleet median (epsilon-guarded so \"exactly 15% below\" does not flag). Report also carries `fleetMedianKmPerLitre`, `fleetAveragePricePerLitre`, `fleetTotalLitres`. Rows sorted worst efficiency first, unknown km/L last, ties by truck id. `fuelEfficiencyReportCsv(report)` builds the spreadsheet via `csvDocument` from `accounting/csvSafe`. Malformed rows are skipped; empty/undefined input yields an empty report without throwing.\n- `frontend/src/lib/reports/fuelEfficiencyReport.test.ts` (new): 9 vitest tests covering empty/missing input, fewer-than-3-trucks never flags, the 15% boundary (8.5 vs median 10 \u2192 no flag; 8.4 \u2192 flag), single fill \u2192 null km/L, sort order with tie and null last, fleet price weighting, malformed rows, and CSV neutralising a leading `=`.\n- Verification, run from `frontend/`: `npx vitest run src/lib/reports/fuelEfficiencyReport` \u2014 9/9 passed; `npx tsc --noEmit -p .` \u2014 exit 0; `npx eslint <both files> --max-warnings 0` \u2014 exit 0.\n- Not verified: codegraph had no index for the primary checkout (reported error, fell back to direct reads of the named files \u2014 no broad scans). `git status` shows only the new `frontend/src/lib/reports/` folder; nothing outside the allowed paths was touched.\n\n```\nClosing report\nGoal: pure fuel-efficiency report for Truck_Opti (per-truck km/L, prices, low-efficiency flag, CSV)\nPending before the goal: 1 point\n1. Master review + merge of this worktree's two new files into the canonical branch | owner: agent | for Prakash: nothing needed\nWaiting on Prakash: 0\nWorkspace: clean (only the allowed new files, uncommitted)\nDone this session: fuelEfficiencyReport + CSV + 9 tests, all gates exit 0\n```",
+  "response_file": "E:\\scratch\\zcode-jobs\\02-report-fuel-efficiency-a1\\response.md",
+  "stderr_tail": ""
+}

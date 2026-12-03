@@ -1,0 +1,15 @@
+{
+  "id": "08-auto-plan-a1",
+  "state": "DONE",
+  "changed": [
+    "frontend/src/lib/truckSelection/autoPlan.test.ts",
+    "frontend/src/lib/truckSelection/autoPlan.ts"
+  ],
+  "scope_violations": [],
+  "patch": "E:\\scratch\\zcode-jobs\\08-auto-plan-a1\\patch.diff",
+  "check": null,
+  "tokens": 936054,
+  "response": "Done. `autoPlan` is implemented and all three done-tests pass.\n\n**Files changed** (only the two allowed paths, both new):\n- `frontend/src/lib/truckSelection/autoPlan.ts` \u2014 pure `autoPlan(orders, trucks, options)`. It sorts orders heaviest-first (ties by `orderId`), ranks each order with `rankTrucks` against the trucks still free in the plan, assigns the top-ranked truck and removes it from the pool so a truck serves one order per plan. Trucks in `options.busyTruckIds` (set or array, from `busyTrucks.ts`) never enter the pool. Each unassigned order gets a single reason composed from rankTrucks' split suggestion, or its per-truck exclusion reasons, or pool-exhaustion text, plus `\"<label>: Already on a job\"` for busy trucks that would otherwise have qualified. Malformed rows (missing ids, bad weights) never throw.\n- `frontend/src/lib/truckSelection/autoPlan.test.ts` \u2014 14 vitest tests: more orders than trucks, no double-booking, heaviest-first matters with one shared truck, busy-truck exclusion (set and array, alone and mixed with exhaustion), empty/null inputs, empty fleet, malformed order, deterministic repeat and input-order independence, too-heavy order carrying the split suggestion, and exclusion-reason pass-through.\n\n**Verification** (run from `frontend/`, all exit 0):\n- `npx vitest run src/lib/truckSelection/autoPlan` \u2192 14 passed\n- `npx tsc --noEmit -p .` \u2192 clean\n- `npx eslint src/lib/truckSelection/autoPlan.ts src/lib/truckSelection/autoPlan.test.ts --max-warnings 0` \u2192 clean\n\n**Not verified / notes:** nothing left unverified for this scope; I did not commit (per rules) and `git status` shows only these two new files. One design choice worth flagging for review: output lists are in planning order (heaviest first), and when rankTrucks proposes a split that explanation takes precedence over per-truck exclusion reasons in the unassigned text.",
+  "response_file": "E:\\scratch\\zcode-jobs\\08-auto-plan-a1\\response.md",
+  "stderr_tail": ""
+}

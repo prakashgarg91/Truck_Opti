@@ -1,0 +1,98 @@
+{
+  "name": "truckopti-ultra",
+  "integration_repo": "E:/scratch/truckopti-ultra",
+  "jobs_dir": "E:/scratch/zcode-jobs-truckopti",
+  "tmp": "E:/tmp",
+  "concurrency": 2,
+  "stagger_s": 50,
+  "max_attempts": 3,
+  "job_timeout_s": 2700,
+  "test": {
+    "cmd": "cd frontend && npx tsc --noEmit -p . && npx vitest run && cd .. && npm run test:edge-harness && npm run test:edge-writes",
+    "cwd": ".",
+    "timeout_s": 1800
+  },
+  "review": {
+    "base": "E:/scratch/truckopti-base",
+    "dir": "E:/scratch/swarm-reviews-truckopti",
+    "minutes": 25
+  },
+  "jobs": [
+    {
+      "id": "01-billing-gst-due",
+      "brief": "D:/tmp/briefs-truckopti-ultra/01-billing-gst-due.md",
+      "depends": [],
+      "allow": [
+        "supabase/functions/agency-portal-billing/index.ts",
+        "scripts/edge-harness/agency-portal-billing.test.mjs"
+      ]
+    },
+    {
+      "id": "02-admin-dashboard-aggregates",
+      "brief": "D:/tmp/briefs-truckopti-ultra/02-admin-dashboard-aggregates.md",
+      "depends": [],
+      "allow": [
+        "supabase/functions/admin-portal-dashboard/index.ts",
+        "scripts/edge-harness/admin-portal-dashboard.test.mjs"
+      ]
+    },
+    {
+      "id": "03-gr-toast-wording",
+      "brief": "D:/tmp/briefs-truckopti-ultra/03-gr-toast-wording.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/pages/AgencyConsignmentsPage.tsx",
+        "frontend/src/pages/AgencyConsignmentsPage.test.ts",
+        "frontend/src/pages/AgencyInvoicesPage.tsx",
+        "frontend/src/pages/AgencyInvoicesPage.test.ts"
+      ]
+    },
+    {
+      "id": "04-admin-driver-docs-columns",
+      "brief": "D:/tmp/briefs-truckopti-ultra/04-admin-driver-docs-columns.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/services/adminSupabaseApi.ts",
+        "frontend/src/services/adminSupabaseApi.test.ts",
+        "frontend/src/pages/AdminDriverDetailPage.tsx",
+        "frontend/src/pages/AdminDriverDetailPage.test.ts"
+      ]
+    },
+    {
+      "id": "05-leftover-sale-orders-3d",
+      "brief": "D:/tmp/briefs-truckopti-ultra/05-leftover-sale-orders-3d.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/pages/SaleOrdersPage.tsx",
+        "frontend/src/pages/SaleOrdersPage.test.ts",
+        "frontend/src/pages/Dashboard.tsx",
+        "frontend/src/pages/Dashboard.test.ts",
+        "frontend/src/pages/LandingPage.tsx",
+        "frontend/src/pages/LandingPage.test.ts"
+      ]
+    },
+    {
+      "id": "06-paged-lists-search-note",
+      "brief": "D:/tmp/briefs-truckopti-ultra/06-paged-lists-search-note.md",
+      "depends": [],
+      "allow": [
+        "frontend/src/pages/AdminAgenciesPage.tsx",
+        "frontend/src/pages/AdminUsersPage.tsx",
+        "frontend/src/pages/AdminDriversPage.tsx",
+        "frontend/src/pages/AdminContactPage.tsx",
+        "frontend/src/pages/AdminAgenciesPage.test.ts",
+        "frontend/src/pages/AdminUsersPage.test.ts",
+        "frontend/src/pages/AdminDriversPage.test.ts",
+        "frontend/src/pages/AdminContactPage.test.ts"
+      ]
+    }
+  ],
+  "workdir": ".",
+  "land": {
+    "target_repo": "D:/Github/Truck_Opti",
+    "base_commit": "39d617a4d0fcda0cf38f1f308f458b95756c1c1b",
+    "test_cmd": "cd frontend && npx tsc --noEmit -p . && npx vitest run && cd .. && npm run test:edge-harness && npm run test:edge-writes",
+    "message": "feat: truckopti-ultra (swarm landing)",
+    "lock_cmd": "node -e 0"
+  }
+}

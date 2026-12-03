@@ -1,0 +1,127 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mE:/scratch/truckopti-uifix/frontend[39m
+
+ [31m❯[39m src/pages/AgencyTyresPage.test.ts [2m([22m[2m10 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 373[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22mshows the denied panel when the caller has no agency access[32m 42[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22mshows the empty state when no tyre is recorded[32m 15[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22mreports life in km from the fit and the latest odometer while fitted[32m 21[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22mblocks an empty add form with field messages and sends nothing[32m 25[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22madds a tyre with one key and refetches on success[32m 92[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22mretires a stock tyre only after an explicit confirm, with its version[32m 47[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22moffers only the events that fit the tyre status[32m 30[2mms[22m[39m
+   [32m✓[39m AgencyTyresPage[2m > [22mshows a typed refusal for an event and keeps the form[32m 67[2mms[22m[39m
+[31m   [31m×[31m AgencyTyresPage load failure and table region[2m > [22ma failed load shows Could not load with Try again, never the permission panel, and retries[39m[32m 19[2mms[22m[39m
+[31m     → expected ' TyresTrack every tyre, where it is f…' to contain 'Could not load tyres'[39m
+[31m   [31m×[31m AgencyTyresPage load failure and table region[2m > [22mthe tyre table sits in a width-bounded, keyboard-reachable scroll region so the page does not scroll sideways[39m[32m 14[2mms[22m[39m
+[31m     → expected null to be 'region' // Object.is equality[39m
+ [31m❯[39m src/pages/AgencyFuelPage.test.ts [2m([22m[2m10 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[33m 516[2mms[22m[39m
+   [32m✓[39m AgencyFuelPage[2m > [22mshows a loading status before the lists arrive[32m 24[2mms[22m[39m
+   [32m✓[39m AgencyFuelPage[2m > [22mshows the denied panel when the caller has no agency access[32m 16[2mms[22m[39m
+[31m   [31m×[31m AgencyFuelPage[2m > [22mshows a retry banner on a load error and reloads on retry[39m[32m 19[2mms[22m[39m
+[31m     → expected 'Failed to load fuel logsRetry' to contain 'Could not load fuel logs'[39m
+   [32m✓[39m AgencyFuelPage[2m > [22mshows the empty states when no fuel has been logged[32m 20[2mms[22m[39m
+   [32m✓[39m AgencyFuelPage[2m > [22mshows km per litre for each truck, computed from the fills[32m 14[2mms[22m[39m
+   [32m✓[39m AgencyFuelPage[2m > [22mblocks submit with field messages and sends nothing when the form is invalid[32m 27[2mms[22m[39m
+   [32m✓[39m AgencyFuelPage[2m > [22msaves a valid fill with one idempotency key, then refetches and resets the form[32m 124[2mms[22m[39m
+   [32m✓[39m AgencyFuelPage[2m > [22mshows a typed refusal next to the form and keeps the entered values[32m 127[2mms[22m[39m
+[31m   [31m×[31m AgencyFuelPage truck retention and fills table[2m > [22mkeeps the selected truck after a successful save and resets the other fields[39m[32m 125[2mms[22m[39m
+[31m     → expected '' to be 't-2' // Object.is equality[39m
+[31m   [31m×[31m AgencyFuelPage truck retention and fills table[2m > [22mthe recent fills table sits in a keyboard-reachable scroll region with the Total column on one line[39m[32m 18[2mms[22m[39m
+[31m     → expected null to be 'region' // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 5 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m src/pages/AgencyFuelPage.test.ts[2m > [22mAgencyFuelPage[2m > [22mshows a retry banner on a load error and reloads on retry
+[31m[1mAssertionError[22m: expected 'Failed to load fuel logsRetry' to contain 'Could not load fuel logs'[39m
+
+Expected: [32m"[7mCould not[27m load fuel logs"[39m
+Received: [31m"[7mFailed to[27m load fuel logs[7mRetry[27m"[39m
+
+[36m [2m❯[22m src/pages/AgencyFuelPage.test.ts:[2m122:36[22m[39m
+    [90m120| [39m        [35mawait[39m [34mmountPage[39m()
+    [90m121| [39m        [35mconst[39m alert [33m=[39m [34mq[39m([32m'[role="alert"]'[39m)
+    [90m122| [39m        expect(alert?.textContent).toContain('Could not load fuel logs…
+    [90m   | [39m                                   [31m^[39m
+    [90m123| [39m        [34mexpect[39m([34mtext[39m())[33m.[39mnot[33m.[39m[34mtoContain[39m([32m'Permission denied'[39m)
+    [90m124| [39m        [34mexpect[39m([34mq[39m([32m'[data-testid="fuel-denied"]'[39m))[33m.[39m[34mtoBeNull[39m()
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/pages/AgencyFuelPage.test.ts[2m > [22mAgencyFuelPage truck retention and fills table[2m > [22mkeeps the selected truck after a successful save and resets the other fields
+[31m[1mAssertionError[22m: expected '' to be 't-2' // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- t-2[39m
+
+[36m [2m❯[22m src/pages/AgencyFuelPage.test.ts:[2m214:65[22m[39m
+    [90m212| [39m        [35mawait[39m [34msubmitForm[39m()
+    [90m213| [39m        [34mexpect[39m(h[33m.[39mrecordFuelLog)[33m.[39m[34mtoHaveBeenCalledTimes[39m([34m1[39m)
+    [90m214| [39m        expect((q('#fuel-truckId') as HTMLSelectElement).value).toBe('…
+    [90m   | [39m                                                                [31m^[39m
+    [90m215| [39m        [34mexpect[39m(([34mq[39m([32m'#fuel-litres'[39m) [35mas[39m [33mHTMLInputElement[39m)[33m.[39mvalue)[33m.[39m[34mtoBe[39m([32m''[39m)
+    [90m216| [39m        expect((q('#fuel-odometerKm') as HTMLInputElement).value).toBe…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/pages/AgencyFuelPage.test.ts[2m > [22mAgencyFuelPage truck retention and fills table[2m > [22mthe recent fills table sits in a keyboard-reachable scroll region with the Total column on one line
+[31m[1mAssertionError[22m: expected null to be 'region' // Object.is equality[39m
+
+[32m- Expected:[39m 
+"region"
+
+[31m+ Received:[39m 
+null
+
+[36m [2m❯[22m src/pages/AgencyFuelPage.test.ts:[2m227:45[22m[39m
+    [90m225| [39m        [34mexpect[39m(table)[33m.[39m[34mtoBeTruthy[39m()
+    [90m226| [39m        [35mconst[39m region [33m=[39m table[33m.[39mparentElement [35mas[39m [33mHTMLElement[39m
+    [90m227| [39m        [34mexpect[39m(region[33m.[39m[34mgetAttribute[39m([32m'role'[39m))[33m.[39m[34mtoBe[39m([32m'region'[39m)
+    [90m   | [39m                                            [31m^[39m
+    [90m228| [39m        [34mexpect[39m(region[33m.[39mtabIndex)[33m.[39m[34mtoBe[39m([34m0[39m)
+    [90m229| [39m        [34mexpect[39m(region[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'overflow-x-auto'[39m))[33m.[39m[34mtoBe[39m([35mtrue[39m)
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/pages/AgencyTyresPage.test.ts[2m > [22mAgencyTyresPage load failure and table region[2m > [22ma failed load shows Could not load with Try again, never the permission panel, and retries
+[31m[1mAssertionError[22m: expected ' TyresTrack every tyre, where it is f…' to contain 'Could not load tyres'[39m
+
+Expected: [32m"Could not load tyres"[39m
+Received: [31m" TyresTrack every tyre, where it is fitted and how many km it has run. A tyre can sit on one truck at a time.Failed to load tyresRetryAll tyresNo tyres recorded yet. Add the first tyre below.Record a tyre eventAdd a tyre below before recording an event.Add a tyre to stockSerial number *Brand *Size *Purchase date *Cost (₹) *Add tyre"[39m
+
+[36m [2m❯[22m src/pages/AgencyTyresPage.test.ts:[2m194:24[22m[39m
+    [90m192| [39m        h[33m.[39mlistTyres[33m.[39m[34mmockRejectedValueOnce[39m([35mnew[39m [33mError[39m([32m'network down'[39m))
+    [90m193| [39m        [35mawait[39m [34mmountPage[39m()
+    [90m194| [39m        [34mexpect[39m([34mtext[39m())[33m.[39m[34mtoContain[39m([32m'Could not load tyres'[39m)
+    [90m   | [39m                       [31m^[39m
+    [90m195| [39m        [34mexpect[39m([34mtext[39m())[33m.[39mnot[33m.[39m[34mtoContain[39m([32m'Permission denied'[39m)
+    [90m196| [39m        [34mexpect[39m([34mq[39m([32m'[data-testid="tyres-denied"]'[39m))[33m.[39m[34mtoBeNull[39m()
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/pages/AgencyTyresPage.test.ts[2m > [22mAgencyTyresPage load failure and table region[2m > [22mthe tyre table sits in a width-bounded, keyboard-reachable scroll region so the page does not scroll sideways
+[31m[1mAssertionError[22m: expected null to be 'region' // Object.is equality[39m
+
+[32m- Expected:[39m 
+"region"
+
+[31m+ Received:[39m 
+null
+
+[36m [2m❯[22m src/pages/AgencyTyresPage.test.ts:[2m209:45[22m[39m
+    [90m207| [39m        [34mexpect[39m(table)[33m.[39mnot[33m.[39m[34mtoBeNull[39m()
+    [90m208| [39m        [35mconst[39m region [33m=[39m table[33m.[39mparentElement [35mas[39m [33mHTMLElement[39m
+    [90m209| [39m        [34mexpect[39m(region[33m.[39m[34mgetAttribute[39m([32m'role'[39m))[33m.[39m[34mtoBe[39m([32m'region'[39m)
+    [90m   | [39m                                            [31m^[39m
+    [90m210| [39m        [34mexpect[39m(region[33m.[39mtabIndex)[33m.[39m[34mtoBe[39m([34m0[39m)
+    [90m211| [39m        [34mexpect[39m(region[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'overflow-x-auto'[39m))[33m.[39m[34mtoBe[39m([35mtrue[39m)
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m2 failed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[31m5 failed[39m[22m[2m | [22m[1m[32m15 passed[39m[22m[90m (20)[39m
+[2m   Start at [22m 12:48:21
+[2m   Duration [22m 1.58s[2m (transform 182ms, setup 0ms, collect 643ms, tests 888ms, environment 659ms, prepare 159ms)[22m
+
