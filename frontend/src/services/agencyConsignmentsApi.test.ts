@@ -440,4 +440,47 @@ describe('agencyConsignmentsApi', () => {
             await expect(agencyConsignmentsApi.getDeliveryProof('c-1')).rejects.toBeInstanceOf(UserFacingError)
         })
     })
+    describe('cartons', () => {
+        const env = {
+            ok: true, revision: 3, status: 'created', gr_number: 'AGY/2026-27/000001', agency_name: 'Alpha Transport Pvt Ltd',
+            client_name: null, pickups: [], drops: [],
+            cartons: [{ description: 'Fans', carton_count: 2, weight_kg: 8.5, length_cm: null, width_cm: null, height_cm: null }],
+        }
+        const line = { description: 'Fans', count: 2, weightKg: 8.5, lengthCm: null, widthCm: null, heightCm: null }
+
+        it('reads one LR\'s cartons and rejects a malformed read', async () => {
+            rpcMock.mockResolvedValueOnce({ data: env, error: null })
+            const r = await agencyConsignmentsApi.readCartons('c-1')
+            expect(r.ok && r.read.lines).toEqual([line])
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_cartons_read', { p_consignment_id: 'c-1' })
+            rpcMock.mockResolvedValueOnce({ data: { ...env, status: 'lost' }, error: null })
+            await expect(agencyConsignmentsApi.readCartons('c-1')).rejects.toBeInstanceOf(UserFacingError)
+        })
+
+        it('saves every field against the revision and returns the saved lines', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, revision: 4, cartons: env.cartons }, error: null })
+            expect(await agencyConsignmentsApi.setCartons({ consignmentId: 'c-1', lines: [line], expectedRevision: 3 })).toEqual({
+                ok: true, revision: 4, lines: [line],
+            })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_set_cartons', {
+                p_consignment_id: 'c-1',
+                p_cartons: [{ description: 'Fans', carton_count: 2, weight_kg: 8.5, length_cm: null, width_cm: null, height_cm: null }],
+                p_expected_revision: 3,
+            })
+        })
+
+        it('names the line and field of a refused line, and passes the revision on a conflict', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'invalid_carton', index: 2, field: 'size' }, error: null })
+            const bad = await agencyConsignmentsApi.setCartons({ consignmentId: 'c-1', lines: [], expectedRevision: 3 })
+            expect(bad).toMatchObject({ ok: false, error: 'invalid_carton', index: 2, field: 'size' })
+            if (!bad.ok) expect(bad.message).toBe('Line 2: enter length, width and height together, or leave all three empty.')
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'version_conflict', current_revision: 5 }, error: null })
+            expect(await agencyConsignmentsApi.setCartons({ consignmentId: 'c-1', lines: [], expectedRevision: 3 })).toMatchObject({
+                ok: false, error: 'version_conflict', currentRevision: 5,
+            })
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'cartons_locked' }, error: null })
+            const locked = await agencyConsignmentsApi.setCartons({ consignmentId: 'c-1', lines: [], expectedRevision: 3 })
+            if (!locked.ok) expect(locked.message).toMatch(/before the truck leaves/)
+        })
+    })
 })

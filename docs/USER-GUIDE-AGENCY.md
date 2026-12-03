@@ -74,9 +74,10 @@ Approval locks the plan's order lines to it. Orders in an approved plan cannot b
 2. Record steps in order: **Mark picked up**, **Start transit**, **Record delivery**, **Confirm receipt**.
 3. **Record delivery** asks who received the goods, their condition (good, damaged or short, with a note for the last two) and, if the receiver gives it, their 4-digit delivery code. The receiver sees the code on the tracking link until the goods are delivered. Five wrong codes lock the code for 15 minutes. You can still record the delivery without a code; the proof then says no code was given.
 4. **Proof of delivery (PDF)** appears once an LR is delivered. It prints the LR, route, goods invoices, who received the goods, whether the code was confirmed, and the step history in India time.
-5. **Raise dispute** is allowed from pickup until receipt. A note of up to 500 characters is optional.
-6. **Show QR** displays and copies the QR payload. A QR image is not built yet.
-7. **Show history** lists every step.
+5. **Cartons and labels**: press **Show cartons**, then **Add cartons**. Enter each kind of box once with how many there are, and optionally what is inside, the weight of one box and its size. **Carton labels (PDF)** prints one 4 × 6 inch label per box, numbered 1 of N, with the LR number, where it goes, the client and your company name. Cartons can change only until the truck leaves (in transit), because the labels are already on the boxes.
+6. **Raise dispute** is allowed from pickup until receipt. A note of up to 500 characters is optional.
+7. **Show QR** displays and copies the QR payload. A QR image is not built yet.
+8. **Show history** lists every step.
 
 ## 9. Tracking and incidents
 
