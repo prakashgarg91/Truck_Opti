@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { UserFacingError } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { ProofEvent, ProofState } from '../lib/grLr'
+import { publicWebOrigin } from '../lib/publicOrigin'
 
 /**
  * Agency consignments / GR-LR (TO-146): reads over RLS plus the SECURITY DEFINER
@@ -313,7 +314,15 @@ export const agencyConsignmentsApi = {
     },
 }
 
-/** The public tracking address for a token, on the site the agency is using now. */
-export function trackingLinkUrl(token: string, origin: string = window.location.origin): string {
+export const TRACKING_LINK_NO_ORIGIN =
+    'This app build has no website address for sharing links. Copy the tracking link from the Truck Opti website instead.'
+
+/**
+ * The public tracking address for a token: the current site on the web, the configured
+ * website in the Android app (never https://localhost). Throws a UserFacingError when the
+ * app has no website address to put in the link.
+ */
+export function trackingLinkUrl(token: string, origin: string | null = publicWebOrigin()): string {
+    if (!origin) throw new UserFacingError(TRACKING_LINK_NO_ORIGIN)
     return `${origin.replace(/\/+$/, '')}/t/${token}`
 }

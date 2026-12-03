@@ -38,7 +38,7 @@ export VITE_SUPABASE_ANON_KEY="$PILOT_ANON_KEY"   # public anon key, read from t
 export VITE_AUTH_EMAIL_OTP_ENABLED=false
 export VITE_AUTH_PHONE_OTP_ENABLED=false
 export VITE_AUTH_PASSWORD_ENABLED=false
-export VITE_APP_URL=https://app.truckopti.in
+export VITE_APP_URL=https://app.truckopti.in   # also the address in tracking links shared from the app
 export VITE_SUPPORT_EMAIL=support@truckopti.in
 
 npm run build

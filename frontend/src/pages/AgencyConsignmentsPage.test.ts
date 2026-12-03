@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     recordEvent: vi.fn(),
     getQrToken: vi.fn(),
     getTrackingLinkToken: vi.fn(),
+    trackingLinkUrl: vi.fn((token: string) => `https://app.example/t/${token}`),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -33,7 +34,7 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
         getQrToken: h.getQrToken,
         getTrackingLinkToken: h.getTrackingLinkToken,
     },
-    trackingLinkUrl: (token: string) => `https://app.example/t/${token}`,
+    trackingLinkUrl: h.trackingLinkUrl,
 }))
 
 import AgencyConsignmentsPage from './AgencyConsignmentsPage'
@@ -297,6 +298,21 @@ describe('AgencyConsignmentsPage', () => {
         await click(button(/Copy tracking link for/)!)
         expect(h.toastSuccess).not.toHaveBeenCalledWith('Tracking link copied')
         expect((q('[data-testid="consignment-tracking-link-c-1"] input') as HTMLInputElement).value).toBe(`https://app.example/t/${token}`)
+    })
+
+    it('explains when the app has no website address for the link, and copies nothing', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created')])
+        h.getTrackingLinkToken.mockResolvedValue({ ok: true, token: 'c'.repeat(64) })
+        h.trackingLinkUrl.mockImplementationOnce(() => {
+            throw new UserFacingError('This app build has no website address for sharing links.')
+        })
+        const writeText = vi.fn().mockResolvedValue(undefined)
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+        await mountPage()
+        await click(button(/Copy tracking link for/)!)
+        expect(writeText).not.toHaveBeenCalled()
+        expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('no website address')
+        expect(q('[data-testid="consignment-tracking-link-c-1"]')).toBeNull()
     })
 
     it('explains a tracking link refusal and shows no link', async () => {

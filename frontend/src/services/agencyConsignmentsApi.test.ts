@@ -18,7 +18,7 @@ vi.mock('../lib/supabase', () => {
     return { supabase: client }
 })
 
-import { agencyConsignmentsApi, trackingLinkUrl } from './agencyConsignmentsApi'
+import { agencyConsignmentsApi, TRACKING_LINK_NO_ORIGIN, trackingLinkUrl } from './agencyConsignmentsApi'
 import { UserFacingError } from '../utils/userFacingError'
 
 function mockOrdered(rows: unknown[], error: unknown = null) {
@@ -236,6 +236,10 @@ describe('agencyConsignmentsApi', () => {
 
         it('builds the link on the given site without a double slash', () => {
             expect(trackingLinkUrl('f'.repeat(64), 'https://www.truckopti.in/')).toBe(`https://www.truckopti.in/t/${'f'.repeat(64)}`)
+        })
+
+        it('refuses to build a link when there is no public website address', () => {
+            expect(() => trackingLinkUrl('f'.repeat(64), null)).toThrow(TRACKING_LINK_NO_ORIGIN)
         })
     })
 })
