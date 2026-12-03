@@ -8,8 +8,11 @@
 --
 -- Change (additive; no existing function or row is rewritten):
 --   agency_job_hold_truck(p_job_id uuid, p_vehicle_id uuid) jsonb, dispatcher scope (owner always).
---     - The truck is the job's own truck (an approved load plan sets it) when it has one, else
---       p_vehicle_id (the truck paired with the driver picked on the Jobs page). Neither: no_truck.
+--     - The truck is, in order: the job's own truck; else the truck of the load-plan load that
+--       created the job (agency_load_plan_jobs -> agency_load_plan_loads), because a declined or
+--       expired offer releases the hold and clears agency_jobs.truck_id, and the next driver must
+--       still take the planned truck; else p_vehicle_id (the truck paired with the driver picked on
+--       the Jobs page). None: no_truck.
 --     - The driver is the job's assigned driver, with their live agency offer for this job and
 --       their active employment with this agency. Missing: no_driver / no_live_offer / no_employment.
 --     - Already held for that offer and truck: {ok:true, state:'unchanged'}.
@@ -63,7 +66,15 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'no_driver');
   END IF;
 
-  v_vehicle_id := coalesce(v_job.truck_id, p_vehicle_id);
+  v_vehicle_id := v_job.truck_id;
+  IF v_vehicle_id IS NULL THEN
+    SELECT l.truck_id INTO v_vehicle_id
+    FROM public.agency_load_plan_jobs pj
+    JOIN public.agency_load_plan_loads l ON l.id = pj.load_id AND l.agency_id = pj.agency_id
+    WHERE pj.agency_job_id = p_job_id
+      AND pj.agency_id = v_agency_id;
+  END IF;
+  v_vehicle_id := coalesce(v_vehicle_id, p_vehicle_id);
   IF v_vehicle_id IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'error', 'no_truck');
   END IF;

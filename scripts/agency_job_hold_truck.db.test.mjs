@@ -11,6 +11,8 @@
  *     driver's employment for now to now + 24 hours; the job shows the truck and keeps the driver.
  *   - Holding again is 'unchanged' and writes nothing.
  *   - A job that already has a truck (an approved load plan) holds that truck, not the one passed.
+ *   - After a declined offer clears the job's truck, a load-plan job still holds its planned truck
+ *     for the next driver.
  *   - Typed refusals: no_driver, no_truck, no_live_offer, vehicle_reserved (another job's hold).
  *   - A declined offer releases the hold.
  *   - Dispatcher scope only; another agency's job fails closed as not found.
@@ -370,6 +372,42 @@ async function main() {
     expect(r && r.ok === true, `hold ${JSON.stringify(r)}`)
     const rows = await activeHolds(jobId)
     expect(rows.length === 1 && rows[0].vehicle_id === planTruck, `held ${JSON.stringify(rows)}`)
+  })
+
+  await testCase('H3b. after a decline clears the job truck, the next driver still gets the load plan truck', async () => {
+    const jobId = await freshJobAt(agencyA, 'pending')
+    const planTruck = await freshVehicleAt(agencyA, 'h3b-plan')
+    const pairedTruck = await freshVehicleAt(agencyA, 'h3b-paired')
+    const shipmentId = (await db.query(`SELECT shipment_id FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0].shipment_id
+    const planId = uid()
+    const loadId = uid()
+    await db.query(
+      `INSERT INTO public.agency_load_plans (id, agency_id, name, idempotency_key) VALUES ($1, $2, $3, $3)`,
+      [planId, agencyA, `h3b-plan-${seq}`])
+    await db.query(
+      `INSERT INTO public.agency_load_plan_loads (id, plan_id, agency_id, truck_id, total_kg, utilization_pct)
+       VALUES ($1, $2, $3, $4, 1200, 60)`, [loadId, planId, agencyA, planTruck])
+    await db.query(
+      `INSERT INTO public.agency_load_plan_jobs (load_id, plan_id, agency_id, agency_job_id, shipment_id)
+       VALUES ($1, $2, $3, $4, $5)`, [loadId, planId, agencyA, jobId, shipmentId])
+    await db.query(`UPDATE public.agency_jobs SET truck_id = $2 WHERE id = $1`, [jobId, planTruck])
+
+    const d1 = await driverWithUser(agencyA, 'h3b1')
+    const a1 = await assign(dispatcherA, jobId, d1.driverId)
+    expect((await hold(dispatcherA, jobId, pairedTruck)).ok === true, 'first hold failed')
+    await respond(d1.userId, a1.offer_id, false)
+    const cleared = (await db.query(`SELECT truck_id FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0]
+    expect(cleared.truck_id === null, `decline left truck ${JSON.stringify(cleared)}`)
+
+    const d2 = await driverWithUser(agencyA, 'h3b2')
+    await assign(dispatcherA, jobId, d2.driverId)
+    const r = await hold(dispatcherA, jobId, pairedTruck)
+    expect(r && r.ok === true, `second hold ${JSON.stringify(r)}`)
+    const active = (await activeHolds(jobId)).filter((h) => h.status === 'active')
+    expect(active.length === 1 && active[0].vehicle_id === planTruck && active[0].driver_id === d2.driverId,
+      `held ${JSON.stringify(active)}`)
+    const job = (await db.query(`SELECT truck_id FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0]
+    expect(job.truck_id === planTruck, `job truck ${JSON.stringify(job)}`)
   })
 
   await testCase('H4. typed refusals: no driver, no truck, no live offer', async () => {
