@@ -18,7 +18,7 @@ vi.mock('../lib/supabase', () => {
     return { supabase: client }
 })
 
-import { agencyConsignmentsApi } from './agencyConsignmentsApi'
+import { agencyConsignmentsApi, TRACKING_LINK_NO_ORIGIN, trackingLinkUrl } from './agencyConsignmentsApi'
 import { UserFacingError } from '../utils/userFacingError'
 
 function mockOrdered(rows: unknown[], error: unknown = null) {
@@ -215,6 +215,31 @@ describe('agencyConsignmentsApi', () => {
                 return { select: vi.fn().mockReturnValue({ order }) }
             })
             await expect(agencyConsignmentsApi.listOrderRoutes()).rejects.toThrow('Failed to load routes')
+        })
+    })
+
+    describe('getTrackingLinkToken', () => {
+        it('calls the link command and returns a well-formed token', async () => {
+            const token = 'e'.repeat(64)
+            rpcMock.mockResolvedValue({ data: { ok: true, tracking_token: token }, error: null })
+            expect(await agencyConsignmentsApi.getTrackingLinkToken('c-1')).toEqual({ ok: true, token })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_tracking_link', { p_consignment_id: 'c-1' })
+        })
+
+        it('maps a refusal to its message and rejects a malformed token', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'forbidden_scope' }, error: null })
+            const refused = await agencyConsignmentsApi.getTrackingLinkToken('c-1')
+            expect(refused.ok).toBe(false)
+            rpcMock.mockResolvedValueOnce({ data: { ok: true, tracking_token: 'short' }, error: null })
+            await expect(agencyConsignmentsApi.getTrackingLinkToken('c-1')).rejects.toBeInstanceOf(UserFacingError)
+        })
+
+        it('builds the link on the given site without a double slash', () => {
+            expect(trackingLinkUrl('f'.repeat(64), 'https://www.truckopti.in/')).toBe(`https://www.truckopti.in/t/${'f'.repeat(64)}`)
+        })
+
+        it('refuses to build a link when there is no public website address', () => {
+            expect(() => trackingLinkUrl('f'.repeat(64), null)).toThrow(TRACKING_LINK_NO_ORIGIN)
         })
     })
 })

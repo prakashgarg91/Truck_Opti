@@ -29,3 +29,8 @@
 
 /manifest.webmanifest
   Cache-Control: no-cache
+
+# Public consignment tracking links (/t/<token>) carry a secret token: keep them out of
+# search engines. The page also sets <meta name="referrer" content="no-referrer">.
+/t/*
+  X-Robots-Tag: noindex, nofollow

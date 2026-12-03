@@ -68,6 +68,8 @@ const AUTHENTICATED_RPC = [
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
   'agency_job_hold_truck', // dispatcher: hold the truck after assigning a driver (#66)
+  'agency_consignment_tracking_link', // dispatcher or fleet manager: read the public tracking link token (#70)
+  'public_track_consignment', // public tracking link reader: token in, GR, status and trail out (#70)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)
@@ -112,7 +114,9 @@ const TRIGGER_FN = [
 const INTERNAL_NO_GRANT_FN = ['subscription_note_refund_exception', 'subscription_note_refusal']
 
 /** The ONLY roles allowed to hold EXECUTE on a candidate function: none for anon/PUBLIC (see PM03). */
-const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered']
+/** public_track_consignment: the public tracking link (#70). It takes a 64-hex random token, returns only the
+ *  GR number, status, agency name and status trail, and writes nothing. */
+const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered', 'public_track_consignment']
 
 /** Tables that are counters, sequences, ledgers or service-internal: RLS may be off here, but authenticated must
  *  hold no INSERT/UPDATE/DELETE on them. */

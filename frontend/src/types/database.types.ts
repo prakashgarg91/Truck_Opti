@@ -983,13 +983,13 @@ isOneToOne: false
                   ]
                 },"agency_consignments": {
                   Row: {
-                    "agency_id": string,"created_at": string,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"updated_at": string,"version": number
+                    "agency_id": string,"created_at": string,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"created_at"?: string,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"created_at"?: string,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"created_at"?: string,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"created_at"?: string,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2246,6 +2246,9 @@ isOneToOne: false
 "agency_consignment_qr":
 { Args: { "p_consignment_id": string }; Returns: Json
                            },
+"agency_consignment_tracking_link":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           },
 "agency_load_plan_approve":
 { Args: { "p_expected_version": number,"p_plan_id": string }; Returns: Json
                            },
@@ -2387,6 +2390,9 @@ isOneToOne: false
                            },
 "platform_gst_registered":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"public_track_consignment":
+{ Args: { "p_token": string }; Returns: Json
                            },
 "agency_fuel_log_record":
 { Args: { "p_filled_on": string,"p_idempotency_key": string,"p_litres": number,"p_odometer_km": number,"p_payment_mode": string,"p_price_per_litre": number,"p_receipt_ref": string,"p_station": string,"p_total_amount": number,"p_truck_id": string }; Returns: Json

@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { UserFacingError } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { ProofEvent, ProofState } from '../lib/grLr'
+import { publicWebOrigin } from '../lib/publicOrigin'
 
 /**
  * Agency consignments / GR-LR (TO-146): reads over RLS plus the SECURITY DEFINER
@@ -69,6 +70,11 @@ export type EventResult =
     | { ok: false; error: ConsignmentErrorCode; message: string; currentVersion?: number }
 
 export type QrResult =
+    | { ok: true; token: string }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
+/** Token of the public tracking link /t/<token> (#70). Dispatcher, fleet manager or owner only. */
+export type TrackingLinkResult =
     | { ok: true; token: string }
     | { ok: false; error: ConsignmentErrorCode; message: string }
 
@@ -295,4 +301,28 @@ export const agencyConsignmentsApi = {
         }
         return refusal(envelope, fallback)
     },
+
+    async getTrackingLinkToken(consignmentId: string): Promise<TrackingLinkResult> {
+        const fallback = 'Failed to load the tracking link'
+        const envelope = await callRpc('agency_consignment_tracking_link', { p_consignment_id: consignmentId }, fallback)
+        if (envelope.ok === true) {
+            const token = envelope.tracking_token
+            if (typeof token === 'string' && /^[0-9a-f]{64}$/.test(token)) return { ok: true, token }
+            throw new UserFacingError(fallback)
+        }
+        return refusal(envelope, fallback)
+    },
+}
+
+export const TRACKING_LINK_NO_ORIGIN =
+    'This app build has no website address for sharing links. Copy the tracking link from the Truck Opti website instead.'
+
+/**
+ * The public tracking address for a token: the current site on the web, the configured
+ * website in the Android app (never https://localhost). Throws a UserFacingError when the
+ * app has no website address to put in the link.
+ */
+export function trackingLinkUrl(token: string, origin: string | null = publicWebOrigin()): string {
+    if (!origin) throw new UserFacingError(TRACKING_LINK_NO_ORIGIN)
+    return `${origin.replace(/\/+$/, '')}/t/${token}`
 }

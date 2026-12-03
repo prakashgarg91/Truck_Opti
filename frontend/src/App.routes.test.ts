@@ -89,6 +89,7 @@ vi.mock('./pages/SubscriptionPage', mockHelpers.stub('SubscriptionPage'))
 vi.mock('./pages/CheckoutPage', mockHelpers.stub('CheckoutPage'))
 vi.mock('./pages/CompanyProfilePage', mockHelpers.stub('CompanyProfilePage'))
 vi.mock('./pages/ContactPage', mockHelpers.stub('ContactPage'))
+vi.mock('./pages/PublicTrackingPage', mockHelpers.stub('PublicTrackingPage'))
 vi.mock('./pages/NewShipmentPage', mockHelpers.stub('NewShipmentPage'))
 vi.mock('./pages/ShipmentHistoryPage', mockHelpers.stub('ShipmentHistoryPage'))
 vi.mock('./pages/AcceptInvitePage', mockHelpers.stub('AcceptInvitePage'))
@@ -244,6 +245,7 @@ const PUBLIC_PATHS = [
     '/terms',
     '/privacy',
     '/contact',
+    '/t/:token',
     '/driver/register',
     '/agency/register',
     '/local-start',
@@ -313,6 +315,13 @@ describe('route table drift', () => {
 
         expect(unlisted, 'App.tsx routes missing from PROTECTED (or PUBLIC_PATHS)').toEqual([])
         expect(stale, 'PROTECTED routes no longer in App.tsx').toEqual([])
+    })
+})
+
+describe('public tracking link', () => {
+    it('opens /t/<token> signed out, with no redirect to sign-in', async () => {
+        await renderBounded(`/t/${'a'.repeat(64)}`, null)
+        expect(shown()).toEqual(['PublicTrackingPage'])
     })
 })
 
