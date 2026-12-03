@@ -33,6 +33,15 @@ receiver's check (Node.js) is shown on the page.
 https only, port 443 only, at most 500 characters, no user name or password, no IP addresses, no
 `localhost` or private-network names (`.local`, `.internal`, `.lan`, `.corp`, `.home.arpa` and similar).
 
+Just before each send, the sender also looks up the host name (A and AAAA) and refuses it unless every
+address is on the public internet: loopback, private, link-local (including cloud metadata), carrier-grade
+NAT, documentation, multicast and IPv4 hidden inside IPv6 are all refused. Such an attempt is recorded as
+`private_address`; a name that does not resolve is `dns_failed`. Neither is fetched.
+
+What remains: `fetch` looks the name up again on its own, so a host whose DNS answer changes between the
+two lookups (DNS rebinding) is not fully stopped. The other limits still hold for it: redirects are never
+followed, the receiver's body is never read, and only the status code is kept.
+
 ## Plan
 
 Adding an endpoint, resuming one, rotating its secret and sending a test use the same plan check as ERP

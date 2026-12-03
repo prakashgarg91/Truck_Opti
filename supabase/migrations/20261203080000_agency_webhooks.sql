@@ -688,7 +688,16 @@ DECLARE
   v_code integer;
   v_error text;
   v_streak integer;
+  v_endpoint_id uuid;
 BEGIN
+  -- Lock order is endpoint first, then delivery: the same order agency_webhook_endpoint_set_status uses when a
+  -- revoke closes pending deliveries, so a revoke and a result recorded at the same moment cannot deadlock.
+  -- A delivery never changes endpoint, so the unlocked lookup of endpoint_id is safe.
+  SELECT endpoint_id INTO v_endpoint_id FROM public.agency_webhook_deliveries WHERE id = p_delivery_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'delivery_not_found');
+  END IF;
+  PERFORM 1 FROM public.agency_webhook_endpoints WHERE id = v_endpoint_id FOR UPDATE;
   SELECT * INTO v_d FROM public.agency_webhook_deliveries WHERE id = p_delivery_id FOR UPDATE;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('ok', false, 'error', 'delivery_not_found');

@@ -19,6 +19,13 @@ function reply(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
+/** Every A and AAAA address for a host. Fails closed: with no DNS API the attempt records dns_failed. */
+async function resolveHost(host: string): Promise<string[]> {
+  if (typeof Deno.resolveDns !== 'function') throw new Error('dns unavailable')
+  const [a, aaaa] = await Promise.allSettled([Deno.resolveDns(host, 'A'), Deno.resolveDns(host, 'AAAA')])
+  return [...(a.status === 'fulfilled' ? a.value : []), ...(aaaa.status === 'fulfilled' ? aaaa.value : [])]
+}
+
 function bearer(header: string | null): string | null {
   const match = /^Bearer\s+(.+)$/i.exec(header?.trim() ?? '')
   return match ? match[1].trim() : null
@@ -60,7 +67,7 @@ serve(async (req) => {
 
     const counts = { claimed: deliveries.length, delivered: 0, retrying: 0, failed: 0, unrecorded: 0 }
     await mapLimited(deliveries, PARALLEL, async (delivery) => {
-      const result = await sendDelivery(fetch, delivery, Date.now() / 1000)
+      const result = await sendDelivery(fetch, resolveHost, delivery, Date.now() / 1000)
       const recorded = await supabase.rpc('webhook_delivery_record', {
         p_delivery_id: delivery.deliveryId,
         p_attempt: delivery.attempt,

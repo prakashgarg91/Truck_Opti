@@ -10,6 +10,8 @@ import {
 } from './webhooks'
 import {
   WEBHOOK_EVENT_TYPES as SHARED_TYPES,
+  hostAddressProblem,
+  isPublicAddress,
   mapLimited,
   parseClaim,
   sendDelivery,
@@ -113,6 +115,8 @@ describe('sender helpers', () => {
     secret: 'whsec_' + 'c'.repeat(64),
   }
 
+  const publicDns = async () => ['93.184.216.34']
+
   it('parseClaim keeps only well-formed rows', () => {
     const rows = parseClaim({
       ok: true,
@@ -131,7 +135,7 @@ describe('sender helpers', () => {
       new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
       })
-    expect(await sendDelivery(fetchImpl, delivery, 1_800_000_000, 30)).toEqual({ ok: false, statusCode: null, error: 'timeout' })
+    expect(await sendDelivery(fetchImpl, publicDns, delivery, 1_800_000_000, 30)).toEqual({ ok: false, statusCode: null, error: 'timeout' })
   })
 
   it('mapLimited never runs more than the limit at once and keeps order', async () => {
@@ -147,5 +151,50 @@ describe('sender helpers', () => {
     expect(out).toEqual([2, 4, 6, 8, 10, 12, 14])
     expect(peak).toBeLessThanOrEqual(3)
     expect(await mapLimited([], 3, async () => 1)).toEqual([])
+  })
+
+  it('isPublicAddress refuses private, local and special addresses, including IPv4 inside IPv6', () => {
+    const refused = [
+      '0.0.0.0', '10.0.0.1', '127.0.0.1', '100.64.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255',
+      '192.168.1.1', '192.0.2.5', '198.18.0.1', '198.51.100.7', '203.0.113.9', '224.0.0.1', '255.255.255.255',
+      '::', '::1', '[::1]', '::ffff:10.0.0.1', '::ffff:127.0.0.1', '::ffff:a9fe:a9fe', '::10.0.0.1',
+      '64:ff9b::10.0.0.1', '64:ff9b::a00:1', 'fc00::1', 'fd12:3456::1', 'fe80::1%eth0', 'ff02::1', '2001:db8::1',
+      '2002:a00:1::1', '2001:0:4136:e378::1', '100::1', 'not-an-ip', '1.2.3', '1.2.3.256', '1::2::3', '1:2:3:4:5:6:7:8:9',
+    ]
+    for (const ip of refused) expect(isPublicAddress(ip), ip).toBe(false)
+    const allowed = [
+      '93.184.216.34', '8.8.8.8', '172.32.0.1', '100.128.0.1', '::ffff:93.184.216.34', '::ffff:5db8:d822',
+      '64:ff9b::808:808', '2002:5db8:d822::1', '2606:2800:220:1:248:1893:25c8:1946', '2001:4860:4860::8888',
+      '1:2:3:4:5:6:7:8',
+    ]
+    for (const ip of allowed) expect(isPublicAddress(ip), ip).toBe(true)
+  })
+
+  it('hostAddressProblem refuses a host unless every address is public', async () => {
+    const url = 'https://erp.client.in/h'
+    expect(await hostAddressProblem(async () => ['93.184.216.34'], url)).toBeNull()
+    expect(await hostAddressProblem(async () => ['93.184.216.34', '10.0.0.2'], url)).toBe('private_address')
+    expect(await hostAddressProblem(async () => [], url)).toBe('dns_failed')
+    expect(await hostAddressProblem(async () => { throw new Error('NXDOMAIN') }, url)).toBe('dns_failed')
+    // an IP literal is judged directly, without asking DNS
+    expect(await hostAddressProblem(async () => { throw new Error('unused') }, 'https://[::1]/h')).toBe('private_address')
+  })
+
+  it('sendDelivery never fetches a host that resolves to a private address', async () => {
+    let fetched = 0
+    const fetchImpl = async () => { fetched += 1; return new Response('ok') }
+    expect(await sendDelivery(fetchImpl, async () => ['127.0.0.1'], delivery, 1_800_000_000)).toEqual({
+      ok: false, statusCode: null, error: 'private_address',
+    })
+    expect(await sendDelivery(fetchImpl, async () => [], delivery, 1_800_000_000)).toEqual({
+      ok: false, statusCode: null, error: 'dns_failed',
+    })
+    expect(fetched).toBe(0)
+    expect((await sendDelivery(fetchImpl, publicDns, delivery, 1_800_000_000)).ok).toBe(true)
+  })
+
+  it('names the address errors in plain words', () => {
+    expect(describeDeliveryError('private_address', null)).toBe('The address points to a private network')
+    expect(describeDeliveryError('dns_failed', null)).toBe('The host name could not be found')
   })
 })

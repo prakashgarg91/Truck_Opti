@@ -199,16 +199,21 @@ export default function AgencyWebhooksPage() {
     }
   }, [])
 
+  // Only the newest deliveries request may change what is shown: switching endpoints or hiding the list
+  // makes any answer still on its way stale, so a slow reply for A never lands under B.
+  const deliveriesSeq = useRef(0)
   const fetchDeliveries = useCallback(async (endpointId: string) => {
+    const seq = ++deliveriesSeq.current
     setDeliveriesLoading(true)
     setDeliveriesError(null)
     try {
-      setDeliveries(await agencyWebhooksApi.listDeliveries(endpointId))
+      const rows = await agencyWebhooksApi.listDeliveries(endpointId)
+      if (seq === deliveriesSeq.current) setDeliveries(rows)
     } catch (e) {
       logger.error('[AgencyWebhooksPage] deliveries load failed:', e)
-      setDeliveriesError(toUserFacingErrorMessage(e, 'Failed to load deliveries'))
+      if (seq === deliveriesSeq.current) setDeliveriesError(toUserFacingErrorMessage(e, 'Failed to load deliveries'))
     } finally {
-      setDeliveriesLoading(false)
+      if (seq === deliveriesSeq.current) setDeliveriesLoading(false)
     }
   }, [])
 
@@ -385,7 +390,9 @@ export default function AgencyWebhooksPage() {
 
   const toggleDeliveries = (id: string) => {
     if (deliveriesFor === id) {
+      deliveriesSeq.current += 1
       setDeliveriesFor(null)
+      setDeliveriesLoading(false)
       return
     }
     setDeliveriesFor(id)

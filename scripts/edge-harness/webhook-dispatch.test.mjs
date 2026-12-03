@@ -116,3 +116,42 @@ test('an unrecorded result is counted, and the secret never appears in the respo
   assert.equal(JSON.parse(text).unrecorded, 1)
   assert.ok(!text.includes(EP_SECRET))
 })
+
+test('a host that resolves to a private address is never fetched', async () => {
+  const privateSets = [['127.0.0.1'], ['10.1.2.3'], ['169.254.169.254'], ['::1'], ['::ffff:10.0.0.1'], ['fd00::1'], ['93.184.216.34', '192.168.1.5']]
+  for (const addresses of privateSets) {
+    h.reset({
+      env: ENV,
+      fetch: async () => new Response('ok'),
+      resolveDns: async (_host, type) => addresses.filter((a) => (type === 'A') === !a.includes(':')),
+    })
+    claimWith([delivery()])
+    recordOk()
+    await post()
+    assert.equal(h.fetchCalls.length, 0, addresses.join(','))
+    const [rec] = h.fake.rpcCalls('webhook_delivery_record')
+    assert.equal(rec.args.p_ok, false)
+    assert.equal(rec.args.p_error, 'private_address', addresses.join(','))
+  }
+})
+
+test('a host that cannot be resolved is recorded as dns_failed and not fetched', async () => {
+  const resolvers = [async () => [], async () => { throw new Error('NXDOMAIN') }]
+  for (const resolveDns of resolvers) {
+    h.reset({ env: ENV, fetch: async () => new Response('ok'), resolveDns })
+    claimWith([delivery()])
+    recordOk()
+    await post()
+    assert.equal(h.fetchCalls.length, 0)
+    assert.equal(h.fake.rpcCalls('webhook_delivery_record')[0].args.p_error, 'dns_failed')
+  }
+})
+
+test('a host with only public IPv6 addresses is sent to', async () => {
+  h.reset({ env: ENV, fetch: async () => new Response('ok'), resolveDns: async (_h, type) => (type === 'AAAA' ? ['2606:2800:220:1:248:1893:25c8:1946'] : []) })
+  claimWith([delivery()])
+  recordOk()
+  await post()
+  assert.equal(h.fetchCalls.length, 1)
+  assert.equal(h.fake.rpcCalls('webhook_delivery_record')[0].args.p_ok, true)
+})

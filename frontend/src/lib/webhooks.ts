@@ -87,6 +87,8 @@ export function describeDeliveryError(error: string | null, statusCode: number |
   if (error === 'connection_failed') return 'Could not connect'
   if (error === 'redirect_not_followed') return `Answered with a redirect (${statusCode ?? '3xx'}); redirects are not followed`
   if (error === 'invalid_url') return 'The address is not allowed'
+  if (error === 'private_address') return 'The address points to a private network'
+  if (error === 'dns_failed') return 'The host name could not be found'
   if (error === 'endpoint_revoked') return 'Stopped: the endpoint was revoked'
   if (error === 'no_result') return 'The last try did not report back'
   if (/^HTTP \d{3}$/.test(error)) return `Answered ${error.slice(5)}`

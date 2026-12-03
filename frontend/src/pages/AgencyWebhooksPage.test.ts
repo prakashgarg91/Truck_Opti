@@ -295,4 +295,23 @@ describe('AgencyWebhooksPage', () => {
         expect(q('[role="alert"]')?.textContent).toContain('Growth plan')
         expect(h.toastError).not.toHaveBeenCalled()
     })
+
+    it("a slow deliveries answer for one endpoint never shows under another", async () => {
+        h.listEndpoints.mockResolvedValue([ep('w-1', 'Acme'), ep('w-2', 'Beta')])
+        const row = (id: string, endpoint: string, gr: string) => ({ id, endpoint_id: endpoint, event_type: 'consignment.delivered', status: 'delivered', attempts: 1, next_attempt_at: '2026-12-03T00:00:00Z', last_status_code: 200, last_error: null, created_at: '2026-12-03T00:00:00Z', delivered_at: '2026-12-03T00:00:01Z', grNumber: gr })
+        let finishA: (rows: unknown[]) => void = () => {}
+        h.listDeliveries.mockImplementation((id: string) =>
+            id === 'w-1' ? new Promise((r) => { finishA = r }) : Promise.resolve([row('d-b', 'w-2', 'GR-B')])
+        )
+        await mountPage()
+        await click(button(/Show recent deliveries for Acme/)!)
+        await click(button(/Show recent deliveries for Beta/)!)
+        expect(q('[data-testid="webhooks-delivery-d-b"]')?.textContent).toContain('GR-B')
+        await act(async () => {
+            finishA([row('d-a', 'w-1', 'GR-A')])
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(q('[data-testid="webhooks-delivery-d-a"]')).toBeNull()
+        expect(q('[data-testid="webhooks-delivery-d-b"]')?.textContent).toContain('GR-B')
+    })
 })

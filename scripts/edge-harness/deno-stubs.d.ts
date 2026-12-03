@@ -5,6 +5,7 @@ declare const Deno: {
   env: { get(key: string): string | undefined }
   serve(handler: (req: Request) => Response | Promise<Response>): unknown
   test(name: string, fn: () => void | Promise<void>): void
+  resolveDns(host: string, type: 'A' | 'AAAA'): Promise<string[]>
 }
 
 declare module 'https://deno.land/std@0.168.0/http/server.ts' {
