@@ -6,6 +6,7 @@ import { formatCurrency } from '../utils/formatters'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { agencyRatesApi } from '../services/agencyPortalApi'
+import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
 
 interface RateCard {
   id: string
@@ -23,15 +24,6 @@ interface RateCard {
   notes: string | null
 }
 
-const VEHICLE_LABELS: Record<string, string> = {
-  tata_407: 'Tata 407 (1T)',
-  eicher_14ft: 'Eicher 14ft (3T)',
-  eicher_17ft: 'Eicher 17ft (5T)',
-  ashok_19ft: 'Ashok Leyland 19ft (7T)',
-  bharatbenz_24ft: 'BharatBenz 24ft (10T)',
-  bharatbenz_32ft: 'BharatBenz 32ft (15T)',
-}
-
 const EMPTY_FORM = {
   vehicle_type: 'eicher_14ft',
   origin_city: '',
@@ -47,6 +39,7 @@ const EMPTY_FORM = {
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
 
 export default function AgencyRatesPage() {
+  const vehicleTypes = useVehicleTypes()
   useEffect(() => {
     document.title = 'Rate card - TruckOpti'
   }, [])
@@ -170,7 +163,7 @@ export default function AgencyRatesPage() {
               onChange={e => setForm(f => ({ ...f, vehicle_type: e.target.value }))}
               className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100"
             >
-              {Object.entries(VEHICLE_LABELS).map(([val, label]) => (
+              {vehicleTypes.map(({ code: val, label }) => (
                 <option key={val} value={val}>{label}</option>
               ))}
             </select>
@@ -319,7 +312,7 @@ export default function AgencyRatesPage() {
                 {rate.origin_city} → {rate.dest_city}
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                {VEHICLE_LABELS[rate.vehicle_type] || rate.vehicle_type}
+                {vehicleTypeLabel(rate.vehicle_type)}
               </p>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">

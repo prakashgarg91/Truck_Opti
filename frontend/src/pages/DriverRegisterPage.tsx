@@ -11,16 +11,7 @@ import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
 import { storeAuthReturnTo } from '../utils/authReturnTo'
-
-// Vehicle type options (must match trucks in DB)
-const VEHICLE_TYPES = [
-  { value: 'tata_407', label: 'Tata 407 (1 ton)', capacity: 1 },
-  { value: 'eicher_14ft', label: 'Eicher 14ft (3 ton)', capacity: 3 },
-  { value: 'eicher_17ft', label: 'Eicher 17ft (5 ton)', capacity: 5 },
-  { value: 'ashok_19ft', label: 'Ashok Leyland 19ft (7 ton)', capacity: 7 },
-  { value: 'bharatbenz_24ft', label: 'BharatBenz 24ft (10 ton)', capacity: 10 },
-  { value: 'bharatbenz_32ft', label: 'BharatBenz 32ft (15 ton)', capacity: 15 },
-]
+import { useVehicleTypes } from '../lib/vehicleLabels'
 
 interface FormData {
   // Step 1
@@ -61,6 +52,7 @@ const DOC_KIND: Record<DocField, KycDocKind> = { licence: 'driving_license', rc:
 const DOC_LABEL: Record<DocField, string> = { licence: 'Driving Licence', rc: 'Vehicle RC' }
 
 export default function DriverRegisterPage() {
+  const vehicleTypes = useVehicleTypes()
   useEffect(() => {
     document.title = 'Driver Registration - TruckOpti'
   }, [])
@@ -349,8 +341,8 @@ export default function DriverRegisterPage() {
                   <select value={form.vehicle_type} onChange={set('vehicle_type')}
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:ring-2 focus:ring-primary-500 outline-none text-sm">
                     <option value="">-- Select vehicle type --</option>
-                    {VEHICLE_TYPES.map(v => (
-                      <option key={v.value} value={v.value}>{v.label}</option>
+                    {vehicleTypes.map(v => (
+                      <option key={v.code} value={v.code}>{v.label}</option>
                     ))}
                   </select>
                 </div>

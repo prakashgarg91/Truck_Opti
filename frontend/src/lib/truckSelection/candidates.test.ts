@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG_PAYLOAD_KG, candidateFromAssignableTruck, orderFromJob } from './candidates'
+import { candidateFromAssignableTruck, orderFromJob } from './candidates'
 import { rankTrucks } from './scoreTrucks'
-import { VEHICLE_TYPES } from '../vehicleLabels'
+import { BUILTIN_TRUCK_CATALOG, catalogPayloadKg } from '../truckCatalog'
 
 describe('candidateFromAssignableTruck', () => {
-  it('maps a catalog truck with no recorded payload to the printed tonnage (fallback)', () => {
+  it('maps a catalog truck with no recorded payload to the catalog payload (fallback)', () => {
     const candidate = candidateFromAssignableTruck({
       truckId: 'truck-1',
       vehicleType: 'eicher_14ft',
@@ -17,7 +17,7 @@ describe('candidateFromAssignableTruck', () => {
       type: 'eicher_14ft',
       status: 'available',
       maintenanceBlocked: false,
-      capacityKg: 3000,
+      capacityKg: 4000,
       volumeCbm: null,
       location: null,
       homeBase: null,
@@ -49,25 +49,25 @@ describe('candidateFromAssignableTruck', () => {
         driverName: 'Meera',
         payloadKg,
       })
-      expect(candidate.capacityKg, String(payloadKg)).toBe(3000)
+      expect(candidate.capacityKg, String(payloadKg)).toBe(4000)
     }
   })
 
-  it('a recorded payload rescues a truck whose type has no printed tonnage', () => {
+  it('a recorded payload wins over the catalog payload', () => {
     const candidate = candidateFromAssignableTruck({
       truckId: 'truck-7',
       vehicleType: 'tata_ace',
       rcNumber: 'RC-777',
       driverName: 'Asha',
-      payloadKg: 750,
+      payloadKg: 600,
     })
-    expect(candidate.capacityKg).toBe(750)
+    expect(candidate.capacityKg).toBe(600)
   })
 
-  it('leaves capacity unknown for a catalog code with no printed tonnage and no recorded payload', () => {
+  it('leaves capacity unknown for a code not in the catalog with no recorded payload', () => {
     const candidate = candidateFromAssignableTruck({
       truckId: 'truck-3',
-      vehicleType: 'tata_ace',
+      vehicleType: 'mystery_9ft',
       rcNumber: 'RC-789',
       driverName: 'Asha',
     })
@@ -216,19 +216,23 @@ describe('candidateFromAssignableTruck', () => {
     expect(result.excluded[0].reasons.join(' ')).toContain('Permit expired on 2026-11-01')
   })
 
-  it('has a payload entry for every catalog code that prints a tonnage in its label', () => {
-    for (const option of VEHICLE_TYPES) {
-      const tonnage = /\((\d+)T\)/.exec(option.label)
-      if (tonnage) {
-        expect(CATALOG_PAYLOAD_KG[option.code], option.code).toBe(Number(tonnage[1]) * 1000)
-      }
+  it('takes the fallback payload from the one truck catalog for every code', () => {
+    for (const entry of BUILTIN_TRUCK_CATALOG) {
+      expect(catalogPayloadKg(entry.code), entry.code).toBe(entry.payloadKg)
+      const candidate = candidateFromAssignableTruck({
+        truckId: `t-${entry.code}`,
+        vehicleType: entry.code,
+        rcNumber: 'RC-1',
+        driverName: 'Asha',
+      })
+      expect(candidate.capacityKg, entry.code).toBe(entry.payloadKg)
     }
   })
 
   it('an unknown-capacity truck is excluded by the scorer with an explicit reason', () => {
     const candidate = candidateFromAssignableTruck({
       truckId: 'truck-3',
-      vehicleType: 'tata_ace',
+      vehicleType: 'mystery_9ft',
       rcNumber: 'RC-789',
       driverName: 'Asha',
     })
@@ -237,7 +241,7 @@ describe('candidateFromAssignableTruck', () => {
         weightKg: 500,
         origin: 'Mumbai',
         destination: 'Pune',
-        vehicleType: 'tata_ace',
+        vehicleType: 'mystery_9ft',
         offeredAt: '2026-11-05T12:00:00Z',
       }),
       [candidate]

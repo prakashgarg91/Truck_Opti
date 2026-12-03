@@ -275,20 +275,22 @@ describe('DriverRegisterPage', () => {
         expect(f.pan().value).toBe('ABCDE1234F')
     })
 
-    it('step 2 offers the placeholder plus exactly the six supported vehicle types', async () => {
+    it('step 2 offers the placeholder plus every catalog vehicle type', async () => {
         await gotoStep2()
         const options = Array.from(vehicleSelect().options)
         expect(options.map((o) => o.value)).toEqual([
             '',
+            'tata_ace',
             'tata_407',
             'eicher_14ft',
             'eicher_17ft',
             'ashok_19ft',
             'bharatbenz_24ft',
             'bharatbenz_32ft',
+            'volvo_40ft',
         ])
-        expect(text()).toContain('Tata 407 (1 ton)')
-        expect(text()).toContain('BharatBenz 32ft (15 ton)')
+        expect(text()).toContain('Tata 407 (2.5T)')
+        expect(text()).toContain('BharatBenz 32ft (15T)')
     })
 
     it('blocks step 2 until a vehicle type is selected', async () => {

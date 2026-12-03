@@ -13,6 +13,7 @@ import { formatCurrency } from '../utils/formatters'
 import { indiaCalendarDate } from '../lib/indiaDate'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
+import { vehicleTypeLabel } from '../lib/vehicleLabels'
 
 interface DriverRecord {
   id: string
@@ -54,15 +55,6 @@ interface TripHistory {
     destination: string
     estimated_cost: number
   }
-}
-
-const VEHICLE_LABELS: Record<string, string> = {
-  tata_407: 'Tata 407 (1T)',
-  eicher_14ft: 'Eicher 14ft (3T)',
-  eicher_17ft: 'Eicher 17ft (5T)',
-  ashok_19ft: 'Ashok Leyland 19ft (7T)',
-  bharatbenz_24ft: 'BharatBenz 24ft (10T)',
-  bharatbenz_32ft: 'BharatBenz 32ft (15T)',
 }
 
 /** Shared keyboard-focus styling so every interactive control shows a visible ring (05bf2a23 a11y refresh). */
@@ -868,7 +860,7 @@ export default function DriverDashboardPage() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                {VEHICLE_LABELS[driver.vehicle_type] || driver.vehicle_type}
+                {vehicleTypeLabel(driver.vehicle_type)}
               </p>
               <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                 {driver.home_city} • {driver.total_trips} total trips
