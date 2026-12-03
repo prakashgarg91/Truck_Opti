@@ -14,7 +14,7 @@
  * exactly one "@", a dot after it, and no spaces. Anything else (unset, empty,
  * malformed) falls back to the default below.
  */
-const DEFAULT_SUPPORT_EMAIL = 'prakashgarg91@gmail.com'
+const DEFAULT_SUPPORT_EMAIL = 'support@truckopti.in'
 
 function looksLikeEmail(value: string): boolean {
     const at = value.indexOf('@')

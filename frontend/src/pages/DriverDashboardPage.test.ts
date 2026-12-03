@@ -370,7 +370,7 @@ describe('DriverDashboardPage refresh a11y and states', () => {
         // One in the driver header, one on the active-trip card.
         expect(supportLinks.length).toBeGreaterThanOrEqual(2)
         for (const link of supportLinks) {
-            expect(link.getAttribute('href')).toBe('mailto:prakashgarg91@gmail.com')
+            expect(link.getAttribute('href')).toBe('mailto:support@truckopti.in')
             expect(link.getAttribute('aria-label') || '').toContain('Email support')
         }
         expect(view.querySelector('a[href^="tel:"]')).toBeNull()

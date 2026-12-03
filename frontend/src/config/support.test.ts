@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // The platform support phone number must not come back in any visitor-facing
 // surface. These tests fail if it does.
 const FORBIDDEN_DIGITS = ['99993', '9999352050']
-const DEFAULT_SUPPORT_EMAIL = 'prakashgarg91@gmail.com'
+const DEFAULT_SUPPORT_EMAIL = 'support@truckopti.in'
 const here = dirname(fileURLToPath(import.meta.url))
 const frontendRoot = join(here, '..', '..')
 

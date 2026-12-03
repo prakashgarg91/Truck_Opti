@@ -196,7 +196,7 @@ describe('DriverTripPage refresh states and a11y', () => {
         const back = view.querySelector('button[aria-label="Back to dashboard"]')
         expect(back).not.toBeNull()
         const support = view.querySelector('a[href^="mailto:"]')
-        expect(support?.getAttribute('href')).toBe('mailto:prakashgarg91@gmail.com')
+        expect(support?.getAttribute('href')).toBe('mailto:support@truckopti.in')
         expect(support?.getAttribute('aria-label') || '').toContain('Email support')
         expect(view.querySelector('a[href^="tel:"]')).toBeNull()
     })
