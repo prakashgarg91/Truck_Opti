@@ -20,6 +20,8 @@ export interface PublicTracking {
     agencyName: string
     updatedAt: string
     events: PublicTrackingEvent[]
+    /** The receiver's 4-digit code, only while the goods are on the way; null after delivery. */
+    deliveryCode: string | null
 }
 
 export type PublicTrackingResult =
@@ -49,14 +51,15 @@ function parse(data: unknown): PublicTrackingResult {
     if (envelope.ok === false) return { ok: false, error: envelope.error === 'not_found' ? 'not_found' : 'unavailable' }
     if (envelope.ok !== true) return { ok: false, error: 'unavailable' }
 
-    const { gr_number, status, agency_name, updated_at, events } = envelope
+    const { gr_number, status, agency_name, updated_at, events, delivery_code } = envelope
     if (
         typeof gr_number !== 'string' ||
         typeof status !== 'string' ||
         !PROOF_STATES.has(status) ||
         typeof agency_name !== 'string' ||
         !isTime(updated_at) ||
-        !Array.isArray(events)
+        !Array.isArray(events) ||
+        (delivery_code !== undefined && delivery_code !== null && (typeof delivery_code !== 'string' || !/^[0-9]{4}$/.test(delivery_code)))
     ) {
         return { ok: false, error: 'unavailable' }
     }
@@ -70,7 +73,14 @@ function parse(data: unknown): PublicTrackingResult {
     }
     return {
         ok: true,
-        tracking: { grNumber: gr_number, status: status as ProofState, agencyName: agency_name, updatedAt: updated_at, events: trail },
+        tracking: {
+            grNumber: gr_number,
+            status: status as ProofState,
+            agencyName: agency_name,
+            updatedAt: updated_at,
+            events: trail,
+            deliveryCode: typeof delivery_code === 'string' ? delivery_code : null,
+        },
     }
 }
 

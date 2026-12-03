@@ -52,6 +52,7 @@ const tracking = (overrides: Record<string, unknown> = {}) => ({
         { status: 'picked_up', at: '2026-12-02T10:00:00Z' },
         { status: 'in_transit', at: '2026-12-03T08:00:00Z' },
     ],
+    deliveryCode: null,
     ...overrides,
 })
 
@@ -77,6 +78,20 @@ describe('PublicTrackingPage', () => {
         await act(async () => root!.unmount())
         root = null
         expect(document.head.querySelector('meta[data-public-tracking]')).toBeNull()
+    })
+
+    it('shows the delivery code while the goods are on the way, and none without one', async () => {
+        track.mockResolvedValue({ ok: true, tracking: tracking({ deliveryCode: '0427' }) })
+        await mount()
+        const box = q('[data-testid="public-tracking-delivery-code"]')
+        expect(box?.textContent).toContain('0427')
+        expect(box?.textContent).toContain('only after you have received')
+    })
+
+    it('shows no delivery code box when there is no code', async () => {
+        track.mockResolvedValue({ ok: true, tracking: tracking({ status: 'delivered' }) })
+        await mount()
+        expect(q('[data-testid="public-tracking-delivery-code"]')).toBeNull()
     })
 
     it('flags a reported issue', async () => {

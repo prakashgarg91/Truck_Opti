@@ -18,6 +18,9 @@ const h = vi.hoisted(() => ({
     getTrackingLinkToken: vi.fn(),
     listGoodsInvoices: vi.fn(),
     setGoodsInvoices: vi.fn(),
+    recordDelivery: vi.fn(),
+    getDeliveryProof: vi.fn(),
+    downloadProofPdf: vi.fn(),
     trackingLinkUrl: vi.fn((token: string) => `https://app.example/t/${token}`),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -37,8 +40,15 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
         getTrackingLinkToken: h.getTrackingLinkToken,
         listGoodsInvoices: h.listGoodsInvoices,
         setGoodsInvoices: h.setGoodsInvoices,
+        recordDelivery: h.recordDelivery,
+        getDeliveryProof: h.getDeliveryProof,
     },
     trackingLinkUrl: h.trackingLinkUrl,
+}))
+
+vi.mock('../lib/deliveryProof', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../lib/deliveryProof')>()),
+    downloadProofPdf: h.downloadProofPdf,
 }))
 
 import AgencyConsignmentsPage from './AgencyConsignmentsPage'
@@ -196,7 +206,7 @@ describe('AgencyConsignmentsPage', () => {
         expect(c1).toContain('Mark picked up')
         expect(c1).not.toContain('Raise dispute')
         const c2 = q('[data-testid="consignment-c-2"]')!.textContent!
-        expect(c2).toContain('Mark delivered')
+        expect(c2).toContain('Record delivery')
         expect(c2).toContain('Raise dispute')
         expect(c2).not.toContain('Mark picked up')
         const c3 = q('[data-testid="consignment-c-3"]')!.textContent!
@@ -462,5 +472,79 @@ describe('AgencyConsignmentsPage accessibility', () => {
         await mountPage()
         expect(q('[data-testid="goods-invoices-c-1"]')?.textContent).toContain('INV-9')
         expect(q('[data-testid="goods-invoices-c-2"]')?.textContent).toContain('No invoices on this LR yet.')
+    })
+
+    async function fill(sel: string, value: string) {
+        const el = q(sel) as HTMLInputElement | HTMLTextAreaElement
+        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value)
+            el.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+    }
+    async function submitDelivery() {
+        await act(async () => {
+            q('[data-testid="delivery-c-1-form"]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+    }
+
+    it('records a delivery with the receiver, condition and code, then refetches', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'in_transit', 5)])
+        h.recordDelivery.mockResolvedValue({ ok: true, replay: false, status: 'delivered', version: 6, codeConfirmed: true })
+        await mountPage()
+        await click(button(/^Record delivery/)!)
+        expect(h.recordEvent).not.toHaveBeenCalled()
+        expect(document.activeElement?.id).toBe('delivery-c-1-received-by')
+        await fill('#delivery-c-1-received-by', '  Suresh Kumar ')
+        await fill('#delivery-c-1-code', '12 34')
+        await submitDelivery()
+        expect(h.recordDelivery).toHaveBeenCalledWith(
+            expect.objectContaining({ consignmentId: 'c-1', expectedVersion: 5, receivedBy: 'Suresh Kumar', condition: 'good', note: null, deliveryCode: '1234' })
+        )
+        expect(h.toastSuccess).toHaveBeenCalledWith('Delivery recorded, code confirmed')
+        expect(h.listConsignments).toHaveBeenCalledTimes(2)
+        expect(q('[data-testid="delivery-c-1-form"]')).toBeNull()
+    })
+
+    it('checks the delivery form before sending, and shows a wrong-code refusal', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'in_transit', 5)])
+        h.recordDelivery.mockResolvedValue({ ok: false, error: 'code_incorrect', message: 'That delivery code is wrong. 4 tries left.', attemptsRemaining: 4 })
+        await mountPage()
+        await click(button(/^Record delivery/)!)
+        await submitDelivery()
+        expect(q('[data-testid="delivery-c-1-form"] [role="alert"]')?.textContent).toContain('Enter the name')
+        await fill('#delivery-c-1-received-by', 'Suresh')
+        const damaged = q('input[name="delivery-c-1-condition"][value="damaged"]') as HTMLInputElement
+        await click(damaged as unknown as HTMLButtonElement)
+        await submitDelivery()
+        expect(q('[data-testid="delivery-c-1-form"] [role="alert"]')?.textContent).toContain('what was damaged or short')
+        await fill('#delivery-c-1-note', '2 cartons wet')
+        await fill('#delivery-c-1-code', '12a')
+        await submitDelivery()
+        expect(q('[data-testid="delivery-c-1-form"] [role="alert"]')?.textContent).toContain('4 digits')
+        expect(h.recordDelivery).not.toHaveBeenCalled()
+        await fill('#delivery-c-1-code', '9999')
+        await submitDelivery()
+        expect(h.recordDelivery).toHaveBeenCalledWith(expect.objectContaining({ condition: 'damaged', note: '2 cartons wet', deliveryCode: '9999' }))
+        expect(q('[data-testid="delivery-c-1-form"] [role="alert"]')?.textContent).toContain('4 tries left')
+        expect(q('[data-testid="delivery-c-1-form"]')).not.toBeNull()
+    })
+
+    it('offers the proof of delivery PDF once delivered, and explains a refusal', async () => {
+        h.listConsignments.mockResolvedValue([
+            consignment('c-1', 'o-1', 'delivered'),
+            consignment('c-2', 'o-2', 'in_transit'),
+        ])
+        const proof = { grNumber: 'AGY/2026-27/000001' }
+        h.getDeliveryProof.mockResolvedValueOnce({ ok: true, proof }).mockResolvedValueOnce({ ok: false, error: 'not_found', message: 'This consignment could not be found. Reload to continue.' })
+        await mountPage()
+        expect(q('[data-testid="consignment-proof-button-c-2"]')).toBeNull()
+        const b = q('[data-testid="consignment-proof-button-c-1"]') as HTMLButtonElement
+        await click(b)
+        expect(h.getDeliveryProof).toHaveBeenCalledWith('c-1')
+        expect(h.downloadProofPdf).toHaveBeenCalledWith(proof)
+        await click(b)
+        expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('could not be found')
     })
 })
