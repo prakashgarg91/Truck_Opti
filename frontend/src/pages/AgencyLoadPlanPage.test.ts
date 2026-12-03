@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
     listOrderLines: vi.fn(),
     listTrucks: vi.fn(),
     listPlans: vi.fn(),
+    listSites: vi.fn(),
+    listTariffs: vi.fn(),
     getPlanDetail: vi.fn(),
     savePlan: vi.fn(),
     approvePlan: vi.fn(),
@@ -31,6 +33,8 @@ vi.mock('../services/agencyLoadPlansApi', async () => {
             listOrderLines: h.listOrderLines,
             listTrucks: h.listTrucks,
             listPlans: h.listPlans,
+            listSites: h.listSites,
+            listTariffs: h.listTariffs,
             getPlanDetail: h.getPlanDetail,
             savePlan: h.savePlan,
             approvePlan: h.approvePlan,
@@ -87,6 +91,8 @@ beforeEach(() => {
         truck('t-4', 'MH01-4', null),
     ])
     h.listPlans.mockResolvedValue([])
+    h.listSites.mockResolvedValue([])
+    h.listTariffs.mockResolvedValue([])
     h.getPlanDetail.mockResolvedValue({ loads: [], lines: [], unmet: [] })
 })
 
@@ -223,6 +229,58 @@ describe('AgencyLoadPlanPage', () => {
         await click(button(/Propose plan/))
         expect(q('[data-testid="loadplan-load-t-5"]')).not.toBeNull()
         expect(q('[data-testid="loadplan-unmet"]')).toBeNull()
+    })
+
+    it('names the pickup and drop sites of each load', async () => {
+        h.listSites.mockResolvedValue([
+            { id: 'a0000000-0000', agreement_id: 'ag-1', label: 'Chakan Plant', city: 'Pune' },
+            { id: 'b0000000-0000', agreement_id: 'ag-1', label: 'Delhi', city: 'delhi' },
+        ])
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1', 't-2'])
+        expect(q('[data-testid="loadplan-load-t-2"]')!.textContent).toContain('Chakan Plant, Pune to Delhi')
+    })
+
+    it('prices each load from the client rate card and totals the plan', async () => {
+        h.listDraftOrders.mockResolvedValue([{ ...order('o-1', 'SO-1'), agreement_id: 'ag-1' }, { ...order('o-2', 'SO-2'), agreement_id: 'ag-1' }])
+        h.listSites.mockResolvedValue([
+            { id: 'a0000000-0000', agreement_id: 'ag-1', label: 'Chakan Plant', city: 'Pune' },
+            { id: 'b0000000-0000', agreement_id: 'ag-1', label: 'Okhla DC', city: 'Delhi' },
+        ])
+        h.listTariffs.mockResolvedValue([
+            { id: 'r-1', agreement_id: 'ag-1', origin_label: 'Pune', destination_label: 'Delhi', vehicle_type: 'tata_407',
+              rate_basis: 'per_trip', rate_amount: 42000, effective_from: '2020-01-01', effective_to: null },
+        ])
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1', 't-2'])
+        expect(q('[data-testid="loadplan-freight-t-2"]')!.textContent).toBe("Freight ₹42,000 from the client's rate card (per trip)")
+        expect(q('[data-testid="loadplan-freight-total"]')!.textContent).toBe('Freight from rate cards: ₹42,000')
+    })
+
+    it('says when a load has no rate, and shows no total then', async () => {
+        h.listDraftOrders.mockResolvedValue([{ ...order('o-1', 'SO-1'), agreement_id: 'ag-1' }])
+        h.listSites.mockResolvedValue([
+            { id: 'a0000000-0000', agreement_id: 'ag-1', label: 'Chakan Plant', city: 'Pune' },
+            { id: 'b0000000-0000', agreement_id: 'ag-1', label: 'Okhla DC', city: 'Delhi' },
+        ])
+        h.listTariffs.mockResolvedValue([
+            { id: 'r-1', agreement_id: 'ag-2', origin_label: 'Pune', destination_label: 'Delhi', vehicle_type: null,
+              rate_basis: 'per_trip', rate_amount: 42000, effective_from: '2020-01-01', effective_to: null },
+        ])
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1', 't-2'])
+        expect(q('[data-testid="loadplan-freight-t-2"]')!.textContent).toBe("No rate on the client's rate card for this route and truck")
+        expect(q('[data-testid="loadplan-freight-total"]')).toBeNull()
+    })
+
+    it('shows no freight when the agency has no rate cards, and still plans when sites and rates fail to load', async () => {
+        h.listSites.mockRejectedValue(new UserFacingError('Failed to load sites'))
+        h.listTariffs.mockRejectedValue(new UserFacingError('Failed to load rates'))
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1', 't-2'])
+        expect(q('[role="alert"]')).toBeNull()
+        expect(q('[data-testid="loadplan-load-t-2"]')!.textContent).toContain('Unnamed site to Unnamed site')
+        expect(q('[data-testid="loadplan-freight-t-2"]')).toBeNull()
     })
 
     it('lists a line without a weight as left out', async () => {
