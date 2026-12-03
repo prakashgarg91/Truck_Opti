@@ -9,6 +9,7 @@ import {
     draftFromLine,
     emptyCartonDraft,
     labelLines,
+    labelBarcodeText,
     labelsFileName,
     lineText,
     parseCartonsRead,
@@ -164,6 +165,22 @@ describe('labels', () => {
         expect(measure(size)).toBeLessThanOrEqual(width)
         expect(fitFontSize(() => 1000, width, COUNTER_SIZES)).toBe(16)
         expect(fitFontSize(() => 1, width, COUNTER_SIZES)).toBe(32)
+    })
+
+    it('prints a scannable barcode of the LR and carton number on every label', async () => {
+        expect(labelBarcodeText(' AGY/2026-27/000123 ', 4)).toBe('AGY/2026-27/000123#4')
+        const read = parseCartonsRead(envelope())!
+        const doc = await buildLabelsPdf(read)
+        const text = new TextDecoder('latin1').decode(new Uint8Array(doc.output('arraybuffer')))
+        for (const n of [1, 2, 3]) expect(text).toContain(`(${labelBarcodeText(read.grNumber, n)})`)
+        // One filled rectangle per bar: start B alone has three bars, so a page carries many more.
+        const fills = text.match(/ re\s*\n?f\b/g) ?? []
+        expect(fills.length).toBeGreaterThan(3 * 20)
+    })
+
+    it('refuses an LR number too long to scan rather than printing thin bars', async () => {
+        const read = parseCartonsRead(envelope({ gr_number: 'X'.repeat(40) }))!
+        await expect(buildLabelsPdf(read)).rejects.toThrow(/too long to print as a barcode/)
     })
 
     it('refuses to build labels when there are no cartons', async () => {

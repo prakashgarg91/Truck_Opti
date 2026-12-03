@@ -1,5 +1,6 @@
 import type { ProofState } from './grLr'
 import { UserFacingError } from '../utils/userFacingError'
+import { QUIET_MODULES, code128Bars, code128Modules } from './code128'
 
 // #70: master and child cartons. The LR is the master; its cartons are numbered 1 of N to N of N so
 // each box carries its own label. Staff enter lines of identical boxes, not one row per box.
@@ -296,6 +297,11 @@ export function labelLines(read: CartonsRead, label: CartonLabel): { heading: st
     return { heading: `${label.number} of ${label.of}`, lines }
 }
 
+/** What a carton's barcode holds: the LR number and the carton's number, e.g. AGY/2026-27/000123#4 */
+export function labelBarcodeText(grNumber: string, number: number): string {
+    return `${grNumber.trim()}#${number}`
+}
+
 /** A safe file name, e.g. Labels-AGY-2026-27-000123.pdf */
 export function labelsFileName(grNumber: string): string {
     const safe = grNumber.replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
@@ -309,6 +315,8 @@ type PdfDoc = {
     text: (text: string | string[], x: number, y: number) => unknown
     getTextWidth: (text: string) => number
     line: (x1: number, y1: number, x2: number, y2: number) => unknown
+    rect: (x: number, y: number, w: number, h: number, style: string) => unknown
+    setFillColor: (r: number, g: number, b: number) => unknown
     splitTextToSize: (text: string, width: number) => string[]
     addPage: (format?: number[], orientation?: string) => unknown
     save: (name: string) => unknown
@@ -327,6 +335,26 @@ export function fitFontSize(measure: (size: number) => number, width: number, si
 
 /** 4 × 6 inch label pages, one carton each, for a thermal label printer or plain paper. */
 const LABEL_MM: [number, number] = [101.6, 152.4]
+
+/** Bars narrower than this (mm) don't scan reliably off a 203 dpi thermal printer. */
+export const MIN_MODULE_MM = 0.25
+/** Height of the bars, and the strip kept free for them and their caption at the foot of the label. */
+const BARCODE_HEIGHT_MM = 16
+const BARCODE_BLOCK_MM = BARCODE_HEIGHT_MM + 8
+
+/** Draws a Code 128 barcode across `width`, quiet zones included. Refuses rather than print bars too thin to scan. */
+function drawBarcode(doc: PdfDoc, text: string, x: number, y: number, width: number): void {
+    const modules = code128Modules(text)
+    if (!modules) throw new UserFacingError('This LR number cannot be printed as a barcode.')
+    const module = width / (modules.length + 2 * QUIET_MODULES)
+    if (module < MIN_MODULE_MM) throw new UserFacingError('This LR number is too long to print as a barcode on a 4 × 6 inch label.')
+    const start = x + QUIET_MODULES * module
+    doc.setFillColor(0, 0, 0)
+    for (const [at, run] of code128Bars(modules)) doc.rect(start + at * module, y, run * module, BARCODE_HEIGHT_MM, 'F')
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9)
+    doc.text(text, x + (width - doc.getTextWidth(text)) / 2, y + BARCODE_HEIGHT_MM + 5)
+}
 
 export async function buildLabelsPdf(read: CartonsRead): Promise<PdfDoc> {
     const labels = cartonLabels(read.lines)
@@ -366,7 +394,7 @@ export async function buildLabelsPdf(read: CartonsRead): Promise<PdfDoc> {
         y += 7
         doc.setFont('helvetica', 'normal')
         // Every detail must print: use the largest size at which all of them fit, or refuse.
-        const room = LABEL_MM[1] - 6 - y
+        const room = LABEL_MM[1] - 6 - BARCODE_BLOCK_MM - y
         let placed: { size: number; step: number; wrapped: string[][] } | null = null
         for (const size of [11, 10, 9, 8, 7]) {
             doc.setFontSize(size)
@@ -384,6 +412,7 @@ export async function buildLabelsPdf(read: CartonsRead): Promise<PdfDoc> {
             doc.text(w, left, y)
             y += w.length * placed.step + 1.5
         }
+        drawBarcode(doc, labelBarcodeText(read.grNumber, label.number), left, LABEL_MM[1] - 6 - BARCODE_BLOCK_MM + 2, width)
     })
     return doc
 }
