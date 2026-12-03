@@ -233,7 +233,7 @@ describe('AgencyRatesPage', () => {
 
         const card = cards()[0]
         expect(card.textContent).toContain('Mumbai → Pune')
-        expect(card.textContent).toContain('Eicher 14ft (3T)')
+        expect(card.textContent).toContain('Eicher 14ft (4T)')
         expect(card.textContent).toContain('₹25/km')
         expect(card.textContent).toContain('₹12,980 flat')
         expect(card.textContent).toContain('1000–3000 kg')
@@ -243,12 +243,13 @@ describe('AgencyRatesPage', () => {
         expect(text()).toContain('1 active rates')
     })
 
-    it('an inactive card dims, falls back to the raw vehicle code and defaults min weight to 0', async () => {
+    it('an inactive card dims, shows Other truck type for an unknown code and defaults min weight to 0', async () => {
         await mountPage()
 
         const card = cards()[1]
         expect(card.textContent).toContain('Delhi → Jaipur')
-        expect(card.textContent).toContain('custom_truck')
+        expect(card.textContent).toContain('Other truck type')
+        expect(card.textContent).not.toContain('custom_truck')
         expect(card.textContent).toContain('₹8,000 flat')
         expect(card.textContent).not.toContain('/km')
         expect(card.textContent).toContain('0–5000 kg')
@@ -258,7 +259,7 @@ describe('AgencyRatesPage', () => {
         expect(text()).toContain('1 active rates')
     })
 
-    it('Add Rate opens a form with nine labelled fields and the six vehicle types', async () => {
+    it('Add Rate opens a form with nine labelled fields and every catalog vehicle type', async () => {
         await mountPage()
         await openForm()
 
@@ -281,11 +282,11 @@ describe('AgencyRatesPage', () => {
 
         const select = field(/^Vehicle Type$/) as HTMLSelectElement
         expect(Array.from(select.options).map((o) => o.value)).toEqual([
-            'tata_407', 'eicher_14ft', 'eicher_17ft', 'ashok_19ft', 'bharatbenz_24ft', 'bharatbenz_32ft',
+            'tata_ace', 'tata_407', 'eicher_14ft', 'eicher_17ft', 'ashok_19ft', 'bharatbenz_24ft', 'bharatbenz_32ft', 'volvo_40ft',
         ])
         expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-            'Tata 407 (1T)', 'Eicher 14ft (3T)', 'Eicher 17ft (5T)', 'Ashok Leyland 19ft (7T)',
-            'BharatBenz 24ft (10T)', 'BharatBenz 32ft (15T)',
+            'Tata Ace (750 kg)', 'Tata 407 (2.5T)', 'Eicher 14ft (4T)', 'Eicher 17ft (6T)', 'Ashok Leyland 19ft (7T)',
+            'BharatBenz 24ft (9T)', 'BharatBenz 32ft (15T)', 'Volvo 40ft Container (25T)',
         ])
         expect(select.value).toBe('eicher_14ft')
     })

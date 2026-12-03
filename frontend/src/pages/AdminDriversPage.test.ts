@@ -241,7 +241,7 @@ describe('AdminDriversPage', () => {
         expect(q('.text-primary-700')?.textContent).toBe('R')
         expect(q('span.bg-amber-100')?.textContent).toBe('pending')
         expect(text()).toContain('9876543210')
-        expect(text()).toContain('Tata 407 (1T)')
+        expect(text()).toContain('Tata 407 (2.5T)')
         expect(text()).toContain('Jan 2026')
         expect(text()).toContain('📍 Jaipur')
         expect(text()).toContain('PAN: ABCDE1234F')
@@ -252,10 +252,11 @@ describe('AdminDriversPage', () => {
         expect(exact('Suspend')).toHaveLength(0)
     })
 
-    it('renders an unknown vehicle type as its raw code', async () => {
+    it('renders an unknown vehicle type as Other truck type, never the raw code', async () => {
         h.getDriversByStatus.mockResolvedValue([{ ...PENDING_RAM, vehicle_type: 'custom_trike' }])
         await mountPage()
-        expect(text()).toContain('custom_trike')
+        expect(text()).toContain('Other truck type')
+        expect(text()).not.toContain('custom_trike')
         expect(text()).not.toContain('Tata 407')
     })
 
@@ -497,7 +498,7 @@ describe('AdminDriversPage', () => {
             expect(csv.startsWith('"Name","Phone","Vehicle Type","Home City"')).toBe(true)
             expect(csv).not.toContain('PAN')
             expect(csv).not.toContain('ABCDE1234F')
-            expect(csv).toContain('"Ramesh Kumar","9876543210","Tata 407 (1T)","Jaipur"')
+            expect(csv).toContain('"Ramesh Kumar","9876543210","Tata 407 (2.5T)","Jaipur"')
             expect(csv).toContain('"Sita Devi"')
             expect(csv).toContain('"pending"')
             // audit DR1: no bank, IFSC, UPI or Aadhaar columns or values leave the screen in a CSV

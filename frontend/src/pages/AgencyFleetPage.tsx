@@ -12,7 +12,7 @@ import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
-import { VEHICLE_TYPES, vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
 
 type FleetStatusFilter = 'all' | 'available' | 'on_trip' | 'maintenance'
 
@@ -61,6 +61,7 @@ function firstDocAlert(truck: FleetVehicle): string | null {
 }
 
 export default function AgencyFleetPage() {
+  const vehicleTypes = useVehicleTypes()
   useEffect(() => {
     document.title = 'Fleet Management - TruckOpti'
   }, [])
@@ -253,7 +254,7 @@ export default function AgencyFleetPage() {
               onChange={e => setAddForm(f => ({ ...f, vehicle_type: e.target.value }))}
               className={`w-full min-h-[44px] border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
             >
-              {VEHICLE_TYPES.map(({ code: val, label }) => (
+              {vehicleTypes.map(({ code: val, label }) => (
                 <option key={val} value={val}>{label}</option>
               ))}
             </select>

@@ -674,7 +674,7 @@ describe('DriverDashboardPage loading, empty and status states', () => {
     it('the vehicle card maps the vehicle code to its label and shows the home city', async () => {
         h.getByUserId.mockResolvedValue({ ...DRIVER, vehicle_type: 'bharatbenz_24ft' })
         const view = await mountWithRoutes()
-        await waitFor(() => (view.textContent || '').includes('BharatBenz 24ft (10T)'), 'vehicle label')
+        await waitFor(() => (view.textContent || '').includes('BharatBenz 24ft (9T)'), 'vehicle label')
         expect(view.textContent || '').toContain('Delhi • 2 total trips')
         expect(view.textContent || '').not.toContain('bharatbenz_24ft')
     })

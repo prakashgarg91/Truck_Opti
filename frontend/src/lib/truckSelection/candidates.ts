@@ -1,20 +1,12 @@
+import { catalogPayloadKg } from '../truckCatalog'
 import { DEFAULT_TRIP_HOURS, type TruckCandidate, type TruckOrder } from './scoreTrucks'
 
 /**
- * Rated payload per catalog vehicle code, in kg, taken from the tonnage printed
- * in lib/vehicleLabels.ts (for example "Eicher 14ft (3T)"). Used ONLY when the truck
- * has no recorded payload_kg. A code with no printed tonnage is absent, so its
- * capacity is unknown and the scorer excludes it with a reason.
+ * Rated payload per catalog vehicle code comes from the one truck catalog
+ * (lib/truckCatalog.ts, the cloud public.trucks table). It is used ONLY when the
+ * truck has no recorded payload_kg. An unknown code has no catalog payload, so
+ * its capacity is unknown and the scorer excludes it with a reason.
  */
-export const CATALOG_PAYLOAD_KG: Readonly<Record<string, number>> = {
-  tata_407: 1000,
-  eicher_14ft: 3000,
-  eicher_17ft: 5000,
-  ashok_19ft: 7000,
-  bharatbenz_24ft: 10000,
-  bharatbenz_32ft: 15000,
-  volvo_40ft: 25000,
-}
 
 export interface AssignableTruckWindow {
   readonly start: string
@@ -69,7 +61,7 @@ export function candidateFromAssignableTruck(input: AssignableTruckInput): Truck
     type,
     status,
     maintenanceBlocked,
-    capacityKg: recordedPayload ?? (type ? (CATALOG_PAYLOAD_KG[type] ?? null) : null),
+    capacityKg: recordedPayload ?? (type ? catalogPayloadKg(type) : null),
     volumeCbm: null,
     location: null,
     homeBase: null,
