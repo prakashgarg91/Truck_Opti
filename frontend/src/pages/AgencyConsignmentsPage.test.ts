@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
     recordEvent: vi.fn(),
     getQrToken: vi.fn(),
     getTrackingLinkToken: vi.fn(),
+    listGoodsInvoices: vi.fn(),
+    setGoodsInvoices: vi.fn(),
     trackingLinkUrl: vi.fn((token: string) => `https://app.example/t/${token}`),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -33,6 +35,8 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
         recordEvent: h.recordEvent,
         getQrToken: h.getQrToken,
         getTrackingLinkToken: h.getTrackingLinkToken,
+        listGoodsInvoices: h.listGoodsInvoices,
+        setGoodsInvoices: h.setGoodsInvoices,
     },
     trackingLinkUrl: h.trackingLinkUrl,
 }))
@@ -87,6 +91,7 @@ beforeEach(() => {
     h.listConsignments.mockResolvedValue([])
     h.listEvents.mockResolvedValue([])
     h.listOrderRoutes.mockResolvedValue([])
+    h.listGoodsInvoices.mockResolvedValue({ revisions: new Map(), invoices: new Map() })
 })
 
 afterEach(async () => {
@@ -440,5 +445,22 @@ describe('AgencyConsignmentsPage accessibility', () => {
         expect(document.activeElement).toBe(q('#dispute-note-c-1'))
         await click(button(/Keep as is/)!)
         expect(document.activeElement).toBe(trigger)
+    })
+
+    it('keeps the page working when invoices cannot be loaded, and shows saved invoices per GR', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'in_transit'), consignment('c-2', 'o-2', 'created')])
+        h.listGoodsInvoices.mockRejectedValueOnce(new UserFacingError('Failed to load invoices'))
+        await mountPage()
+        expect(q('[data-testid="consignment-c-1"]')).not.toBeNull()
+        expect(q('[data-testid="goods-invoices-c-1"]')?.textContent).toContain('Invoices could not be loaded')
+        h.listGoodsInvoices.mockResolvedValueOnce({
+            revisions: new Map([['c-1', 1], ['c-2', 0]]),
+            invoices: new Map([['c-1', [{ invoiceNumber: 'INV-9', invoiceDate: null, invoiceValue: 1000, ewayBillNumber: null, packages: null }]]]),
+        })
+        if (root) await act(async () => root!.unmount())
+        container?.remove()
+        await mountPage()
+        expect(q('[data-testid="goods-invoices-c-1"]')?.textContent).toContain('INV-9')
+        expect(q('[data-testid="goods-invoices-c-2"]')?.textContent).toContain('No invoices on this LR yet.')
     })
 })

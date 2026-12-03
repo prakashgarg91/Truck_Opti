@@ -981,15 +981,40 @@ isOneToOne: false
       referencedColumns: ["id", "agency_id"]
     }
                   ]
-                },"agency_consignments": {
+                },"agency_consignment_goods_invoices": {
                   Row: {
-                    "agency_id": string,"created_at": string,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
+                    "agency_id": string,"consignment_id": string,"created_at": string,"eway_bill_number": string | null,"id": string,"invoice_date": string | null,"invoice_number": string,"invoice_value": number,"packages": number | null,"position": number
                   }
                   Insert: {
-                    "agency_id": string,"created_at"?: string,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"consignment_id": string,"created_at"?: string,"eway_bill_number"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_number": string,"invoice_value": number,"packages"?: number | null,"position": number
                   }
                   Update: {
-                    "agency_id"?: string,"created_at"?: string,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"consignment_id"?: string,"created_at"?: string,"eway_bill_number"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_number"?: string,"invoice_value"?: number,"packages"?: number | null,"position"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_consignment_goods_invoices_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_consignment_goods_invoices_consignment_fk"
+      columns: ["consignment_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_consignments"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_consignments": {
+                  Row: {
+                    "agency_id": string,"created_at": string,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
+                  }
+                  Insert: {
+                    "agency_id": string,"created_at"?: string,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "agency_id"?: string,"created_at"?: string,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2245,6 +2270,9 @@ isOneToOne: false
                            },
 "agency_consignment_qr":
 { Args: { "p_consignment_id": string }; Returns: Json
+                           },
+"agency_consignment_set_goods_invoices":
+{ Args: { "p_consignment_id": string,"p_expected_revision": number,"p_invoices": Json }; Returns: Json
                            },
 "agency_consignment_tracking_link":
 { Args: { "p_consignment_id": string }; Returns: Json
