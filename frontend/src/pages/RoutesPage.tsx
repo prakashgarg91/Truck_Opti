@@ -162,9 +162,21 @@ export default function RoutesPage() {
       const names = formData.destinations.filter(d => d.trim() !== '')
       // Road distances are tried first when a routing server is configured. Any failure falls back
       // to the straight-line estimate, and the preview says which source was used.
+      // Wait for the PIN code table (loaded once per session) so a preview is never built from city
+      // names alone and then left saveable after PIN code points arrive. If it cannot load, stops
+      // are placed by city names only, as before.
+      const table =
+        pincodeTable ??
+        (await loadPincodeTable().catch((error: unknown) => {
+          logger.error('PIN code table failed to load:', error)
+          return null
+        }))
+      if (request !== previewRequest.current) return
+      if (table && !pincodeTable) setPincodeTable(table)
+      const locateNow = placeLocator(table)
       let road: RoadMatrix | undefined
       let source: OptimisedPreview['source'] = 'estimate'
-      const stops = locateStops(formData.start_location, names, locate)
+      const stops = locateStops(formData.start_location, names, locateNow)
       if (roadProvider && stops.startPoint && stops.points.length > 0) {
         const roadResult = await roadProvider.matrix([stops.startPoint, ...stops.points])
         if (roadResult.ok) {
@@ -179,7 +191,7 @@ export default function RoutesPage() {
         returnToStart,
         names,
         source,
-        result: orderStops({ start: formData.start_location, destinations: names, returnToStart, road, locate }),
+        result: orderStops({ start: formData.start_location, destinations: names, returnToStart, road, locate: locateNow }),
       })
     } catch (error) {
       logger.error('Optimization failed:', error)
