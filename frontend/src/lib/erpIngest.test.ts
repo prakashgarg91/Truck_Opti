@@ -107,6 +107,14 @@ describe('mapErpOutcome', () => {
   it('maps the other typed refusals', () => {
     expect(ok({ ok: false, error: 'connection_not_active' }).status).toBe(403)
     expect(ok({ ok: false, error: 'agency_not_operational' }).status).toBe(403)
+    expect(ok({ ok: false, error: 'subscription_read_only', code: 'SB002' })).toMatchObject({
+      status: 403,
+      body: { ok: false, error: 'subscription_read_only' },
+    })
+    expect(ok({ ok: false, error: 'subscription_feature_not_in_plan', code: 'SB004' })).toMatchObject({
+      status: 403,
+      body: { ok: false, error: 'subscription_feature_not_in_plan' },
+    })
     expect(ok({ ok: false, error: 'payload_too_large' }).status).toBe(413)
     expect(ok({ ok: false, error: 'event_id_reused' }).status).toBe(409)
     for (const code of ['event_id_required', 'no_lines', 'too_many_lines']) expect(ok({ ok: false, error: code }).status).toBe(400)
@@ -116,6 +124,10 @@ describe('mapErpOutcome', () => {
 
   it('subscription refusals are 403, other database errors are retryable 500 without details', () => {
     expect(mapErpOutcome({ data: null, error: { code: 'SB001', message: 'limit secret-ish' } })).toMatchObject({
+      status: 403,
+      body: { error: 'subscription_limit' },
+    })
+    expect(mapErpOutcome({ data: null, error: { code: 'SB004', message: 'feature' } })).toMatchObject({
       status: 403,
       body: { error: 'subscription_limit' },
     })

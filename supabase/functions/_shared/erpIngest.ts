@@ -92,10 +92,19 @@ export interface ErpHttpDecision {
 
 /** Codes the SQL returns for a request the ERP can fix: 400. */
 const BAD_REQUEST_CODES = new Set(['event_id_required', 'no_lines', 'too_many_lines'])
-/** Business refusals that are not a transient failure: 403. */
-const FORBIDDEN_CODES = new Set(['connection_not_active', 'agency_not_operational'])
-/** Subscription guard SQLSTATEs raised by agency_order_import (limit, read-only, dispatch). */
-const SUBSCRIPTION_SQLSTATES = new Set(['SB001', 'SB002', 'SB003'])
+/**
+ * Business refusals that are not a transient failure: 403. The two subscription codes are the
+ * typed answers erp_event_ingest gives when the plan is read-only or has no ERP feature; a retry
+ * cannot help until the owner fixes the plan.
+ */
+const FORBIDDEN_CODES = new Set([
+  'connection_not_active',
+  'agency_not_operational',
+  'subscription_read_only',
+  'subscription_feature_not_in_plan',
+])
+/** Subscription guard SQLSTATEs raised by agency_order_import (limit, read-only, dispatch, feature). */
+const SUBSCRIPTION_SQLSTATES = new Set(['SB001', 'SB002', 'SB003', 'SB004'])
 
 /**
  * Maps the RPC outcome to one HTTP answer.

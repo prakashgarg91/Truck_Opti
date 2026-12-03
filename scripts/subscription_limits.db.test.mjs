@@ -860,17 +860,20 @@ postCase('B60. staff: 1 active and nothing pending leaves room for one more', as
 })
 
 postCase('B61. staff: a revoked membership is not counted', async () => {
+  // 2 active + 1 revoked: counted correctly a third seat fits (3 of 3); counting the revoked
+  // membership would make it 4 and refuse, so a wrong count fails this case.
   const { agency } = await enforcedAgency('s2-st-revoked')
   await seedStaff(agency, nx('s2-rev'), 'viewer', 'revoked')
-  await addActiveStaff(agency, 1)
-  expectAllowed(await guard(agency, 'staff_add', 1), 'staff_add 1 active + 1 revoked -> 2')
+  await addActiveStaff(agency, 2)
+  expectAllowed(await guard(agency, 'staff_add', 1), 'staff_add 2 active + 1 revoked -> 3')
 })
 
 postCase('B62. staff: an expired invitation is not counted (only pending counts)', async () => {
+  // 2 active + 1 expired invite: the same edge as B61, so counting the expired invite fails it.
   const { owner, agency } = await enforcedAgency('s2-st-expinv')
-  await addActiveStaff(agency, 1)
+  await addActiveStaff(agency, 2)
   await addInvites(agency, owner, 1, 'expired')
-  expectAllowed(await guard(agency, 'staff_add', 1), 'staff_add 1 active + 1 expired invite -> 2')
+  expectAllowed(await guard(agency, 'staff_add', 1), 'staff_add 2 active + 1 expired invite -> 3')
 })
 
 postCase('B63. staff: 3 active of 3 is refused with SB001 for a fourth', async () => {
