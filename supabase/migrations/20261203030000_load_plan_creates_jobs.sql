@@ -328,7 +328,10 @@ BEGIN
       v_origin, v_destination, 'pending', v_load.total_kg, v_load.vehicle_type, v_load.rc_number,
       (v_pickup_from AT TIME ZONE 'Asia/Kolkata')::date,
       left(format('Load plan %s (version %s), load %s', v_plan.name, v_plan.plan_version, v_seq), 500),
-      auth.uid()
+      -- No personal owner: shipments RLS and revoke_agency_for_shipment treat created_by as the
+      -- customer, so naming the approving dispatcher would give them access that outlives their
+      -- agency membership. The agency reaches these rows through its job and consent instead.
+      NULL
     )
     RETURNING id INTO v_shipment;
 

@@ -413,7 +413,7 @@ async function main() {
       expect(Number(j.weight_kg) === Number(j.load_kg) && Number(j.load_kg) > 0, `weight ${j.weight_kg} vs ${j.load_kg}`)
       expect(j.shipment_status === 'pending' && Number(j.total_weight) === Number(j.load_kg), `shipment ${short(j)}`)
       expect(j.origin === 'Okhla Warehouse' && j.destination === 'Pune Depot', `route ${j.origin} -> ${j.destination}`)
-      expect(j.created_by === dispatcherA, 'consignment not created by the approver')
+      expect(j.created_by === null, 'consignment must have no personal owner (agency-scoped only)')
       expect(typeof j.lr_number === 'string' && j.lr_number.length > 0, 'no LR number')
       expect(/^LP-[0-9A-F]{12}$/.test(j.shipment_ref), `shipment ref ${j.shipment_ref}`)
       expect(['DL01AB1234', 'DL01AB5678'].includes(j.vehicle_number), `vehicle ${j.vehicle_number}`)
@@ -523,6 +523,26 @@ async function main() {
       }
     })
     expect(/permission denied/i.test(outcome), `delete outcome: ${outcome}`)
+  })
+
+  await gatedCase('J10. the approving dispatcher gets no personal hold on the generated consignments', async () => {
+    const shipmentIds = (await su(`SELECT shipment_id FROM public.agency_load_plan_jobs`)).rows.map((r) => r.shipment_id)
+    expect(shipmentIds.length > 0, 'no generated consignments to check')
+    const seen = await asActor(dispatcherA, async () =>
+      (await db.query(`SELECT id FROM public.shipments WHERE id = ANY($1::uuid[])`, [shipmentIds])).rows.length)
+    expect(seen === 0, `dispatcher reads ${seen} generated consignments directly`)
+    const updated = await asActor(dispatcherA, async () =>
+      (await db.query(`UPDATE public.shipments SET goods_description = 'x' WHERE id = ANY($1::uuid[]) RETURNING id`, [shipmentIds])).rows.length)
+    expect(updated === 0, `dispatcher updated ${updated} generated consignments directly`)
+    const revoke = await asActor(dispatcherA, async () => {
+      try {
+        await db.query(`SELECT public.revoke_agency_for_shipment($1, $2)`, [shipmentIds[0], agencyA])
+        return 'allowed'
+      } catch (error) {
+        return firstLine(error)
+      }
+    })
+    expect(/not found or access denied/i.test(revoke), `revoke outcome: ${revoke}`)
   })
 
   const passed = results.filter((r) => r.pass).length
