@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Copy, FilePlus2, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, Copy, FilePlus2, Link2, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { logger } from '../utils/logger'
@@ -10,6 +10,7 @@ import {
   type ConsignmentRow,
   type OrderRoute,
   type OrderRow,
+  trackingLinkUrl,
 } from '../services/agencyConsignmentsApi'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
@@ -136,6 +137,10 @@ export default function AgencyConsignmentsPage() {
   const [qr, setQr] = useState<{ id: string; payload: string } | null>(null)
   const [qrBusy, setQrBusy] = useState<string | null>(null)
   const [qrMessage, setQrMessage] = useState<{ id: string; text: string } | null>(null)
+  // Public tracking link (#70): fetched on demand, copied, and shown so it can be copied by hand.
+  const [trackingLink, setTrackingLink] = useState<{ id: string; url: string } | null>(null)
+  const [linkBusy, setLinkBusy] = useState<string | null>(null)
+  const [linkMessage, setLinkMessage] = useState<{ id: string; text: string } | null>(null)
 
   const fetchAll = useCallback(async () => {
     try {
@@ -277,6 +282,31 @@ export default function AgencyConsignmentsPage() {
       setQrMessage({ id: c.id, text: toUserFacingErrorMessage(e, 'Failed to load the QR code') })
     } finally {
       setQrBusy(null)
+    }
+  }
+
+  const handleTrackingLink = async (c: ConsignmentRow) => {
+    setLinkBusy(c.id)
+    setLinkMessage(null)
+    try {
+      const result = await agencyConsignmentsApi.getTrackingLinkToken(c.id)
+      if (!result.ok) {
+        setLinkMessage({ id: c.id, text: result.message })
+        return
+      }
+      const url = trackingLinkUrl(result.token)
+      setTrackingLink({ id: c.id, url })
+      try {
+        await navigator.clipboard.writeText(url)
+        toast.success('Tracking link copied')
+      } catch (e) {
+        logger.error('[AgencyConsignmentsPage] tracking link copy failed:', e)
+      }
+    } catch (e) {
+      logger.error('[AgencyConsignmentsPage] tracking link failed:', e)
+      setLinkMessage({ id: c.id, text: toUserFacingErrorMessage(e, 'Failed to load the tracking link') })
+    } finally {
+      setLinkBusy(null)
     }
   }
 
@@ -535,7 +565,38 @@ export default function AgencyConsignmentsPage() {
                       <QrCode size={16} aria-hidden="true" />
                       {qrBusy === c.id ? 'Loading…' : 'Show QR'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTrackingLink(c)}
+                      disabled={linkBusy !== null}
+                      aria-label={`Copy tracking link for ${c.gr_number}`}
+                      data-testid={`consignment-tracking-link-button-${c.id}`}
+                      className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 disabled:opacity-60 ${FOCUS_RING}`}
+                    >
+                      <Link2 size={16} aria-hidden="true" />
+                      {linkBusy === c.id ? 'Loading…' : 'Copy tracking link'}
+                    </button>
                   </div>
+
+                  {linkMessage?.id === c.id && (
+                    <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{linkMessage.text}</p>
+                  )}
+
+                  {trackingLink?.id === c.id && (
+                    <div data-testid={`consignment-tracking-link-${c.id}`} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <label htmlFor={`tracking-link-${c.id}`} className="text-sm font-medium text-slate-900">
+                        Tracking link to share with your client
+                      </label>
+                      <input
+                        id={`tracking-link-${c.id}`}
+                        readOnly
+                        value={trackingLink.url}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-900"
+                      />
+                      <p className="text-xs text-slate-600">Anyone with this link sees the GR number, status and your company name. It shows no addresses, notes or amounts.</p>
+                    </div>
+                  )}
 
                   {qrMessage?.id === c.id && (
                     <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{qrMessage.text}</p>

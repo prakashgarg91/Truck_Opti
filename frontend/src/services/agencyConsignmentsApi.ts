@@ -72,6 +72,11 @@ export type QrResult =
     | { ok: true; token: string }
     | { ok: false; error: ConsignmentErrorCode; message: string }
 
+/** Token of the public tracking link /t/<token> (#70). Dispatcher, fleet manager or owner only. */
+export type TrackingLinkResult =
+    | { ok: true; token: string }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
 const ERROR_MESSAGES: Readonly<Record<Exclude<ConsignmentErrorCode, 'unknown'>, string>> = Object.freeze({
     forbidden_scope: 'Your role does not allow this action. Ask the agency owner for dispatcher access.',
     key_too_long: 'This request could not be sent. Reload the page and try again.',
@@ -295,4 +300,20 @@ export const agencyConsignmentsApi = {
         }
         return refusal(envelope, fallback)
     },
+
+    async getTrackingLinkToken(consignmentId: string): Promise<TrackingLinkResult> {
+        const fallback = 'Failed to load the tracking link'
+        const envelope = await callRpc('agency_consignment_tracking_link', { p_consignment_id: consignmentId }, fallback)
+        if (envelope.ok === true) {
+            const token = envelope.tracking_token
+            if (typeof token === 'string' && /^[0-9a-f]{64}$/.test(token)) return { ok: true, token }
+            throw new UserFacingError(fallback)
+        }
+        return refusal(envelope, fallback)
+    },
+}
+
+/** The public tracking address for a token, on the site the agency is using now. */
+export function trackingLinkUrl(token: string, origin: string = window.location.origin): string {
+    return `${origin.replace(/\/+$/, '')}/t/${token}`
 }

@@ -9,5 +9,6 @@ Disallow: /agency
 Disallow: /driver
 Disallow: /settings
 Disallow: /invite
+Disallow: /t/
 
 Sitemap: https://www.truckopti.in/sitemap.xml

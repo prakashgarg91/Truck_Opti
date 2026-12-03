@@ -81,3 +81,9 @@ test('every VITE_ name mentioned in the hosting doc exists in frontend/.env.exam
     )
   }
 })
+
+test('_headers keeps public tracking links (/t/*) out of search engines', () => {
+  const tracking = parseHeaderBlocks(headersRaw).get('/t/*') || []
+  assert.ok(tracking.includes('x-robots-tag: noindex, nofollow'), 'missing X-Robots-Tag under /t/* in _headers')
+  assert.match(fs.readFileSync('frontend/public/robots.txt', 'utf8'), /^Disallow: \/t\/$/m)
+})

@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
     createConsignment: vi.fn(),
     recordEvent: vi.fn(),
     getQrToken: vi.fn(),
+    getTrackingLinkToken: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -30,7 +31,9 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
         createConsignment: h.createConsignment,
         recordEvent: h.recordEvent,
         getQrToken: h.getQrToken,
+        getTrackingLinkToken: h.getTrackingLinkToken,
     },
+    trackingLinkUrl: (token: string) => `https://app.example/t/${token}`,
 }))
 
 import AgencyConsignmentsPage from './AgencyConsignmentsPage'
@@ -267,6 +270,42 @@ describe('AgencyConsignmentsPage', () => {
         await click(button(/Show QR for/)!)
         expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('Your role does not allow')
         expect(q('[data-testid="consignment-qr-c-1"]')).toBeNull()
+    })
+
+    it('copies the public tracking link and shows it for copying by hand', async () => {
+        const token = 'a'.repeat(64)
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created')])
+        h.getTrackingLinkToken.mockResolvedValue({ ok: true, token })
+        const writeText = vi.fn().mockResolvedValue(undefined)
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+        await mountPage()
+        await click(button(/Copy tracking link for/)!)
+        expect(h.getTrackingLinkToken).toHaveBeenCalledWith('c-1')
+        expect(writeText).toHaveBeenCalledWith(`https://app.example/t/${token}`)
+        expect(h.toastSuccess).toHaveBeenCalledWith('Tracking link copied')
+        const input = q('[data-testid="consignment-tracking-link-c-1"] input') as HTMLInputElement
+        expect(input.value).toBe(`https://app.example/t/${token}`)
+        expect(q('[data-testid="consignment-tracking-link-c-1"]')!.textContent).toContain('no addresses, notes or amounts')
+    })
+
+    it('still shows the tracking link when the clipboard is blocked', async () => {
+        const token = 'b'.repeat(64)
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created')])
+        h.getTrackingLinkToken.mockResolvedValue({ ok: true, token })
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
+        await mountPage()
+        await click(button(/Copy tracking link for/)!)
+        expect(h.toastSuccess).not.toHaveBeenCalledWith('Tracking link copied')
+        expect((q('[data-testid="consignment-tracking-link-c-1"] input') as HTMLInputElement).value).toBe(`https://app.example/t/${token}`)
+    })
+
+    it('explains a tracking link refusal and shows no link', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created')])
+        h.getTrackingLinkToken.mockResolvedValue({ ok: false, error: 'forbidden_scope', message: 'Your role does not allow this action.' })
+        await mountPage()
+        await click(button(/Copy tracking link for/)!)
+        expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('Your role does not allow')
+        expect(q('[data-testid="consignment-tracking-link-c-1"]')).toBeNull()
     })
 
     it('disables actions while a request is in flight', async () => {

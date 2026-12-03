@@ -29,6 +29,7 @@ const ANON_SECDEF_ALLOW = {
   'platform_gst_registered()': 'public pricing page reads the seller GST flag before sign-in',
   'is_admin_user(uuid)': 'evaluated inside PUBLIC-role RLS policies and invoker trigger guards; false for signed-out callers',
   'is_shipment_driver(uuid)': 'evaluated inside the PUBLIC-role shipments policy; false for signed-out callers',
+  'public_track_consignment(text)': 'public tracking link (#70): a 64-hex random token returns only GR number, status, agency name and status trail; writes nothing',
 }
 /** SECURITY DEFINER functions anon must NOT execute (revoked by migration 20261044000000), with the reason. */
 const ANON_REVOKED = {
