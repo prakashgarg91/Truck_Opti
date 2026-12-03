@@ -6,7 +6,7 @@ const BASE_URL = process.env.PUBLIC_APP_URL || 'https://www.truckopti.in';
 const OUTPUT_PATH = path.join('logs', 'public_frontend_smoke_report.json');
 
 const ROUTES = [
-  { path: '/', expectedTitle: 'TruckOpti - Smart Logistics' },
+  { path: '/', expectedTitle: 'TruckOpti: Load Planning and Dispatch' },
   { path: '/pricing', expectedTitle: 'Pricing' },
   { path: '/terms', expectedTitle: 'Terms of Service' },
   { path: '/privacy', expectedTitle: 'Privacy Policy' },
