@@ -3,6 +3,9 @@ import {
     buildLabelsPdf,
     cartonLabels,
     checkCartonDrafts,
+    clip,
+    COUNTER_SIZES,
+    fitFontSize,
     draftFromLine,
     emptyCartonDraft,
     labelLines,
@@ -129,7 +132,38 @@ describe('labels', () => {
         expect(doc.getNumberOfPages()).toBe(3)
         const text = new TextDecoder('latin1').decode(new Uint8Array(doc.output('arraybuffer')))
         expect(text.startsWith('%PDF-')).toBe(true)
-        expect(text).toContain('Carton 3 of 3')
+        expect(text).toContain('(3 of 3)')
+        expect(text).toContain('(Carton)')
+    })
+
+    it('bounds long routing text so every field still prints', async () => {
+        const long = 'Very Long Warehouse Name '.repeat(10)
+        const drops = Array.from({ length: 5 }, (_, i) => ({ label: `${long}${i}`, city: 'Jaipur', pincode: '302001' }))
+        const read = parseCartonsRead(envelope({ drops, client_name: 'C'.repeat(300) }))!
+        const { lines } = labelLines(read, cartonLabels(read.lines)[0])
+        expect(lines[0]).toMatch(/ and 3 more$/)
+        expect(lines[0].length).toBeLessThan(140)
+        expect(lines[1].length).toBeLessThanOrEqual('Client: '.length + 60)
+        expect(clip('abcdef', 4)).toBe('abc…')
+        const doc = await buildLabelsPdf(read)
+        const text = new TextDecoder('latin1').decode(new Uint8Array(doc.output('arraybuffer')))
+        expect(text).toContain('Carrier: Alpha Transport Pvt Ltd')
+        expect(text).toContain('and 3 more')
+    })
+
+    it('shrinks the carton counter until the largest count fits the label width', async () => {
+        const { default: JsPdf } = await import('jspdf')
+        const doc = new JsPdf({ unit: 'mm', format: [101.6, 152.4] })
+        doc.setFont('helvetica', 'bold')
+        const width = 101.6 - 12
+        const measure = (size: number) => {
+            doc.setFontSize(size)
+            return doc.getTextWidth('2000 of 2000')
+        }
+        const size = fitFontSize(measure, width, COUNTER_SIZES)
+        expect(measure(size)).toBeLessThanOrEqual(width)
+        expect(fitFontSize(() => 1000, width, COUNTER_SIZES)).toBe(16)
+        expect(fitFontSize(() => 1, width, COUNTER_SIZES)).toBe(32)
     })
 
     it('refuses to build labels when there are no cartons', async () => {

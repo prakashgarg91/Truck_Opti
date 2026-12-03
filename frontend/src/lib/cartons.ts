@@ -1,4 +1,5 @@
 import type { ProofState } from './grLr'
+import { UserFacingError } from '../utils/userFacingError'
 
 // #70: master and child cartons. The LR is the master; its cartons are numbered 1 of N to N of N so
 // each box carries its own label. Staff enter lines of identical boxes, not one row per box.
@@ -265,17 +266,33 @@ export function cartonLabels(lines: CartonLine[]): CartonLabel[] {
     return labels
 }
 
-const place = (s: CartonSite) => [s.label, [s.city, s.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+/** Cuts text to `max` characters with an ellipsis, so one long name cannot crowd out the rest. */
+export function clip(text: string, max: number): string {
+    const t = text.trim()
+    return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`
+}
 
-/** The text lines one label prints, top to bottom. */
+const place = (s: CartonSite) => [clip(s.label, 40), [s.city, s.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+
+/** A label names at most this many drop places; the rest are counted. */
+export const LABEL_MAX_DROPS = 2
+
+/** The text lines one label prints, top to bottom. Every line is bounded so the label always fits. */
 export function labelLines(read: CartonsRead, label: CartonLabel): { heading: string; lines: string[] } {
     const lines: string[] = []
-    if (read.drops.length > 0) lines.push(`To: ${read.drops.map(place).join('; ')}`)
-    if (read.clientName) lines.push(`Client: ${read.clientName}`)
-    if (read.pickups.length > 0) lines.push(`From: ${read.pickups.map((s) => s.city).filter((c, i, a) => a.indexOf(c) === i).join(', ')}`)
+    if (read.drops.length > 0) {
+        const shown = read.drops.slice(0, LABEL_MAX_DROPS).map(place).join('; ')
+        const more = read.drops.length - LABEL_MAX_DROPS
+        lines.push(`To: ${shown}${more > 0 ? ` and ${more} more` : ''}`)
+    }
+    if (read.clientName) lines.push(`Client: ${clip(read.clientName, 60)}`)
+    if (read.pickups.length > 0) {
+        const cities = read.pickups.map((s) => s.city).filter((c, i, a) => a.indexOf(c) === i)
+        lines.push(`From: ${clip(cities.join(', '), 60)}`)
+    }
     const detail = [label.line.description, formatSize(label.line), label.line.weightKg !== null ? kg(label.line.weightKg) : null].filter(Boolean)
     if (detail.length > 0) lines.push(detail.join(' · '))
-    lines.push(`Carrier: ${read.agencyName}`)
+    lines.push(`Carrier: ${clip(read.agencyName, 60)}`)
     return { heading: `${label.number} of ${label.of}`, lines }
 }
 
@@ -290,12 +307,22 @@ type PdfDoc = {
     setFontSize: (size: number) => unknown
     setLineWidth: (w: number) => unknown
     text: (text: string | string[], x: number, y: number) => unknown
+    getTextWidth: (text: string) => number
     line: (x1: number, y1: number, x2: number, y2: number) => unknown
     splitTextToSize: (text: string, width: number) => string[]
     addPage: (format?: number[], orientation?: string) => unknown
     save: (name: string) => unknown
     output: (type: 'arraybuffer') => ArrayBuffer
     getNumberOfPages: () => number
+}
+
+/** Font sizes tried for the carton counter, largest first. */
+export const COUNTER_SIZES = [32, 28, 24, 20, 16]
+
+/** The largest of `sizes` at which `measure(size)` is within `width`; the smallest if none is. */
+export function fitFontSize(measure: (size: number) => number, width: number, sizes: number[]): number {
+    for (const size of sizes) if (measure(size) <= width) return size
+    return sizes[sizes.length - 1]
 }
 
 /** 4 × 6 inch label pages, one carton each, for a thermal label printer or plain paper. */
@@ -324,19 +351,38 @@ export async function buildLabelsPdf(read: CartonsRead): Promise<PdfDoc> {
         y += gr.length * 8
         doc.setLineWidth(0.4)
         doc.line(left, y, left + width, y)
-        y += 14
-        doc.setFontSize(30)
-        doc.text(`Carton ${heading}`, left, y)
         y += 6
+        doc.setFontSize(10)
+        doc.text('Carton', left, y)
+        y += 12
+        // The counter is the one thing read from across the floor: as large as fits, never clipped.
+        doc.setFontSize(fitFontSize((size) => {
+            doc.setFontSize(size)
+            return doc.getTextWidth(heading)
+        }, width, COUNTER_SIZES))
+        doc.text(heading, left, y)
+        y += 5
         doc.line(left, y, left + width, y)
-        y += 8
+        y += 7
         doc.setFont('helvetica', 'normal')
-        doc.setFontSize(11)
-        for (const line of lines) {
-            const wrapped = doc.splitTextToSize(line, width)
-            if (y + wrapped.length * 5.5 > LABEL_MM[1] - 6) break
-            doc.text(wrapped, left, y)
-            y += wrapped.length * 5.5 + 1.5
+        // Every detail must print: use the largest size at which all of them fit, or refuse.
+        const room = LABEL_MM[1] - 6 - y
+        let placed: { size: number; step: number; wrapped: string[][] } | null = null
+        for (const size of [11, 10, 9, 8, 7]) {
+            doc.setFontSize(size)
+            const step = size * 0.5
+            const wrapped = lines.map((line) => doc.splitTextToSize(line, width))
+            const needed = wrapped.reduce((sum, w) => sum + w.length * step + 1.5, 0)
+            if (needed <= room) {
+                placed = { size, step, wrapped }
+                break
+            }
+        }
+        if (!placed) throw new UserFacingError('The carton details do not fit on a 4 × 6 inch label. Shorten the description.')
+        doc.setFontSize(placed.size)
+        for (const w of placed.wrapped) {
+            doc.text(w, left, y)
+            y += w.length * placed.step + 1.5
         }
     })
     return doc
