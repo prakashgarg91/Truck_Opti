@@ -1939,6 +1939,19 @@ isOneToOne: false
       referencedColumns: ["id", "agency_id"]
     }
                   ]
+                },"login_resolver_rate_limits": {
+                  Row: {
+                    "bucket_key": string,"hits": number,"window_start": string
+                  }
+                  Insert: {
+                    "bucket_key": string,"hits"?: number,"window_start": string
+                  }
+                  Update: {
+                    "bucket_key"?: string,"hits"?: number,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -2356,6 +2369,9 @@ isOneToOne: false
                            },
 "agency_job_assign_driver":
 { Args: { "p_driver_id": string,"p_expect_unassigned"?: boolean,"p_job_id": string }; Returns: Json
+                           },
+"consume_login_resolver_quota":
+{ Args: { "p_bucket_key": string,"p_max_hits": number,"p_window_seconds": number }; Returns: boolean
                            }
           }
           Enums: {
