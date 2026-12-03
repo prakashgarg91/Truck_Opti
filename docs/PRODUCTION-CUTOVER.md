@@ -278,7 +278,7 @@ Expect: the scratch project opens and the data matches the backup.
 
 Only after step 12 is recorded, and after every real agency has a subscription row.
 
-Pilot decision 2026-11-28: the first agencies are sold Growth (Rs 1,999 a month). Starter (3 trucks) is for single-truck owners.
+Pilot decision 2026-11-28: the first agencies are sold Growth (Rs 1,999 a month). Since the owner-approved raise of 2026-11-29 (`20261129000000_starter_limits.sql`), Starter allows 6 trucks, 3 staff, 12 drivers and 200 orders a month, which suits small fleets.
 
 - [ ] **AI**. Check for agencies without a live subscription. Expect zero rows. For each row, start a trial or contact the agency first. This is the query from `docs/STAGING-SMOKE-CHECKLIST.md`, I1.
 

@@ -99,7 +99,7 @@ For the owner's support desk. Messages are quoted from the app code.
 | 400 | Missing event ID, no lines, too many lines | Fix body |
 | 401 | bad_credentials | Check secret; rotate |
 | 403 | connection_not_active / agency_not_operational | Agency reactivates |
-| 403 | subscription_limit | Owner fixes plan |
+| 403 | subscription_limit / subscription_read_only / subscription_feature_not_in_plan | Owner fixes plan |
 | 409 | event_id_reused | New event ID |
 | 413 | payload_too_large (over 1 MB) | Split payload |
 | 422 | Other refusal, refs listed | Fix refs, resend |
