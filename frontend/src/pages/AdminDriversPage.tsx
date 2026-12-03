@@ -10,6 +10,7 @@ import { logger } from '../utils/logger'
 import AdminLoadError from './AdminLoadError'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface Driver {
   id: string
@@ -58,6 +59,8 @@ function vehicleLabel(type: string) {
 }
 
 export default function AdminDriversPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Admin Drivers - TruckOpti'
   }, [])

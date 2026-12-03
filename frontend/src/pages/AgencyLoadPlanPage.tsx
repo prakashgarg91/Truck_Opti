@@ -6,6 +6,7 @@ import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import {
   agencyLoadPlansApi,
@@ -132,6 +133,8 @@ function CapacityMeter({ pct, label }: { pct: number; label: string }) {
 }
 
 export default function AgencyLoadPlanPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Load plan - TruckOpti'
   }, [])

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -106,4 +106,21 @@ describe('cloud rows', () => {
     expect(payloads).toEqual([...payloads].sort((a, b) => a - b))
     expect(catalogLabel(getTruckCatalog()[0])).toBe('Tata Ace (750 kg)')
   })
+})
+
+describe('pages that show truck labels load the catalog', () => {
+    // Review finding on PR 73: a page that only reads labels or payloads never started the cloud load,
+    // so a cloud-added truck read "Other truck type" there. Every such page must subscribe.
+    it('every page that uses vehicleTypeLabel or truck scoring calls useTruckCatalog or useVehicleTypes', () => {
+        const dir = resolve(here, '../pages')
+        const offenders = readdirSync(dir)
+            .filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))
+            .filter((f) => {
+                const text = readFileSync(resolve(dir, f), 'utf8')
+                const usesCatalog = /vehicleTypeLabel\(|catalogPayloadKg|truckSelection\//.test(text)
+                const subscribes = /useTruckCatalog\(\)|useVehicleTypes\(\)/.test(text)
+                return usesCatalog && !subscribes
+            })
+        expect(offenders).toEqual([])
+    })
 })

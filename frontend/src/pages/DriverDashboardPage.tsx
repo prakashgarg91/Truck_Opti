@@ -14,6 +14,7 @@ import { indiaCalendarDate } from '../lib/indiaDate'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface DriverRecord {
   id: string
@@ -113,6 +114,8 @@ function tripStatusLabel(status: string): string {
 }
 
 export default function DriverDashboardPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Driver Dashboard - TruckOpti'
   }, [])

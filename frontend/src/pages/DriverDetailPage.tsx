@@ -17,6 +17,7 @@ import { KYC_DOC_KINDS, KYC_DOC_META, type KycDocKind } from '../services/driver
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
@@ -116,6 +117,8 @@ function DocBadge({
 }
 
 export default function DriverDetailPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Driver Details - TruckOpti'
   }, [])

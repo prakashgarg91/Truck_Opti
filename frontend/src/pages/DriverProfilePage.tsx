@@ -30,6 +30,7 @@ import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { maskBankAccount, maskUpi } from '../lib/maskPayout'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 const STATUS_STYLES: Record<DriverProfile['status'], string> = {
   pending: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
@@ -153,6 +154,8 @@ function FileOnRecordRow({ label, present }: { label: string; present: boolean }
 }
 
 export default function DriverProfilePage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   const { user } = useAuthStore()
   const navigate = useNavigate()
   const [profile, setProfile] = useState<DriverProfile | null>(null)

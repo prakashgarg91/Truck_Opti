@@ -7,6 +7,7 @@ import { agencyJobsApi, type AgencyDriverAssignmentRow, type AgencyJob } from '.
 import { classifyTrucks, summarise, type FleetAvailabilityState } from '../lib/fleetAvailability'
 import { busyTruckIds } from '../lib/truckSelection/busyTrucks'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 // Truck availability board: every truck the assignable-trucks read returns
 // (trucks with an assigned driver), classified point-in-time by the pure
@@ -76,6 +77,8 @@ function formatInstant(iso: string | null): string {
 }
 
 export default function AgencyAvailabilityPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Truck availability - TruckOpti'
   }, [])
