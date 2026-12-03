@@ -42,7 +42,15 @@ export interface OrderStopsInput {
    * result is exactly the straight-line estimate.
    */
   readonly road?: RoadMatrix
+  /**
+   * How a place name becomes a point. Defaults to locateCity (known city names only). The Routes
+   * page passes a locator that also reads PIN codes (see pincodes.ts).
+   */
+  readonly locate?: PlaceLocate
 }
+
+/** Turns a place name into a point, or null when it cannot be located. Must not guess. */
+export type PlaceLocate = (place: string) => GeoPoint | null
 
 export interface LocatedStops {
   /** Null when the start point cannot be located. */
@@ -242,13 +250,17 @@ export function optimisePoints(
  * Splits destinations into located and unlocated stops, and gives the coordinates that a road
  * matrix must cover: the start, then `points` in the same order as `located`.
  */
-export function locateStops(start: string, destinations: readonly string[]): LocatedStops {
+export function locateStops(
+  start: string,
+  destinations: readonly string[],
+  locate: PlaceLocate = locateCity
+): LocatedStops {
   const located: number[] = []
   const unlocated: number[] = []
   const points: GeoPoint[] = []
   destinations.forEach((name, index) => {
     if (name.trim() === '') return
-    const point = locateCity(name)
+    const point = locate(name)
     if (point) {
       located.push(index)
       points.push(point)
@@ -256,7 +268,7 @@ export function locateStops(start: string, destinations: readonly string[]): Loc
       unlocated.push(index)
     }
   })
-  return { startPoint: locateCity(start), located, unlocated, points }
+  return { startPoint: locate(start), located, unlocated, points }
 }
 
 /** Sum of road hours along a visiting sequence of point indices, with the same start and return rules. */
@@ -276,7 +288,7 @@ function isSquare(table: DistanceTable, size: number): boolean {
 /** Orders destination names from a named start. Unknown places are reported, never guessed. */
 export function orderStops(input: OrderStopsInput): OrderStopsResult {
   const returnToStart = input.returnToStart === true
-  const stops = locateStops(input.start, input.destinations)
+  const stops = locateStops(input.start, input.destinations, input.locate)
   const { startPoint, located, unlocated, points } = stops
 
   if (!startPoint) {

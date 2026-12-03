@@ -24,8 +24,9 @@ The app never falls back to a public demo server. Two reasons:
 
 ## What the app sends
 
-Only coordinates, in the URL path, for the start point and the located stops. These are city centroids
-from the app's city table, not customer addresses. The request is a plain `GET` with
+Only coordinates, in the URL path, for the start point and the located stops. Each is either a city
+centre from the app's city table or the centre of a PIN code area (see "Placing stops" below), never a
+street address. A PIN code area is a locality, so it says more about where a fleet goes than a city does. The request is a plain `GET` with
 `annotations=distance,duration`, no cookies, no referrer and no custom headers. Nothing is sent in a body.
 
 Requirements enforced in code (`frontend/src/lib/routeOptimizer/roadProvider.ts`):
@@ -149,3 +150,22 @@ in-memory cache.
 - The `/route` endpoint is not used. The table endpoint already gives the distance and duration of every
   leg of the chosen order.
 - The optimiser uses the road matrix as given. OSRM road distances are not traffic-aware.
+
+## Placing stops
+
+A stop is placed by its 6-digit PIN code when the text has one and the PIN code table has it, otherwise
+by a major city name in the text (`frontend/src/lib/routeOptimizer/pincodes.ts`). A stop that matches
+neither is listed as not located and is never guessed.
+
+The PIN code table (`frontend/src/lib/routeOptimizer/pincodeCentroids.json`) is built by
+`scripts/build_pincode_centroids.mjs` from the GeoNames postal code file for India, licensed
+CC BY 4.0, and the credit line is shown on the Routes page. It is loaded only when a route is planned
+or shown. It holds about 14,100 of 19,200 PIN codes: PIN codes that GeoNames only estimates at district
+level are left out, because spot checks in Delhi NCR found those 20 to 70 km off (for example Noida
+201301 and Faridabad 121001), and so are PIN codes whose post offices disagree by more than 25 km.
+
+To refresh it, download `IN.zip` from https://download.geonames.org/export/zip/, unzip it, and run
+`node scripts/build_pincode_centroids.mjs IN.txt <YYYY-MM-DD>`.
+
+A street-level geocoder for full addresses, and the missing PIN codes, need a paid or self-hosted
+service, which is the owner's choice.

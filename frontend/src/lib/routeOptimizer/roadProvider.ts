@@ -6,8 +6,8 @@
  * policy that forbids production traffic, and sending route stops to a third party would expose
  * customer delivery locations. See docs/ROAD-ROUTING.md.
  *
- * What leaves the browser: only coordinates of the start and the located stops (city centroids from
- * distance.ts, never a customer address), in the URL path, plus the fixed query
+ * What leaves the browser: only coordinates of the start and the located stops (city centres from
+ * distance.ts or PIN code area centres from pincodes.ts, never a street address), in the URL path, plus the fixed query
  * `annotations=distance,duration`. No cookies, no referrer, no headers, no body.
  *
  * Every failure becomes a typed result. Callers fall back silently to the straight-line estimate.
