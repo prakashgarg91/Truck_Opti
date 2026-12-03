@@ -25,6 +25,7 @@ const good = {
         { status: 'picked_up', at: '2026-12-02T10:00:00Z' },
         { status: 'in_transit', at: '2026-12-03T08:00:00Z' },
     ],
+    delivery_code: '0427',
 }
 
 describe('publicTrackingApi', () => {
@@ -54,8 +55,17 @@ describe('publicTrackingApi', () => {
                 agencyName: 'Alpha Transport Pvt Ltd',
                 updatedAt: '2026-12-03T08:00:00Z',
                 events: good.events,
+                deliveryCode: '0427',
             },
         })
+    })
+
+    it('reads no delivery code after delivery, or from an older server that sends none', async () => {
+        for (const code of [null, undefined]) {
+            rpcMock.mockResolvedValueOnce({ data: { ...good, delivery_code: code }, error: null })
+            const r = await publicTrackingApi.track(TOKEN)
+            expect(r.ok && r.tracking.deliveryCode).toBe(null)
+        }
     })
 
     it('passes not_found through and turns other refusals and errors into unavailable', async () => {
@@ -74,6 +84,8 @@ describe('publicTrackingApi', () => {
             { ...good, updated_at: 'yesterday' },
             { ...good, events: [{ status: 'created' }] },
             { ...good, events: 'none' },
+            { ...good, delivery_code: '12345' },
+            { ...good, delivery_code: 1234 },
             'ok',
         ]) {
             rpcMock.mockResolvedValueOnce({ data, error: null })

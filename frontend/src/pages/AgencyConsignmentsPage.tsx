@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Copy, FilePlus2, Link2, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, Copy, FileDown, FilePlus2, Link2, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { logger } from '../utils/logger'
@@ -18,6 +18,8 @@ import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { buildQrPayload, nextProofState, type ProofEvent, type ProofState } from '../lib/grLr'
 import GoodsInvoicesPanel from '../components/consignments/GoodsInvoicesPanel'
+import RecordDeliveryPanel from '../components/consignments/RecordDeliveryPanel'
+import { downloadProofPdf } from '../lib/deliveryProof'
 
 // TO-146 Consignments (GR/LR). Create a GR for a draft or planned order, then
 // record pickup, transit, delivery, receipt or a dispute in order. The database
@@ -49,7 +51,7 @@ const EVENT_ORDER: ProofEvent[] = ['pickup_scanned', 'transit_started', 'deliver
 const EVENT_LABELS: Record<ProofEvent, string> = {
   pickup_scanned: 'Mark picked up',
   transit_started: 'Start transit',
-  delivery_scanned: 'Mark delivered',
+  delivery_scanned: 'Record delivery',
   receipt_signed: 'Confirm receipt',
   dispute_raised: 'Raise dispute',
 }
@@ -135,6 +137,10 @@ export default function AgencyConsignmentsPage() {
     }
     lastDisputeFor.current = disputeFor
   }, [disputeFor])
+
+  const [deliveryFor, setDeliveryFor] = useState<string | null>(null)
+  const [proofBusy, setProofBusy] = useState<string | null>(null)
+  const [proofMessage, setProofMessage] = useState<{ id: string; text: string } | null>(null)
 
   const [qr, setQr] = useState<{ id: string; payload: string } | null>(null)
   const [qrBusy, setQrBusy] = useState<string | null>(null)
@@ -284,6 +290,28 @@ export default function AgencyConsignmentsPage() {
     setOpenHistory(id)
     setEvents([])
     fetchEvents(id)
+  }
+
+  const handleDeliveryRecorded = async (c: ConsignmentRow) => {
+    setDeliveryFor(null)
+    await fetchAll()
+    if (openHistory === c.id) await fetchEvents(c.id)
+    document.getElementById(`delivery-trigger-${c.id}`)?.focus()
+  }
+
+  const handleProof = async (c: ConsignmentRow) => {
+    setProofBusy(c.id)
+    setProofMessage(null)
+    try {
+      const result = await agencyConsignmentsApi.getDeliveryProof(c.id)
+      if (result.ok) await downloadProofPdf(result.proof)
+      else setProofMessage({ id: c.id, text: result.message })
+    } catch (e) {
+      logger.error('[AgencyConsignmentsPage] proof of delivery failed:', e)
+      setProofMessage({ id: c.id, text: toUserFacingErrorMessage(e, 'Failed to load the proof of delivery') })
+    } finally {
+      setProofBusy(null)
+    }
   }
 
   const handleQr = async (c: ConsignmentRow) => {
@@ -504,6 +532,18 @@ export default function AgencyConsignmentsPage() {
                           >
                             {EVENT_LABELS[event]}
                           </button>
+                        ) : event === 'delivery_scanned' ? (
+                          <button
+                            key={event}
+                            id={`delivery-trigger-${c.id}`}
+                            type="button"
+                            onClick={() => setDeliveryFor(deliveryFor === c.id ? null : c.id)}
+                            disabled={busy !== null}
+                            aria-expanded={deliveryFor === c.id}
+                            className={`min-h-[44px] rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-60 ${FOCUS_RING}`}
+                          >
+                            {EVENT_LABELS[event]}
+                          </button>
                         ) : (
                           <button
                             key={event}
@@ -522,6 +562,19 @@ export default function AgencyConsignmentsPage() {
                       <CheckCircle2 size={16} aria-hidden="true" />
                       {c.status === 'disputed' ? 'This delivery is disputed. No further steps are available here.' : 'Delivery complete. No further steps.'}
                     </p>
+                  )}
+
+                  {deliveryFor === c.id && available.includes('delivery_scanned') && (
+                    <RecordDeliveryPanel
+                      consignmentId={c.id}
+                      grNumber={c.gr_number}
+                      version={c.version}
+                      onDone={() => handleDeliveryRecorded(c)}
+                      onCancel={() => {
+                        setDeliveryFor(null)
+                        document.getElementById(`delivery-trigger-${c.id}`)?.focus()
+                      }}
+                    />
                   )}
 
                   {disputeFor === c.id && available.includes('dispute_raised') && (
@@ -601,7 +654,24 @@ export default function AgencyConsignmentsPage() {
                       <Link2 size={16} aria-hidden="true" />
                       {linkBusy === c.id ? 'Loading…' : 'Copy tracking link'}
                     </button>
+                    {(c.status === 'delivered' || c.status === 'receipt_confirmed' || c.status === 'disputed') && (
+                      <button
+                        type="button"
+                        onClick={() => handleProof(c)}
+                        disabled={proofBusy !== null}
+                        aria-label={`Download proof of delivery for ${c.gr_number}`}
+                        data-testid={`consignment-proof-button-${c.id}`}
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 disabled:opacity-60 ${FOCUS_RING}`}
+                      >
+                        <FileDown size={16} aria-hidden="true" />
+                        {proofBusy === c.id ? 'Preparing…' : 'Proof of delivery (PDF)'}
+                      </button>
+                    )}
                   </div>
+
+                  {proofMessage?.id === c.id && (
+                    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{proofMessage.text}</p>
+                  )}
 
                   {linkMessage?.id === c.id && (
                     <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{linkMessage.text}</p>

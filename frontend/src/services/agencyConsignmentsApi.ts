@@ -4,6 +4,7 @@ import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { ProofEvent, ProofState } from '../lib/grLr'
 import { publicWebOrigin } from '../lib/publicOrigin'
 import { FIELD_PROBLEMS, type GoodsInvoice, type GoodsInvoiceField } from '../lib/goodsInvoices'
+import { parseDeliveryProof, type DeliveryCondition, type DeliveryProof } from '../lib/deliveryProof'
 
 /**
  * Agency consignments / GR-LR (TO-146): reads over RLS plus the SECURITY DEFINER
@@ -65,6 +66,11 @@ export type ConsignmentErrorCode =
     | 'duplicate_invoice'
     | 'duplicate_eway_bill'
     | 'too_many_invoices'
+    | 'invalid_receiver'
+    | 'invalid_condition'
+    | 'note_required'
+    | 'code_incorrect'
+    | 'code_locked'
     | 'unknown'
 
 export type CreateResult =
@@ -100,6 +106,14 @@ export type GoodsInvoicesResult =
           field?: GoodsInvoiceField
       }
 
+export type RecordDeliveryResult =
+    | { ok: true; replay: boolean; status: ProofState; version: number; codeConfirmed: boolean }
+    | { ok: false; error: ConsignmentErrorCode; message: string; currentVersion?: number; attemptsRemaining?: number }
+
+export type DeliveryProofResult =
+    | { ok: true; proof: DeliveryProof }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
 /** Token of the public tracking link /t/<token> (#70). Dispatcher, fleet manager or owner only. */
 export type TrackingLinkResult =
     | { ok: true; token: string }
@@ -122,6 +136,11 @@ const ERROR_MESSAGES: Readonly<Record<Exclude<ConsignmentErrorCode, 'unknown'>, 
     duplicate_invoice: 'An invoice number is repeated on this LR.',
     duplicate_eway_bill: 'An e-way bill number is repeated on this LR.',
     too_many_invoices: 'An LR can carry up to 50 invoices.',
+    invalid_receiver: 'Enter the name of the person who received the goods (up to 120 characters).',
+    invalid_condition: 'Choose the condition of the goods.',
+    note_required: 'Add a note saying what was damaged or short.',
+    code_incorrect: 'That delivery code is wrong. Ask the receiver to read it again from their tracking page.',
+    code_locked: 'Too many wrong codes. The code is locked for 15 minutes; you can still record the delivery without it.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -480,6 +499,65 @@ export const agencyConsignmentsApi = {
             ...(index !== undefined ? { index } : {}),
             ...(field ? { field } : {}),
         }
+    },
+
+    /**
+     * Records who received an LR that is in transit, the goods' condition and, when the receiver
+     * gave it, their delivery code. A wrong code is a typed refusal with the attempts left.
+     */
+    async recordDelivery(input: {
+        consignmentId: string
+        expectedVersion: number
+        idempotencyKey: string
+        receivedBy: string
+        condition: DeliveryCondition
+        note?: string | null
+        deliveryCode?: string | null
+    }): Promise<RecordDeliveryResult> {
+        const fallback = 'Failed to record the delivery'
+        const envelope = await callRpc(
+            'agency_consignment_record_delivery',
+            {
+                p_consignment_id: input.consignmentId,
+                p_expected_version: input.expectedVersion,
+                p_idempotency_key: input.idempotencyKey,
+                p_received_by: input.receivedBy,
+                p_condition: input.condition,
+                p_note: input.note ?? null,
+                p_delivery_code: input.deliveryCode ?? null,
+            },
+            fallback
+        )
+        if (envelope.ok === true) {
+            const { status, version, code_confirmed: confirmed } = envelope
+            if (typeof status === 'string' && PROOF_STATES.has(status) && typeof version === 'number' && typeof confirmed === 'boolean') {
+                return { ok: true, replay: envelope.replay === true, status: status as ProofState, version, codeConfirmed: confirmed }
+            }
+            throw new UserFacingError(fallback)
+        }
+        const base = refusal(envelope, fallback)
+        const remaining = typeof envelope.attempts_remaining === 'number' ? envelope.attempts_remaining : undefined
+        return {
+            ...base,
+            message:
+                base.error === 'code_incorrect' && remaining !== undefined
+                    ? `${base.message} ${remaining} ${remaining === 1 ? 'try' : 'tries'} left.`
+                    : base.message,
+            ...(typeof envelope.current_version === 'number' ? { currentVersion: envelope.current_version } : {}),
+            ...(remaining !== undefined ? { attemptsRemaining: remaining } : {}),
+        }
+    },
+
+    /** Everything the proof-of-delivery PDF prints, read in one snapshot. Every reader scope may call it. */
+    async getDeliveryProof(consignmentId: string): Promise<DeliveryProofResult> {
+        const fallback = 'Failed to load the proof of delivery'
+        const envelope = await callRpc('agency_consignment_delivery_proof', { p_consignment_id: consignmentId }, fallback)
+        if (envelope.ok === true) {
+            const proof = parseDeliveryProof(envelope)
+            if (!proof) throw new UserFacingError(fallback)
+            return { ok: true, proof }
+        }
+        return refusal(envelope, fallback)
     },
 
     async getTrackingLinkToken(consignmentId: string): Promise<TrackingLinkResult> {

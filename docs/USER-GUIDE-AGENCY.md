@@ -71,10 +71,12 @@ Approval locks the plan's order lines to it. Orders in an approved plan cannot b
 ## 8. Consignments (GR and proof)
 
 1. Under **Orders waiting for a GR**, press **Create GR**. The GR gets a number such as `AGY/2026-27/000123`.
-2. Record steps in order: **Mark picked up**, **Start transit**, **Mark delivered**, **Confirm receipt**.
-3. **Raise dispute** is allowed from pickup until receipt. A note of up to 500 characters is optional.
-4. **Show QR** displays and copies the QR payload. A QR image is not built yet.
-5. **Show history** lists every step.
+2. Record steps in order: **Mark picked up**, **Start transit**, **Record delivery**, **Confirm receipt**.
+3. **Record delivery** asks who received the goods, their condition (good, damaged or short, with a note for the last two) and, if the receiver gives it, their 4-digit delivery code. The receiver sees the code on the tracking link until the goods are delivered. Five wrong codes lock the code for 15 minutes. You can still record the delivery without a code; the proof then says no code was given.
+4. **Proof of delivery (PDF)** appears once an LR is delivered. It prints the LR, route, goods invoices, who received the goods, whether the code was confirmed, and the step history in India time.
+5. **Raise dispute** is allowed from pickup until receipt. A note of up to 500 characters is optional.
+6. **Show QR** displays and copies the QR payload. A QR image is not built yet.
+7. **Show history** lists every step.
 
 ## 9. Tracking and incidents
 

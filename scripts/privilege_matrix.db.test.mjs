@@ -74,6 +74,8 @@ const AUTHENTICATED_RPC = [
   'public_track_consignment', // public tracking link reader: token in, GR, status and trail out (#70)
   'agency_consignment_set_goods_invoices', // dispatcher or fleet manager: goods invoices and e-way bills on an LR (#70)
   'agency_consignment_goods_invoices_read', // consignment readers: one LR's invoices and revision from one snapshot (#70)
+  'agency_consignment_record_delivery', // dispatcher or fleet manager: receiver, condition and delivery code on an LR in transit (#70)
+  'agency_consignment_delivery_proof', // consignment readers: the proof-of-delivery snapshot, never a token or the code (#70)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)
@@ -102,7 +104,7 @@ const SERVICE_ONLY_FN = [
  *  not intended (least privilege), so they are listed here for classification but get no anon/PUBLIC exemption. */
 const TRIGGER_FN = [
   'agency_fleet_append_only_guard', 'agency_fuel_log_odometer_guard', 'agency_tyre_command_guard', 'agency_tyre_event_guard',
-  'agency_consignment_events_append_only', 'agency_webhook_enqueue_consignment_event','agency_consignments_freeze_identity', 'agency_expense_append_only_guard',
+  'agency_consignment_events_append_only', 'agency_consignment_deliveries_append_only', 'agency_webhook_enqueue_consignment_event','agency_consignments_freeze_identity', 'agency_expense_append_only_guard',
   'agency_incidents_guard', 'agency_invoice_append_only', 'agency_invoice_check_ledger', 'agency_invoice_guard_frozen',
   'agency_jobs_set_completed_at', 'agency_load_plan_children_guard', 'agency_load_plan_order_status_sync',
   'agency_load_plans_guard', 'agency_maintenance_item_guard', 'agency_payroll_guard_adjustments',

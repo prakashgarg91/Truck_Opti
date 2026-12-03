@@ -1008,13 +1008,13 @@ isOneToOne: false
                   ]
                 },"agency_consignments": {
                   Row: {
-                    "agency_id": string,"created_at": string,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
+                    "agency_id": string,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"created_at"?: string,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"created_at"?: string,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2064,6 +2064,31 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"agency_consignment_deliveries": {
+                  Row: {
+                    "agency_id": string,"code_confirmed": boolean,"condition": string,"consignment_id": string,"delivered_at": string,"note": string | null,"received_by": string,"recorded_by": string | null
+                  }
+                  Insert: {
+                    "agency_id": string,"code_confirmed": boolean,"condition": string,"consignment_id": string,"delivered_at"?: string,"note"?: string | null,"received_by": string,"recorded_by"?: string | null
+                  }
+                  Update: {
+                    "agency_id"?: string,"code_confirmed"?: boolean,"condition"?: string,"consignment_id"?: string,"delivered_at"?: string,"note"?: string | null,"received_by"?: string,"recorded_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_consignment_deliveries_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_consignment_deliveries_consignment_fk"
+      columns: ["consignment_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_consignments"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2535,6 +2560,12 @@ isOneToOne: false
                            },
 "webhook_delivery_record":
 { Args: { "p_attempt": number,"p_delivery_id": string,"p_error": string,"p_ok": boolean,"p_status_code": number }; Returns: Json
+                           },
+"agency_consignment_delivery_proof":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           },
+"agency_consignment_record_delivery":
+{ Args: { "p_condition": string,"p_consignment_id": string,"p_delivery_code": string,"p_expected_version": number,"p_idempotency_key": string,"p_note": string,"p_received_by": string }; Returns: Json
                            }
           }
           Enums: {

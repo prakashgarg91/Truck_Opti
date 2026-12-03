@@ -156,6 +156,16 @@ function TrackingCard({ tracking }: { tracking: PublicTracking }) {
         {STATUS_LABEL[tracking.status]}
       </p>
 
+      {tracking.deliveryCode && (
+        <div data-testid="public-tracking-delivery-code" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-1">
+          <p className="text-sm font-medium text-emerald-900">Delivery code</p>
+          <p className="text-2xl font-semibold tracking-[0.3em] text-emerald-950">{tracking.deliveryCode}</p>
+          <p className="text-sm text-emerald-900">
+            Give this code to the driver only after you have received and checked your goods. It confirms the delivery to the transporter.
+          </p>
+        </div>
+      )}
+
       {disputed && (
         <p role="alert" className="flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           <AlertTriangle size={18} aria-hidden="true" className="shrink-0" />

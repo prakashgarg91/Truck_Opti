@@ -376,4 +376,68 @@ describe('agencyConsignmentsApi', () => {
             expect(() => trackingLinkUrl('f'.repeat(64), null)).toThrow(TRACKING_LINK_NO_ORIGIN)
         })
     })
+    describe('recordDelivery', () => {
+        const input = {
+            consignmentId: 'c-1', expectedVersion: 3, idempotencyKey: 'k-9', receivedBy: 'Suresh Kumar',
+            condition: 'damaged' as const, note: '2 cartons wet', deliveryCode: '0427',
+        }
+
+        it('sends every field and returns the new state with the code result', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, status: 'delivered', version: 4, code_confirmed: true }, error: null })
+            expect(await agencyConsignmentsApi.recordDelivery(input)).toEqual({
+                ok: true, replay: false, status: 'delivered', version: 4, codeConfirmed: true,
+            })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_record_delivery', {
+                p_consignment_id: 'c-1', p_expected_version: 3, p_idempotency_key: 'k-9', p_received_by: 'Suresh Kumar',
+                p_condition: 'damaged', p_note: '2 cartons wet', p_delivery_code: '0427',
+            })
+        })
+
+        it('sends nulls when no note or code was given', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, status: 'delivered', version: 4, code_confirmed: false }, error: null })
+            await agencyConsignmentsApi.recordDelivery({ ...input, condition: 'good', note: undefined, deliveryCode: undefined })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_record_delivery', expect.objectContaining({ p_note: null, p_delivery_code: null }))
+        })
+
+        it('says how many tries are left after a wrong code', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'code_incorrect', attempts_remaining: 4 }, error: null })
+            const wrong = await agencyConsignmentsApi.recordDelivery(input)
+            expect(wrong).toMatchObject({ ok: false, error: 'code_incorrect', attemptsRemaining: 4 })
+            if (!wrong.ok) expect(wrong.message).toMatch(/ 4 tries left\.$/)
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'code_incorrect', attempts_remaining: 1 }, error: null })
+            const last = await agencyConsignmentsApi.recordDelivery(input)
+            if (!last.ok) expect(last.message).toMatch(/ 1 try left\.$/)
+        })
+
+        it('passes the current version on a conflict and rejects a malformed success', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'version_conflict', current_version: 5 }, error: null })
+            expect(await agencyConsignmentsApi.recordDelivery(input)).toMatchObject({ ok: false, error: 'version_conflict', currentVersion: 5 })
+            rpcMock.mockResolvedValueOnce({ data: { ok: true, status: 'delivered', version: 4 }, error: null })
+            await expect(agencyConsignmentsApi.recordDelivery(input)).rejects.toBeInstanceOf(UserFacingError)
+        })
+    })
+
+    describe('getDeliveryProof', () => {
+        const proof = {
+            ok: true, gr_number: 'AGY/2026-27/000123', status: 'delivered', created_at: '2026-12-01T04:30:00Z',
+            agency: { company_name: 'Alpha Transport Pvt Ltd', gstin: null, city: 'Delhi' }, order: null,
+            pickups: [], drops: [], invoices: [], delivery: null,
+            events: [{ status: 'delivered', at: '2026-12-03T10:35:00Z' }],
+        }
+
+        it('reads the snapshot for the given LR', async () => {
+            rpcMock.mockResolvedValue({ data: proof, error: null })
+            const r = await agencyConsignmentsApi.getDeliveryProof('c-1')
+            expect(r.ok).toBe(true)
+            if (r.ok) expect(r.proof.grNumber).toBe('AGY/2026-27/000123')
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_delivery_proof', { p_consignment_id: 'c-1' })
+        })
+
+        it('maps a refusal and rejects a malformed snapshot', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'not_found' }, error: null })
+            expect((await agencyConsignmentsApi.getDeliveryProof('c-1')).ok).toBe(false)
+            rpcMock.mockResolvedValueOnce({ data: { ...proof, status: 'lost' }, error: null })
+            await expect(agencyConsignmentsApi.getDeliveryProof('c-1')).rejects.toBeInstanceOf(UserFacingError)
+        })
+    })
 })

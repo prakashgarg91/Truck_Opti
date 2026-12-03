@@ -11,8 +11,9 @@
  *     role can select and no role can change.
  *   - agency_consignment_tracking_link: dispatcher, fleet_manager and the owner read the token; finance
  *     and viewer get forbidden_scope; another agency gets not_found; anon cannot call it.
- *   - public_track_consignment (anon): returns exactly gr_number, status, agency_name, updated_at and
- *     events [{status, at}] in order, and nothing else (no notes, actors, order, client or ids).
+ *   - public_track_consignment (anon): returns exactly gr_number, status, agency_name, updated_at,
+ *     events [{status, at}] in order and delivery_code (the receiver's 4-digit code, only until delivery),
+ *     and nothing else (no notes, actors, order, client or ids).
  *   - Malformed, unknown, qr_token-as-link and suspended-agency tokens all answer not_found.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour.
@@ -272,15 +273,16 @@ async function main() {
     await expectRaises(asAnon(`SELECT public.agency_consignment_tracking_link($1::uuid)`, [c1.id]), 'permission denied')
   })
 
-  await testCase('P07. anon tracking returns only GR, status, agency name, time and the status trail', async () => {
+  await testCase('P07. anon tracking returns only GR, status, agency name, time, the status trail and the delivery code', async () => {
     const { tracking_token } = await trackingToken(c1.id)
     const r = await trackAnon(tracking_token)
     expect(r.ok === true, JSON.stringify(r))
     expect(
-      JSON.stringify(Object.keys(r).sort()) === JSON.stringify(['agency_name', 'events', 'gr_number', 'ok', 'status', 'updated_at']),
+      JSON.stringify(Object.keys(r).sort()) === JSON.stringify(['agency_name', 'delivery_code', 'events', 'gr_number', 'ok', 'status', 'updated_at']),
       `keys ${Object.keys(r)}`
     )
     expect(r.gr_number === c1.gr && r.status === 'created' && r.agency_name === 'Alpha Transport Pvt Ltd', JSON.stringify(r))
+    expect(typeof r.delivery_code === 'string' && /^[0-9]{4}$/.test(r.delivery_code), `code ${r.delivery_code}`)
     expect(r.events.length === 1 && JSON.stringify(Object.keys(r.events[0]).sort()) === '["at","status"]', JSON.stringify(r.events))
     const text = JSON.stringify(r)
     for (const secret of ['Ramesh', '98100', 'Secret Client', c1.id, agencyA, '9999999999']) {
