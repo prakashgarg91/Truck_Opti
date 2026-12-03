@@ -76,6 +76,8 @@ const AUTHENTICATED_RPC = [
   'agency_consignment_goods_invoices_read', // consignment readers: one LR's invoices and revision from one snapshot (#70)
   'agency_consignment_record_delivery', // dispatcher or fleet manager: receiver, condition and delivery code on an LR in transit (#70)
   'agency_consignment_delivery_proof', // consignment readers: the proof-of-delivery snapshot, never a token or the code (#70)
+  'agency_consignment_set_cartons', // dispatcher or fleet manager: carton lines on a booked or picked-up LR (#70)
+  'agency_consignment_cartons_read', // consignment readers: carton lines, revision and label fields from one snapshot (#70)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)

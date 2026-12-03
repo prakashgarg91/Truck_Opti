@@ -5,6 +5,7 @@ import type { ProofEvent, ProofState } from '../lib/grLr'
 import { publicWebOrigin } from '../lib/publicOrigin'
 import { FIELD_PROBLEMS, type GoodsInvoice, type GoodsInvoiceField } from '../lib/goodsInvoices'
 import { parseDeliveryProof, type DeliveryCondition, type DeliveryProof } from '../lib/deliveryProof'
+import { CARTON_FIELD_PROBLEMS, CARTON_FIELDS, parseCartonLine, parseCartonsRead, type CartonField, type CartonLine, type CartonsRead } from '../lib/cartons'
 
 /**
  * Agency consignments / GR-LR (TO-146): reads over RLS plus the SECURITY DEFINER
@@ -71,6 +72,10 @@ export type ConsignmentErrorCode =
     | 'note_required'
     | 'code_incorrect'
     | 'code_locked'
+    | 'cartons_locked'
+    | 'invalid_carton'
+    | 'too_many_lines'
+    | 'too_many_cartons'
     | 'unknown'
 
 export type CreateResult =
@@ -114,6 +119,14 @@ export type DeliveryProofResult =
     | { ok: true; proof: DeliveryProof }
     | { ok: false; error: ConsignmentErrorCode; message: string }
 
+export type CartonsReadResult =
+    | { ok: true; read: CartonsRead }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
+export type CartonsSaveResult =
+    | { ok: true; revision: number; lines: CartonLine[] }
+    | { ok: false; error: ConsignmentErrorCode; message: string; currentRevision?: number; index?: number; field?: CartonField }
+
 /** Token of the public tracking link /t/<token> (#70). Dispatcher, fleet manager or owner only. */
 export type TrackingLinkResult =
     | { ok: true; token: string }
@@ -141,6 +154,10 @@ const ERROR_MESSAGES: Readonly<Record<Exclude<ConsignmentErrorCode, 'unknown'>, 
     note_required: 'Add a note saying what was damaged or short.',
     code_incorrect: 'That delivery code is wrong. Ask the receiver to read it again from their tracking page.',
     code_locked: 'Too many wrong codes. The code is locked for 15 minutes; you can still record the delivery without it.',
+    cartons_locked: 'Cartons can only change before the truck leaves. Their labels are already on the boxes.',
+    invalid_carton: 'One of the carton lines is not filled in correctly.',
+    too_many_lines: 'An LR can have up to 50 carton lines.',
+    too_many_cartons: 'An LR can have up to 2,000 cartons in all.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -558,6 +575,56 @@ export const agencyConsignmentsApi = {
             return { ok: true, proof }
         }
         return refusal(envelope, fallback)
+    },
+
+    /** One LR's carton lines, their revision and what a label prints, read together. Every reader scope may call it. */
+    async readCartons(consignmentId: string): Promise<CartonsReadResult> {
+        const fallback = 'Failed to load the cartons'
+        const envelope = await callRpc('agency_consignment_cartons_read', { p_consignment_id: consignmentId }, fallback)
+        if (envelope.ok === true) {
+            const read = parseCartonsRead(envelope)
+            if (!read) throw new UserFacingError(fallback)
+            return { ok: true, read }
+        }
+        return refusal(envelope, fallback)
+    },
+
+    /** Replaces an LR's carton lines, against the revision the editor was read at. */
+    async setCartons(input: { consignmentId: string; lines: CartonLine[]; expectedRevision: number }): Promise<CartonsSaveResult> {
+        const fallback = 'Failed to save the cartons'
+        const envelope = await callRpc(
+            'agency_consignment_set_cartons',
+            {
+                p_consignment_id: input.consignmentId,
+                p_cartons: input.lines.map((l) => ({
+                    description: l.description,
+                    carton_count: l.count,
+                    weight_kg: l.weightKg,
+                    length_cm: l.lengthCm,
+                    width_cm: l.widthCm,
+                    height_cm: l.heightCm,
+                })),
+                p_expected_revision: input.expectedRevision,
+            },
+            fallback
+        )
+        if (envelope.ok === true) {
+            const { revision, cartons } = envelope
+            if (typeof revision !== 'number' || !Array.isArray(cartons)) throw new UserFacingError(fallback)
+            const lines = cartons.map(parseCartonLine)
+            if (lines.some((l) => l === null)) throw new UserFacingError(fallback)
+            return { ok: true, revision, lines: lines as CartonLine[] }
+        }
+        const base = refusal(envelope, fallback)
+        const index = typeof envelope.index === 'number' && envelope.index >= 1 ? envelope.index : undefined
+        const field = typeof envelope.field === 'string' && CARTON_FIELDS.has(envelope.field) ? (envelope.field as CartonField) : undefined
+        return {
+            ...base,
+            message: base.error === 'invalid_carton' && index !== undefined && field ? `Line ${index}: ${CARTON_FIELD_PROBLEMS[field]}` : base.message,
+            ...(typeof envelope.current_revision === 'number' ? { currentRevision: envelope.current_revision } : {}),
+            ...(index !== undefined ? { index } : {}),
+            ...(field ? { field } : {}),
+        }
     },
 
     async getTrackingLinkToken(consignmentId: string): Promise<TrackingLinkResult> {

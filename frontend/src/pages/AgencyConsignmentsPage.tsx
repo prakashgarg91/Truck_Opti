@@ -18,6 +18,7 @@ import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { buildQrPayload, nextProofState, type ProofEvent, type ProofState } from '../lib/grLr'
 import GoodsInvoicesPanel from '../components/consignments/GoodsInvoicesPanel'
+import CartonsPanel from '../components/consignments/CartonsPanel'
 import RecordDeliveryPanel from '../components/consignments/RecordDeliveryPanel'
 import { downloadProofPdf } from '../lib/deliveryProof'
 
@@ -623,6 +624,8 @@ export default function AgencyConsignmentsPage() {
                     invoices={goods?.invoices.get(c.id) ?? []}
                     onChanged={fetchGoods}
                   />
+
+                  <CartonsPanel consignmentId={c.id} grNumber={c.gr_number} />
 
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <button
