@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, RefreshCw, ShieldAlert, Truck as TruckIcon, Wand2 } from 'lucide-react'
+import { CheckCircle2, Download, RefreshCw, ShieldAlert, Truck as TruckIcon, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
@@ -22,6 +22,8 @@ import {
   type TruckRow,
 } from '../services/agencyLoadPlansApi'
 import { loadFreight, rupees, todayInIndia, type FreightTariff, type LoadFreight } from '../lib/loadFreight'
+import { DISPATCH_HEADER, dispatchCsv, dispatchFileStem, dispatchRows, type ExportLoad, type ExportUnplacedLine } from '../lib/loadPlanExport'
+import { downloadCsvText, downloadSheet } from '../utils/dataExport'
 import {
   planLoads,
   type OrderLine as PlannerLine,
@@ -122,7 +124,7 @@ function truckIneligibleReason(t: TruckRow): string | null {
   return null
 }
 
-// Site names are not loaded on this page, so a site id never shows as text.
+// The freight line under a proposed load. Site ids never show as text.
 function describeFreight(f: LoadFreight): string {
   switch (f.kind) {
     case 'priced':
@@ -434,6 +436,47 @@ export default function AgencyLoadPlanPage() {
     }
     return priced > 0 ? { amount: Math.round(amount * 100) / 100, priced } : null
   }, [freightByTruck])
+
+  // Dispatch sheet of the current proposal (#67): what the page shows, one row per order line.
+  const exportSheet = (): { loads: ExportLoad[]; unplaced: ExportUnplacedLine[] } | null => {
+    if (!proposal) return null
+    const ref = (orderId: string) => orderById.get(orderId)?.client_order_ref ?? 'unknown'
+    const loads: ExportLoad[] = proposal.loads.map((load) => {
+      const truck = truckById.get(load.truckId)
+      const freight = freightByTruck.get(load.truckId)
+      return {
+        truck: truck ? truckLabel(truck) : 'Truck',
+        pickup: siteLabel(load.pickupSite || null),
+        drop: siteLabel(load.dropSite || null),
+        totalKg: load.totalKg,
+        utilizationPct: load.utilizationPct,
+        freightAmount: freight?.kind === 'priced' ? freight.amount : null,
+        freightNote: freight && freight.kind !== 'priced' ? describeFreight(freight) : null,
+        lines: load.lines.map((pl) => ({ orderRef: ref(pl.orderId), lineNo: pl.lineNo, weightKg: pl.weightKg, volumeM3: pl.volumeM3 })),
+      }
+    })
+    const unplaced: ExportUnplacedLine[] = [
+      ...proposal.unmet.map((u) => ({ orderRef: ref(u.orderId), lineNo: u.lineNo, reason: UNMET_TEXT[u.reason] })),
+      ...proposal.skipped.map((l) => ({ orderRef: ref(l.order_id), lineNo: l.line_no, reason: 'No weight is known' })),
+    ]
+    return { loads, unplaced }
+  }
+
+  const handleExport = async (format: 'xlsx' | 'csv') => {
+    const sheet = exportSheet()
+    if (!sheet) return
+    const stem = dispatchFileStem(planName, todayInIndia())
+    try {
+      if (format === 'csv') {
+        downloadCsvText(dispatchCsv(sheet.loads, sheet.unplaced), `${stem}.csv`)
+      } else {
+        await downloadSheet([...DISPATCH_HEADER], dispatchRows(sheet.loads, sheet.unplaced), `${stem}.xlsx`, 'Dispatch plan')
+      }
+    } catch (e) {
+      logger.error('[AgencyLoadPlanPage] export failed:', e)
+      toast.error('Could not create the file. Try again.')
+    }
+  }
 
   const findLine = (orderId: string, lineNo: number) =>
     (linesByOrder.get(orderId) ?? []).find((l) => l.line_no === lineNo)
@@ -787,6 +830,27 @@ export default function AgencyLoadPlanPage() {
                 ))}
               </ul>
               <p className="text-xs text-amber-900">Lines left out are saved with the plan as unmet demand.</p>
+            </div>
+          )}
+
+          {proposal.loads.length > 0 && (
+            <div className="flex flex-col gap-2 sm:flex-row" data-testid="loadplan-export">
+              <button
+                type="button"
+                onClick={() => void handleExport('xlsx')}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 ${FOCUS_RING}`}
+              >
+                <Download size={16} aria-hidden="true" />
+                Download Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExport('csv')}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 ${FOCUS_RING}`}
+              >
+                <Download size={16} aria-hidden="true" />
+                Download CSV
+              </button>
             </div>
           )}
 

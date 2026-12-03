@@ -49,3 +49,25 @@ export async function downloadXlsx<Row>(rows: Row[], columns: ExportColumn<Row>[
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName)
     XLSX.writeFile(workbook, filename)
 }
+/** Saves a finished CSV document (already escaped) with a UTF-8 BOM so Excel reads ₹ and ³. */
+export function downloadCsvText(csv: string, filename: string) {
+    downloadBlob(new Blob([String.fromCharCode(0xfeff), csv], { type: 'text/csv;charset=utf-8;' }), filename)
+}
+
+/**
+ * Saves rows as an .xlsx sheet. Text cells are stored as text, so a value starting with = is
+ * never run as a formula.
+ */
+export async function downloadSheet(
+    header: readonly string[],
+    rows: readonly (readonly (string | number)[])[],
+    filename: string,
+    sheetName = 'Sheet1'
+) {
+    const XLSX = await import('xlsx-js-style')
+    const worksheet = XLSX.utils.aoa_to_sheet([[...header], ...rows.map((r) => [...r])])
+    worksheet['!cols'] = header.map((label) => ({ wch: Math.max(label.length + 4, 14) }))
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName)
+    XLSX.writeFile(workbook, filename)
+}
