@@ -18,11 +18,14 @@ const h = vi.hoisted(() => ({
     savePlan: vi.fn(),
     approvePlan: vi.fn(),
     cancelPlan: vi.fn(),
+    downloadCsvText: vi.fn(),
+    downloadSheet: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
+vi.mock('../utils/dataExport', () => ({ downloadCsvText: h.downloadCsvText, downloadSheet: h.downloadSheet }))
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
 vi.mock('../services/agencyLoadPlansApi', async () => {
     const actual = await vi.importActual<typeof import('../services/agencyLoadPlansApi')>('../services/agencyLoadPlansApi')
@@ -553,5 +556,47 @@ describe('AgencyLoadPlanPage accessibility', () => {
         const meter = q('[role="meter"]') as HTMLElement
         expect(meter).not.toBeNull()
         expect(meter.getAttribute('aria-valuetext')).toMatch(/% full$/)
+    })
+
+    it('downloads the proposed plan as a dispatch sheet in Excel and CSV', async () => {
+        h.downloadSheet.mockResolvedValue(undefined)
+        await mountPage()
+        await pickAndPropose(['o-1', 'o-2'])
+        expect(q('[data-testid="loadplan-export"]')).not.toBeNull()
+
+        await click(button(/Download Excel/))
+        expect(h.downloadSheet).toHaveBeenCalledTimes(1)
+        const [header, rows, filename, sheet] = h.downloadSheet.mock.calls[0]
+        expect(header[0]).toBe('Load')
+        expect(sheet).toBe('Dispatch plan')
+        expect(filename).toMatch(/^load-plan-.*\d{4}-\d{2}-\d{2}\.xlsx$/)
+        const placed = (rows as unknown[][]).filter((r) => r[0] !== '')
+        expect(placed.map((r) => `${r[4]}/${r[5]}`).sort()).toEqual(['SO-1/1', 'SO-1/2'])
+        const unplaced = (rows as unknown[][]).filter((r) => r[0] === '')
+        expect(unplaced).toHaveLength(1)
+        expect(unplaced[0][4]).toBe('SO-2')
+        expect(String(unplaced[0][11])).toContain('Not placed: Too heavy or too big')
+
+        await click(button(/Download CSV/))
+        expect(h.downloadCsvText).toHaveBeenCalledTimes(1)
+        const [csv, csvName] = h.downloadCsvText.mock.calls[0]
+        expect(csvName).toMatch(/\.csv$/)
+        expect(csv).toContain('Load,Truck,Pickup,Drop,Order,Line')
+        expect(csv).toContain('SO-2')
+    })
+
+    it('says so when the Excel file cannot be made', async () => {
+        h.downloadSheet.mockRejectedValue(new Error('chunk failed'))
+        await mountPage()
+        await pickAndPropose()
+        await click(button(/Download Excel/))
+        expect(h.toastError).toHaveBeenCalledWith('Could not create the file. Try again.')
+    })
+
+    it('offers no download when no load could be made', async () => {
+        await mountPage()
+        await pickAndPropose(['o-2'], ['t-2'])
+        expect(q('[data-testid="loadplan-no-loads"]')).not.toBeNull()
+        expect(q('[data-testid="loadplan-export"]')).toBeNull()
     })
 })
