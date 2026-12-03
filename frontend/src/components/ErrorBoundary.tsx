@@ -3,6 +3,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { logger } from '../utils/logger'
 import { isChunkLoadLikeError, triggerRuntimeRecovery } from '../utils/runtimeRecovery'
 import { SUPPORT_EMAIL } from '../config/support'
+import { errorReference } from '../utils/errorReference'
 
 interface Props {
   children: ReactNode
@@ -96,6 +97,16 @@ export default class ErrorBoundary extends Component<Props, State> {
                   <RefreshCw className="w-4 h-4" />
                   {isChunkError ? 'Load Latest Version' : 'Try Again'}
                 </button>
+
+                {/* Short error reference (production) so a screenshot can be traced */}
+                {!isDev && error && !isChunkError && (
+                  <p
+                    data-testid="error-reference"
+                    className="text-center text-xs font-mono text-slate-500 dark:text-slate-400 break-all select-all"
+                  >
+                    Ref: {errorReference(error, typeof window !== 'undefined' ? window.location.pathname : undefined)}
+                  </p>
+                )}
 
                 {/* Error Details - Development Only */}
                 {isDev && error && (
