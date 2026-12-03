@@ -9,6 +9,8 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import AdminLoadError from './AdminLoadError'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
+import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface Driver {
   id: string
@@ -53,14 +55,12 @@ function formatDate(iso: string) {
 }
 
 function vehicleLabel(type: string) {
-  const map: Record<string, string> = {
-    tata_407: 'Tata 407 (1T)', eicher_14ft: 'Eicher 14ft (3T)', eicher_17ft: 'Eicher 17ft (5T)',
-    ashok_19ft: 'Ashok Leyland 19ft (7T)', bharatbenz_24ft: 'BharatBenz 24ft (10T)', bharatbenz_32ft: 'BharatBenz 32ft (15T)',
-  }
-  return map[type] ?? type
+  return vehicleTypeLabel(type)
 }
 
 export default function AdminDriversPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Admin Drivers - TruckOpti'
   }, [])

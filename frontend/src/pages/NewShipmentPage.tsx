@@ -8,15 +8,7 @@ import { customerShipmentsApi } from '../services/supabaseApi'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { generateShipmentId } from '../utils/shipmentId'
-
-const VEHICLE_TYPES = [
-  { value: 'tata_407', label: 'Tata 407', capacity: '1.5 Ton' },
-  { value: 'eicher_14ft', label: 'Eicher 14ft', capacity: '3 Ton' },
-  { value: 'eicher_17ft', label: 'Eicher 17ft', capacity: '5 Ton' },
-  { value: 'ashok_19ft', label: 'Ashok Leyland 19ft', capacity: '7 Ton' },
-  { value: 'bharatbenz_24ft', label: 'BharatBenz 24ft', capacity: '10 Ton' },
-  { value: 'bharatbenz_32ft', label: 'BharatBenz 32ft', capacity: '15 Ton' },
-]
+import { useVehicleTypes } from '../lib/vehicleLabels'
 
 interface FormData {
   origin_city: string
@@ -29,6 +21,7 @@ interface FormData {
 }
 
 export default function NewShipmentPage() {
+  const vehicleTypes = useVehicleTypes()
   useEffect(() => {
     document.title = 'Book shipment - TruckOpti'
   }, [])
@@ -430,9 +423,9 @@ export default function NewShipmentPage() {
               onChange={(e) => updateField('vehicle_type', e.target.value)}
               className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent"
             >
-              {VEHICLE_TYPES.map((vt) => (
-                <option key={vt.value} value={vt.value}>
-                  {vt.label} ({vt.capacity})
+              {vehicleTypes.map((vt) => (
+                <option key={vt.code} value={vt.code}>
+                  {vt.label}
                 </option>
               ))}
             </select>

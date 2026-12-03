@@ -429,11 +429,11 @@ describe('AgencyLoadPlanPage', () => {
 
     it('truck choices and proposal loads show the vehicle label with the RC number, never the raw code or a site id', async () => {
         await mountPage()
-        expect(text()).toContain('Tata 407 (1T) · MH01-1')
+        expect(text()).toContain('Tata 407 (2.5T) · MH01-1')
         expect(text()).not.toContain('tata_407')
         await pickAndPropose(['o-1'], ['t-2'])
         const load = q('[data-testid="loadplan-load-t-2"]')!
-        expect(load.textContent).toContain('Tata 407 (1T) · MH01-2')
+        expect(load.textContent).toContain('Tata 407 (2.5T) · MH01-2')
         expect(text()).not.toMatch(/Site [0-9a-f]{8}/)
         expect(text()).not.toMatch(/Order line [0-9a-f]{8}/)
     })

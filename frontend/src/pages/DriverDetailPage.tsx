@@ -16,15 +16,8 @@ import {
 import { KYC_DOC_KINDS, KYC_DOC_META, type KycDocKind } from '../services/driverKycDocuments'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
-
-const VEHICLE_LABELS: Record<string, string> = {
-  tata_407: 'Tata 407 (1T)',
-  eicher_14ft: 'Eicher 14ft (3T)',
-  eicher_17ft: 'Eicher 17ft (5T)',
-  ashok_19ft: 'Ashok Leyland 19ft (7T)',
-  bharatbenz_24ft: 'BharatBenz 24ft (10T)',
-  bharatbenz_32ft: 'BharatBenz 32ft (15T)',
-}
+import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
@@ -124,6 +117,8 @@ function DocBadge({
 }
 
 export default function DriverDetailPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Driver Details - TruckOpti'
   }, [])
@@ -751,7 +746,7 @@ export default function DriverDetailPage() {
             <Truck size={16} className="text-blue-500" />
             Vehicle Information
           </h3>
-          <InfoRow label="Vehicle Type" value={VEHICLE_LABELS[driver.vehicle_type] || driver.vehicle_type} />
+          <InfoRow label="Vehicle Type" value={vehicleTypeLabel(driver.vehicle_type)} />
           <InfoRow label="Capacity" value={driver.vehicle_capacity ? `${driver.vehicle_capacity} tonnes` : null} />
           <InfoRow label="RC Number" value={driver.rc_number} />
           <InfoRow label="License Number" value={driver.license_number} />

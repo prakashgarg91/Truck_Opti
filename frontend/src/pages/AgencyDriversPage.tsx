@@ -17,6 +17,7 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface AssignedDriver {
   id: string
@@ -41,6 +42,8 @@ interface AgencyTruck {
 type DriverStatusFilter = 'all' | 'online' | 'offline' | 'on_trip'
 
 export default function AgencyDriversPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   const access = useAgencyAccess()
   const canManageFleet = access.hasScope(['fleet_manager'])
   const canPay = access.hasScope(['finance'])

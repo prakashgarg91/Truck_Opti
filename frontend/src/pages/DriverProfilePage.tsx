@@ -29,15 +29,8 @@ import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { maskBankAccount, maskUpi } from '../lib/maskPayout'
-
-const VEHICLE_LABELS: Record<string, string> = {
-  tata_407: 'Tata 407 (1T)',
-  eicher_14ft: 'Eicher 14ft (3T)',
-  eicher_17ft: 'Eicher 17ft (5T)',
-  ashok_19ft: 'Ashok Leyland 19ft (7T)',
-  bharatbenz_24ft: 'BharatBenz 24ft (10T)',
-  bharatbenz_32ft: 'BharatBenz 32ft (15T)',
-}
+import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 const STATUS_STYLES: Record<DriverProfile['status'], string> = {
   pending: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
@@ -161,6 +154,8 @@ function FileOnRecordRow({ label, present }: { label: string; present: boolean }
 }
 
 export default function DriverProfilePage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   const { user } = useAuthStore()
   const navigate = useNavigate()
   const [profile, setProfile] = useState<DriverProfile | null>(null)
@@ -290,7 +285,7 @@ export default function DriverProfilePage() {
                   <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-200">
                     <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5">
                       <Truck className="h-4 w-4" />
-                      {VEHICLE_LABELS[profile.vehicle_type] || profile.vehicle_type}
+                      {vehicleTypeLabel(profile.vehicle_type)}
                     </span>
                     <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5">
                       <MapPin className="h-4 w-4" />
@@ -383,7 +378,7 @@ export default function DriverProfilePage() {
                 <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
                   <p className="text-xs uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Vehicle & Payout</p>
                   <div className="mt-3 space-y-3 text-sm text-slate-700 dark:text-slate-200">
-                    <p>{VEHICLE_LABELS[profile.vehicle_type] || profile.vehicle_type}</p>
+                    <p>{vehicleTypeLabel(profile.vehicle_type)}</p>
                     <p>RC: {profile.rc_number || 'Missing'}</p>
                     <p>UPI: {profile.upi_id ? maskUpi(profile.upi_id) : 'Missing'}</p>
                     <p>Bank: {profile.bank_account ? maskBankAccount(profile.bank_account) : 'Missing'}</p>

@@ -290,17 +290,18 @@ describe('DriverProfilePage', () => {
         expect(document.title).toBe('Driver Profile - TruckOpti')
         expect(text()).toContain('Driver Profile Hub')
         expect(text()).toContain('Ravi Kumar')
-        expect(text()).toContain('Eicher 14ft (3T)')
+        expect(text()).toContain('Eicher 14ft (4T)')
         expect(text()).toContain('Bengaluru')
         expect(text()).toContain('approved')
         expect(cardValue('Profile Health')).toBe('100%')
     })
 
-    it('unknown vehicle type falls back to the raw code; a missing city shows both placeholders', async () => {
+    it('unknown vehicle type reads Other truck type; a missing city shows both placeholders', async () => {
         h.getByUserId.mockResolvedValue({ ...PROFILE, vehicle_type: 'custom_van', home_city: null })
         await mountPage()
-        expect(text()).toContain('custom_van')
-        expect(text()).not.toContain('Eicher 14ft (3T)')
+        expect(text()).toContain('Other truck type')
+        expect(text()).not.toContain('custom_van')
+        expect(text()).not.toContain('Eicher 14ft (4T)')
         expect(text()).toContain('City not added')
         expect(text()).toContain('Home city missing')
     })

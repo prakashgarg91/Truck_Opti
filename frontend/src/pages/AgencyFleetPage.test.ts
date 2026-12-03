@@ -356,8 +356,8 @@ describe('AgencyFleetPage subscription guard', () => {
             await mountFleet()
             const text = container?.textContent || ''
             expect(text).toContain('Volvo 40ft Container (25T)')
-            expect(text).toContain('Eicher 14ft (3T)')
-            expect(text).toContain('Tata Ace (mini truck)')
+            expect(text).toContain('Eicher 14ft (4T)')
+            expect(text).toContain('Tata Ace (750 kg)')
             expect(text).toContain('Other truck type')
             for (const raw of ['volvo_40ft', 'eicher_14ft', 'tata_ace', 'mystery_code']) {
                 expect(text).not.toContain(raw)
@@ -370,7 +370,7 @@ describe('AgencyFleetPage subscription guard', () => {
             await clickButton(findButtons(/^Add vehicle$/)[0])
             const optionTexts = Array.from(queryOne('#fleet-vehicle-type')?.querySelectorAll('option') ?? [])
                 .map((o) => o.textContent || '')
-            expect(optionTexts).toContain('Tata Ace (mini truck)')
+            expect(optionTexts).toContain('Tata Ace (750 kg)')
             expect(optionTexts).toContain('Volvo 40ft Container (25T)')
             expect(optionTexts.some((t) => t.includes('volvo_40ft'))).toBe(false)
         })
@@ -399,7 +399,7 @@ describe('AgencyFleetPage subscription guard', () => {
             await mountFleet()
             selectStatus('maintenance')
             expect(cards()).toHaveLength(1)
-            expect(cardTexts()[0]).toContain('Tata Ace (mini truck)')
+            expect(cardTexts()[0]).toContain('Tata Ace (750 kg)')
 
             selectStatus('on_trip')
             expect(cards()).toHaveLength(1)

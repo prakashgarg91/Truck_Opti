@@ -450,12 +450,12 @@ describe('AgencyTariffsPage', () => {
         const select = q('select[name="tariff-vehicle"]') as HTMLSelectElement
         expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
             'Any vehicle',
-            'Tata Ace (mini truck)',
-            'Tata 407 (1T)',
-            'Eicher 14ft (3T)',
-            'Eicher 17ft (5T)',
+            'Tata Ace (750 kg)',
+            'Tata 407 (2.5T)',
+            'Eicher 14ft (4T)',
+            'Eicher 17ft (6T)',
             'Ashok Leyland 19ft (7T)',
-            'BharatBenz 24ft (10T)',
+            'BharatBenz 24ft (9T)',
             'BharatBenz 32ft (15T)',
             'Volvo 40ft Container (25T)',
         ])
@@ -470,7 +470,7 @@ describe('AgencyTariffsPage', () => {
         expect(text()).not.toContain('Goa → Hubli')
         expect(text()).not.toContain('bharatbenz_32ft')
         const filter = q('select[name="tariff-vehicle-filter"]') as HTMLSelectElement
-        expect(Array.from(filter.options).map((o) => o.textContent)).toContain('Eicher 14ft (3T)')
+        expect(Array.from(filter.options).map((o) => o.textContent)).toContain('Eicher 14ft (4T)')
         expect(Array.from(filter.options).every((o) => !/^[a-z0-9_]+$/.test(o.textContent ?? ''))).toBe(true)
     })
 })

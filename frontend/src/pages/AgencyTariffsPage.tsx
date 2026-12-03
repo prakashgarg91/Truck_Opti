@@ -13,7 +13,7 @@ import {
   type RateBasis,
   type TariffRow,
 } from '../services/agencyOrganizationApi'
-import { VEHICLE_TYPES, vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
 
 // TO-144-D2 Tariff Versions (Stitch screen 20944736a6414) for one client
 // agreement. The server (RLS + agency_tariff_version_publish) is the
@@ -102,6 +102,7 @@ function groupLanes(rows: TariffRow[], today: string): Lane[] {
 const vehicleLabel = (vehicleType: string | null): string => (vehicleType ? vehicleTypeLabel(vehicleType) : 'Any vehicle')
 
 export default function AgencyTariffsPage() {
+  const vehicleTypes = useVehicleTypes()
   const access = useAgencyAccess()
   const canAct = access.canAct('/agency/clients/tariffs')
   const deniedTitle = canAct ? undefined : access.deniedTitle
@@ -381,7 +382,7 @@ export default function AgencyTariffsPage() {
             className={`mt-1 min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
           >
             <option value="">All vehicles</option>
-            {VEHICLE_TYPES.map((v) => (
+            {vehicleTypes.map((v) => (
               <option key={v.code} value={v.code}>{v.label}</option>
             ))}
           </select>
@@ -578,7 +579,7 @@ export default function AgencyTariffsPage() {
                 className={`mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
               >
                 <option value="">Any vehicle</option>
-                {VEHICLE_TYPES.map((v) => (
+                {vehicleTypes.map((v) => (
                   <option key={v.code} value={v.code}>{v.label}</option>
                 ))}
               </select>

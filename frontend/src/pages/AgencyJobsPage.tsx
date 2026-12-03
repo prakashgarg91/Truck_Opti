@@ -21,6 +21,7 @@ import { agencyJobsApi as agencyJobsDirectApi } from '../services/agencySupabase
 import type { AgencyShipmentAuthorization } from '../services/agencySupabaseApi'
 import { agencyPayrollApi, type DriverDirectoryEntry } from '../services/agencyPayrollApi'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 import { rankTrucks } from '../lib/truckSelection/scoreTrucks'
 import { candidateFromAssignableTruck, orderFromJob } from '../lib/truckSelection/candidates'
 import { autoPlan } from '../lib/truckSelection/autoPlan'
@@ -152,6 +153,8 @@ interface SuggestAllData {
 }
 
 export default function AgencyJobsPage() {
+  // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Agency Jobs - TruckOpti'
   }, [])

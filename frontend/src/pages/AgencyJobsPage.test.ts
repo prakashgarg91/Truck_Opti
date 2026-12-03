@@ -435,11 +435,11 @@ describe('AgencyJobsPage', () => {
         await click(buttons(/Assign Driver/)[0])
         expect(h.getAssignableDrivers).toHaveBeenCalledTimes(1)
         expect(text()).toContain('Ravi Kumar')
-        expect(text()).toContain('Eicher 14ft (3T) • RC-123')
+        expect(text()).toContain('Eicher 14ft (4T) • RC-123')
         expect(text()).toContain('⭐ 4.9')
         expect(text()).toContain('Meena Singh')
         expect(text()).not.toContain('⭐ 0.0')
-        expect(text()).not.toContain('Tata Ace (mini truck)')
+        expect(text()).not.toContain('Tata Ace (750 kg)')
         expect(text()).not.toContain('RC-789')
     })
 
@@ -686,8 +686,8 @@ describe('AgencyJobsPage suggested trucks', () => {
         await mountPage()
         await click(buttons(/Assign Driver/)[0])
         expect(q('section[aria-labelledby="suggested-trucks-title"]')?.textContent).toContain('Suggested trucks')
-        expect(text()).toContain('Carries 40% of rated capacity (1,200 kg of 3,000 kg)')
-        expect(text()).toContain('Only 40% loaded, so this truck is oversized for the load')
+        expect(text()).toContain('Carries 30% of rated capacity (1,200 kg of 4,000 kg)')
+        expect(text()).toContain('Only 30% loaded, so this truck is oversized for the load')
         expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).not.toBeNull()
         expect(q('button[aria-label="Assign Sunita Devi to this job"]')).not.toBeNull()
         const suggested = q('section[aria-labelledby="suggested-trucks-title"]') as HTMLElement
@@ -696,13 +696,13 @@ describe('AgencyJobsPage suggested trucks', () => {
     })
 
     it('a tata 407 that cannot carry the load is listed as not suggested, with the reason', async () => {
-        h.list.mockResolvedValue([heavy(1200)])
+        h.list.mockResolvedValue([heavy(3000)])
         h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_MEENA])
         await mountPage()
         await click(buttons(/Assign Driver/)[0])
         expect(text()).toContain('1 not suggested')
         expect(text()).toContain(
-            'Meena Singh • RC-456: Vehicle type is Tata 407 (1T), the job needs Eicher 14ft (3T); Capacity 1,000 kg is below the 1,200 kg load'
+            'Meena Singh • RC-456: Vehicle type is Tata 407 (2.5T), the job needs Eicher 14ft (4T); Capacity 2,500 kg is below the 3,000 kg load'
         )
         expect(text()).not.toContain('tata_407')
     })
@@ -724,7 +724,7 @@ describe('AgencyJobsPage suggested trucks', () => {
         await mountPage()
         await click(buttons(/Assign Driver/)[0])
         expect(text()).toContain('No single truck can carry 9,000 kg')
-        expect(text()).toContain('short by 3,000 kg')
+        expect(text()).toContain('short by 1,000 kg')
         expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).toBeNull()
     })
 
@@ -866,8 +866,8 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         expect(document.getElementById(dialog.getAttribute('aria-labelledby') as string)?.textContent).toBe('Suggested trucks for all jobs')
         expect(text()).toContain('Based on type, capacity, documents, reservations and current jobs. Distance is not considered.')
         expect(text()).toContain('Ravi Kumar')
-        expect(text()).toContain('Eicher 14ft (3T) • RC-123')
-        expect(text()).toContain('Carries 40% of rated capacity (1,200 kg of 3,000 kg)')
+        expect(text()).toContain('Eicher 14ft (4T) • RC-123')
+        expect(text()).toContain('Carries 30% of rated capacity (1,200 kg of 4,000 kg)')
         expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
         expect(h.getAssignableDrivers).toHaveBeenCalledTimes(1)
     })
@@ -949,7 +949,7 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         await click(buttons(/Suggest trucks for all/)[0])
         expect(text()).toContain('No truck suggested')
         expect(text()).toContain('No single truck can carry 9,000 kg')
-        expect(text()).toContain('short by 6,000 kg')
+        expect(text()).toContain('short by 5,000 kg')
         expect(q('button[aria-label^="Assign "]')).toBeNull()
     })
 
