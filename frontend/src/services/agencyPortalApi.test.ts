@@ -308,6 +308,36 @@ describe('agencyPortalApi', () => {
         })
     })
 
+    describe('agencyJobsApi.holdTruck', () => {
+        it('holds through the agency_job_hold_truck RPC and resolves on created or unchanged', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, state: 'created', reservation: { id: 'r1' } }, error: null })
+            await expect(agencyJobsApi.holdTruck('job_1', 'truck_1')).resolves.toBeUndefined()
+            expect(rpcMock).toHaveBeenCalledWith('agency_job_hold_truck', { p_job_id: 'job_1', p_vehicle_id: 'truck_1' })
+
+            rpcMock.mockResolvedValue({ data: { ok: true, state: 'unchanged' }, error: null })
+            await expect(agencyJobsApi.holdTruck('job_1', null)).resolves.toBeUndefined()
+            expect(rpcMock).toHaveBeenLastCalledWith('agency_job_hold_truck', { p_job_id: 'job_1', p_vehicle_id: null })
+        })
+
+        it.each([
+            ['vehicle_reserved', 'That truck is already held for another trip in the next 24 hours.'],
+            ['no_live_offer', "The driver's trip offer has ended. Assign the driver again to hold the truck."],
+            ['offer_not_active', "The driver's trip offer has ended. Assign the driver again to hold the truck."],
+            ['vehicle_not_eligible', 'That truck cannot be held now: it is unavailable, in maintenance, or a document has expired.'],
+            ['no_truck', 'This job has no truck to hold.'],
+        ])('maps %s to its plain message', async (code, message) => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: code }, error: null })
+            await expect(agencyJobsApi.holdTruck('job_1', 'truck_1')).rejects.toThrow(message)
+        })
+
+        it('an unknown refusal or database error is a generic failure', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'idempotency_key_reused' }, error: null })
+            await expect(agencyJobsApi.holdTruck('job_1', 'truck_1')).rejects.toThrow('The truck could not be held')
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Agency job not found or access denied.' } })
+            await expect(agencyJobsApi.holdTruck('job_1', 'truck_1')).rejects.toThrow('Agency job not found or access denied.')
+        })
+    })
+
     describe('agencyJobsApi.assignDriver', () => {
         it('assigns through the agency_job_assign_driver RPC, never an Edge function', async () => {
             rpcMock.mockResolvedValue({

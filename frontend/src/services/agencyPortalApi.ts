@@ -362,6 +362,23 @@ const JOB_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.free
     trip_started: 'The current driver has already accepted this trip, so it cannot be given to someone else.',
 })
 
+const NO_LIVE_OFFER_MESSAGE = "The driver's trip offer has ended. Assign the driver again to hold the truck."
+
+const JOB_HOLD_TRUCK_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
+    no_driver: 'Assign a driver first, then the truck can be held.',
+    no_truck: 'This job has no truck to hold.',
+    no_live_offer: NO_LIVE_OFFER_MESSAGE,
+    offer_not_active: NO_LIVE_OFFER_MESSAGE,
+    no_employment: 'This driver is not employed by your agency. Add the driver in Drivers first.',
+    agency_job_not_open: 'Only pending or accepted jobs can hold a truck.',
+    agency_job_already_assigned: 'This job already holds another truck or driver.',
+    vehicle_reserved: 'That truck is already held for another trip in the next 24 hours.',
+    driver_reserved: 'This driver is already held for another trip in the next 24 hours.',
+    vehicle_not_eligible: 'That truck cannot be held now: it is unavailable, in maintenance, or a document has expired.',
+    driver_not_eligible: 'This driver cannot be held now: check their licence and employment.',
+    version_conflict: 'This vehicle was updated elsewhere. Reload and try again.',
+})
+
 const TRUCK_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
     version_conflict: 'This vehicle was updated elsewhere. Reload and try again.',
     driver_not_employed: 'This driver is not employed by your agency. Add the driver in Drivers first.',
@@ -380,6 +397,7 @@ const PORTAL_COMMAND_EXCEPTION_MESSAGES: ReadonlySet<string> = new Set([
     'Agency approval is required.',
     'No agency profile found for this account.',
     'Vehicle not found or access denied.',
+    'Agency job not found or access denied.',
 ])
 
 /**
@@ -557,6 +575,20 @@ export const agencyJobsApi = {
             args,
             'Failed to assign driver',
             JOB_ASSIGN_DRIVER_REFUSALS
+        )
+    },
+
+    /**
+     * Holds the job's truck for its assigned driver for the next 24 hours (#66), so no other trip
+     * takes it. A job made from a load plan holds its planned truck; otherwise vehicleId is used.
+     * Resolves on 'created' or 'unchanged'; a refusal throws its plain message.
+     */
+    async holdTruck(jobId: string, vehicleId: string | null): Promise<void> {
+        await runPortalCommand(
+            'agency_job_hold_truck',
+            { p_job_id: jobId, p_vehicle_id: vehicleId },
+            'The truck could not be held',
+            JOB_HOLD_TRUCK_REFUSALS
         )
     },
 
