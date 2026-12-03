@@ -33,7 +33,7 @@ describe('ContactPage support contact', () => {
             const view = await mount(variant)
 
             expect(view.querySelector('a[href^="tel:"]')).toBeNull()
-            expect(view.querySelector('a[href="mailto:prakashgarg91@gmail.com"]')).not.toBeNull()
+            expect(view.querySelector('a[href="mailto:support@truckopti.in"]')).not.toBeNull()
             const text = view.textContent || ''
             expect(text).not.toContain('99993')
             expect(text).not.toContain('9999352050')

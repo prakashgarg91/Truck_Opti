@@ -72,7 +72,7 @@ Sources: `docs/PRODUCTION-CUTOVER.md` (cutover steps), `docs/BACKUP-AND-RESTORE.
 
 - [ ] **OWNER** Set up `support@truckopti.in` with Cloudflare Email Routing (`docs/HOSTING-CLOUDFLARE-PAGES.md`, section 7). Forward it to your own inbox.
 - [ ] **OWNER** Set `VITE_SUPPORT_EMAIL=support@truckopti.in` in the Cloudflare Pages build settings (section 4).
-  - **Warning:** if this is not set, the app shows `prakashgarg91@gmail.com`. That is the built-in default in `frontend/src/config/support.ts`. Check the built site shows the right address.
+  - If this is not set, the app shows `support@truckopti.in`, the built-in default in `frontend/src/config/support.ts` (owner's choice, 2026-12-03). Send a test mail to it from another address before launch, because receiving it depends on Email Routing for truckopti.in.
   - `docs/SUPPORT.md` still shows the Gmail address as the contact. Owner to update that file after the pilot.
 - [ ] **OWNER** Deploy the frontend to Cloudflare Pages (`docs/HOSTING-CLOUDFLARE-PAGES.md`, sections 2 to 4). Build command `cd frontend && npm ci && npm run build`, output `frontend/dist`, `NODE_VERSION=24`.
   - Set the Google-only switches: `VITE_AUTH_EMAIL_OTP_ENABLED=false`, `VITE_AUTH_PHONE_OTP_ENABLED=false`, `VITE_AUTH_PASSWORD_ENABLED=false`.
