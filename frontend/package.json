@@ -17,7 +17,6 @@
     "@capacitor/android": "^6.2.4",
     "@capacitor/app": "^6.0.3",
     "@capacitor/browser": "^6.0.6",
-    "@capacitor/cli": "^6.2.4",
     "@capacitor/core": "^6.2.4",
     "@capacitor/geolocation": "^6.1.1",
     "@capacitor/preferences": "^6.0.4",
@@ -43,7 +42,7 @@
     "react-dom": "^18.3.1",
     "react-hot-toast": "^2.4.1",
     "react-leaflet": "^4.2.1",
-    "react-router-dom": "7.18.3",
+    "react-router-dom": "7.18.7",
     "tailwind-merge": "^2.5.0",
     "three": "^0.169.0",
     "xlsx-js-style": "^1.2.0",
@@ -71,7 +70,8 @@
     "typescript-eslint": "^8.58.1",
     "vite": "^7.3.2",
     "vite-plugin-pwa": "^1.2.0",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "@capacitor/cli": "^6.2.4"
   },
   "keywords": [
     "logistics",
