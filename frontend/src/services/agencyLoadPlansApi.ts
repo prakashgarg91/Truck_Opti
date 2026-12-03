@@ -18,6 +18,8 @@ export type UnmetReasonCode = 'too_heavy' | 'no_truck'
 
 export interface DraftOrderRow {
     id: string
+    /** The client agreement the order was imported under (picks the rate card). */
+    agreement_id?: string | null
     client_order_ref: string
     status: string
     version: number
@@ -55,6 +57,27 @@ export interface TruckRow {
     body_height_m?: number | null
     is_available: boolean | null
     maintenance_blocked: boolean
+}
+
+/** A client pickup or drop site, as the load plan names it. */
+export interface SiteRow {
+    id: string
+    agreement_id: string
+    label: string
+    city: string | null
+}
+
+/** One rate card version, for freight per load. */
+export interface TariffVersionRow {
+    id: string
+    agreement_id: string
+    origin_label: string
+    destination_label: string
+    vehicle_type: string | null
+    rate_basis: 'per_trip' | 'per_tonne' | 'per_km'
+    rate_amount: number
+    effective_from: string
+    effective_to: string | null
 }
 
 export interface PlanRow {
@@ -356,7 +379,9 @@ async function read<T>(
     return (data ?? []) as T[]
 }
 
-const ORDER_COLUMNS = 'id,client_order_ref,status,version,created_at'
+const ORDER_COLUMNS = 'id,agreement_id,client_order_ref,status,version,created_at'
+const SITE_COLUMNS = 'id,agreement_id,label,city'
+const TARIFF_COLUMNS = 'id,agreement_id,origin_label,destination_label,vehicle_type,rate_basis,rate_amount,effective_from,effective_to'
 const LINE_COLUMNS =
     'id,order_id,line_no,sku,description,quantity,unit,weight_per_unit_kg,length_m,width_m,height_m,pickup_site_id,drop_site_id,pickup_to,stackable,fragile'
 const TRUCK_COLUMNS =
@@ -415,6 +440,13 @@ export const agencyLoadPlansApi = {
             body_width_m: toNumberOrNull(r.body_width_m),
             body_height_m: toNumberOrNull(r.body_height_m),
         }))
+    },
+
+    listSites: () => read<SiteRow>('agency_client_sites', SITE_COLUMNS, 'Failed to load sites'),
+
+    async listTariffs(): Promise<TariffVersionRow[]> {
+        const rows = await read<TariffVersionRow>('agency_tariff_versions', TARIFF_COLUMNS, 'Failed to load rates')
+        return rows.map((r) => ({ ...r, rate_amount: toNumber(r.rate_amount) }))
     },
 
     listPlans: () =>

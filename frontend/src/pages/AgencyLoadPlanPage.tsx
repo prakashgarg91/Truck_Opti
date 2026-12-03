@@ -17,8 +17,11 @@ import {
   type PlanProblem,
   type PlanRow,
   type PlanStatus,
+  type SiteRow,
+  type TariffVersionRow,
   type TruckRow,
 } from '../services/agencyLoadPlansApi'
+import { loadFreight, rupees, todayInIndia, type FreightTariff, type LoadFreight } from '../lib/loadFreight'
 import {
   planLoads,
   type OrderLine as PlannerLine,
@@ -120,7 +123,33 @@ function truckIneligibleReason(t: TruckRow): string | null {
 }
 
 // Site names are not loaded on this page, so a site id never shows as text.
-const siteLabel = (id: string | null) => (id ? 'Unnamed site' : 'No site set')
+function describeFreight(f: LoadFreight): string {
+  switch (f.kind) {
+    case 'priced':
+      return f.basis === 'per_trip'
+        ? `Freight ${rupees(f.amount)} from the client's rate card (per trip)`
+        : `Freight ${rupees(f.amount)} from the client's rate card (${rupees(f.rate)} per tonne)`
+    case 'per_km':
+      return `The client's rate card charges ${rupees(f.rate)} per km; the plan has no distance to price it`
+    default:
+      return f.reason === 'mixed_clients'
+        ? 'Lines from more than one client, so no single rate applies'
+        : f.reason === 'no_site'
+          ? 'A pickup or drop site is missing, so no rate applies'
+          : "No rate on the client's rate card for this route and truck"
+  }
+}
+
+const toFreightTariff = (t: TariffVersionRow): FreightTariff => ({
+  agreementId: t.agreement_id,
+  originLabel: t.origin_label,
+  destinationLabel: t.destination_label,
+  vehicleType: t.vehicle_type,
+  rateBasis: t.rate_basis,
+  rateAmount: t.rate_amount,
+  effectiveFrom: t.effective_from,
+  effectiveTo: t.effective_to,
+})
 
 interface Proposal {
   id: number
@@ -183,6 +212,9 @@ export default function AgencyLoadPlanPage() {
   const [lines, setLines] = useState<OrderLineRow[]>([])
   const [trucks, setTrucks] = useState<TruckRow[]>([])
   const [plans, setPlans] = useState<PlanRow[]>([])
+  // Site names and rate cards only label the plan and price it, so a failed read leaves them out.
+  const [sites, setSites] = useState<SiteRow[]>([])
+  const [tariffs, setTariffs] = useState<FreightTariff[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
@@ -250,6 +282,21 @@ export default function AgencyLoadPlanPage() {
     fetchAll()
   }, [fetchAll])
 
+  useEffect(() => {
+    let live = true
+    agencyLoadPlansApi
+      .listSites()
+      .then((rows) => live && setSites(rows))
+      .catch((e) => logger.warn('[AgencyLoadPlanPage] sites not loaded:', e))
+    agencyLoadPlansApi
+      .listTariffs()
+      .then((rows) => live && setTariffs(rows.map(toFreightTariff)))
+      .catch((e) => logger.warn('[AgencyLoadPlanPage] rates not loaded:', e))
+    return () => {
+      live = false
+    }
+  }, [])
+
   const fetchDetail = useCallback(async (planId: string) => {
     setDetailLoading(true)
     setDetailError(null)
@@ -264,6 +311,15 @@ export default function AgencyLoadPlanPage() {
   }, [])
 
   const truckById = useMemo(() => new Map(trucks.map((t) => [t.id, t])), [trucks])
+  const siteById = useMemo(() => new Map(sites.map((x) => [x.id, x])), [sites])
+  const siteLabel = (id: string | null) => {
+    if (!id) return 'No site set'
+    const site = siteById.get(id)
+    if (!site) return 'Unnamed site'
+    return site.city && site.city.trim().toLowerCase() !== site.label.trim().toLowerCase()
+      ? `${site.label}, ${site.city}`
+      : site.label
+  }
   const orderById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders])
   const lineById = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines])
   const linesByOrder = useMemo(() => {
@@ -341,6 +397,43 @@ export default function AgencyLoadPlanPage() {
     setSaveMessage(null)
     setPickMessage(null)
   }
+
+  // Freight per proposed load from the client's rate card; shown only when the agency has rates.
+  const freightByTruck = useMemo(() => {
+    const map = new Map<string, LoadFreight>()
+    if (!proposal || tariffs.length === 0) return map
+    const asOf = todayInIndia()
+    for (const load of proposal.loads) {
+      const agreementIds = load.lines
+        .map((pl) => orderById.get(pl.orderId)?.agreement_id)
+        .filter((id): id is string => typeof id === 'string')
+      map.set(
+        load.truckId,
+        loadFreight({
+          tariffs,
+          agreementIds,
+          pickup: siteById.get(load.pickupSite),
+          drop: siteById.get(load.dropSite),
+          vehicleType: truckById.get(load.truckId)?.vehicle_type ?? null,
+          totalKg: load.totalKg,
+          asOf,
+        })
+      )
+    }
+    return map
+  }, [proposal, tariffs, orderById, siteById, truckById])
+
+  const freightTotal = useMemo(() => {
+    let amount = 0
+    let priced = 0
+    for (const f of freightByTruck.values()) {
+      if (f.kind === 'priced') {
+        amount += f.amount
+        priced += 1
+      }
+    }
+    return priced > 0 ? { amount: Math.round(amount * 100) / 100, priced } : null
+  }, [freightByTruck])
 
   const findLine = (orderId: string, lineNo: number) =>
     (linesByOrder.get(orderId) ?? []).find((l) => l.line_no === lineNo)
@@ -610,6 +703,16 @@ export default function AgencyLoadPlanPage() {
       {proposal && (
         <section aria-labelledby="lp-proposal" className="rounded-2xl border border-indigo-200 bg-white p-4 space-y-4" data-testid="loadplan-proposal">
           <h2 id="lp-proposal" className="text-base font-bold text-slate-900">3. Proposed plan</h2>
+          {freightTotal && (
+            <p data-testid="loadplan-freight-total" className="text-sm text-slate-900">
+              Freight from rate cards: <span className="font-semibold">{rupees(freightTotal.amount)}</span>
+              {freightTotal.priced < proposal.loads.length
+                ? ` for ${freightTotal.priced} of ${proposal.loads.length} loads; the others have no fixed price`
+                : proposal.loads.length > 1
+                  ? ` for all ${proposal.loads.length} loads`
+                  : ''}
+            </p>
+          )}
 
           {proposal.loads.length === 0 ? (
             <p data-testid="loadplan-no-loads" className="text-sm text-slate-700">
@@ -619,6 +722,7 @@ export default function AgencyLoadPlanPage() {
             <ul className="space-y-3" aria-labelledby="lp-proposal">
               {proposal.loads.map((load, i) => {
                 const truck = truckById.get(load.truckId)
+                const freight = freightByTruck.get(load.truckId)
                 return (
                   <li key={load.truckId} data-testid={`loadplan-load-${load.truckId}`} className="space-y-2 rounded-xl border border-slate-200 p-3">
                     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -633,6 +737,11 @@ export default function AgencyLoadPlanPage() {
                     <p className="text-xs text-slate-600 break-words">
                       {siteLabel(load.pickupSite || null)} to {siteLabel(load.dropSite || null)}
                     </p>
+                    {freight && (
+                      <p data-testid={`loadplan-freight-${load.truckId}`} className={`text-sm ${freight.kind === 'priced' ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
+                        {describeFreight(freight)}
+                      </p>
+                    )}
                     <CapacityMeter pct={load.utilizationPct} label={`Load ${i + 1} capacity used`} />
                     {load.totalM3 !== undefined && (
                       <div data-testid={`loadplan-volume-${load.truckId}`} className="space-y-1">

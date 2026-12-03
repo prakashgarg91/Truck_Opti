@@ -214,6 +214,26 @@ describe('agencyLoadPlansApi', () => {
             expect(calls.order[0]).toEqual(['created_at', { ascending: false }])
         })
 
+        it('reads each order client agreement with the draft orders', async () => {
+            const { select } = mockQuery([])
+            await agencyLoadPlansApi.listDraftOrders()
+            expect(select.mock.calls[0][0]).toContain('agreement_id')
+        })
+
+        it('lists client sites with their city', async () => {
+            const { select } = mockQuery([{ id: 's-1', agreement_id: 'a-1', label: 'Okhla DC', city: 'Delhi' }])
+            expect(await agencyLoadPlansApi.listSites()).toEqual([{ id: 's-1', agreement_id: 'a-1', label: 'Okhla DC', city: 'Delhi' }])
+            expect(fromMock).toHaveBeenCalledWith('agency_client_sites')
+            expect(select.mock.calls[0][0]).toBe('id,agreement_id,label,city')
+        })
+
+        it('lists rate card versions with numeric amounts', async () => {
+            const { select } = mockQuery([{ id: 'r-1', rate_amount: '42000.00', rate_basis: 'per_trip' }])
+            expect(await agencyLoadPlansApi.listTariffs()).toEqual([{ id: 'r-1', rate_amount: 42000, rate_basis: 'per_trip' }])
+            expect(fromMock).toHaveBeenCalledWith('agency_tariff_versions')
+            expect(select.mock.calls[0][0]).toContain('rate_basis,rate_amount,effective_from,effective_to')
+        })
+
         it('lists lines for the given orders and normalises numeric strings', async () => {
             const { calls } = mockQuery([{ id: 'l-1', quantity: '12.5', weight_per_unit_kg: '2' }, { id: 'l-2', quantity: 1, weight_per_unit_kg: null }])
             const rows = await agencyLoadPlansApi.listOrderLines(['o-1'])
