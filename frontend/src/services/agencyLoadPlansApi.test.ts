@@ -23,12 +23,12 @@ import { UserFacingError } from '../utils/userFacingError'
 
 // A chainable, awaitable query: every builder method returns the same object.
 function mockQuery(rows: unknown[], error: unknown = null) {
-    const calls: Record<string, unknown[][]> = { eq: [], in: [], order: [] }
+    const calls: Record<string, unknown[][]> = { eq: [], in: [], order: [], range: [] }
     const result = { data: rows, error }
     const query: Record<string, unknown> = {
         then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => Promise.resolve(result).then(resolve, reject),
     }
-    for (const name of ['eq', 'in', 'order']) {
+    for (const name of ['eq', 'in', 'order', 'range']) {
         query[name] = (...args: unknown[]) => {
             calls[name].push(args)
             return query
@@ -225,6 +225,32 @@ describe('agencyLoadPlansApi', () => {
             expect(await agencyLoadPlansApi.listSites()).toEqual([{ id: 's-1', agreement_id: 'a-1', label: 'Okhla DC', city: 'Delhi' }])
             expect(fromMock).toHaveBeenCalledWith('agency_client_sites')
             expect(select.mock.calls[0][0]).toBe('id,agreement_id,label,city')
+        })
+
+        it('reads rate card versions page by page in a stable order until a short page', async () => {
+            const page = Array.from({ length: 1000 }, (_, i) => ({ id: `r-${i}`, rate_amount: '1' }))
+            const thenables = [{ data: page, error: null }, { data: [{ id: 'r-last', rate_amount: '2' }], error: null }]
+            const calls: unknown[][] = []
+            const orders: unknown[][] = []
+            const query: Record<string, unknown> = {}
+            query.order = (...args: unknown[]) => {
+                orders.push(args)
+                return query
+            }
+            query.range = (...args: unknown[]) => {
+                calls.push(args)
+                return Promise.resolve(thenables[calls.length - 1])
+            }
+            fromMock.mockReturnValue({ select: vi.fn().mockReturnValue(query) })
+            const rows = await agencyLoadPlansApi.listTariffs()
+            expect(rows).toHaveLength(1001)
+            expect(rows[1000]).toEqual({ id: 'r-last', rate_amount: 2 })
+            expect(calls).toEqual([[0, 999], [1000, 1999]])
+            expect(orders.slice(0, 3)).toEqual([
+                ['agreement_id', { ascending: true }],
+                ['effective_from', { ascending: true }],
+                ['id', { ascending: true }],
+            ])
         })
 
         it('lists rate card versions with numeric amounts', async () => {

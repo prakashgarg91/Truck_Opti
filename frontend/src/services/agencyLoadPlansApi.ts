@@ -379,6 +379,33 @@ async function read<T>(
     return (data ?? []) as T[]
 }
 
+/** Rows per page; supabase/config.toml caps a response at 1000 rows. */
+const PAGE_SIZE = 1000
+
+type PagedQuery = {
+    order: (column: string, opts: { ascending: boolean }) => PagedQuery
+    range: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>
+}
+
+/**
+ * Reads every row in PAGE_SIZE slices so the per-response cap cannot silently drop rows (a rate card
+ * keeps every old version, so a capped read could miss the one in force). The sort ends with id so
+ * rows sharing a sort key cannot repeat or drop between pages.
+ */
+async function readAll<T>(table: string, columns: string, fallback: string, orderBy: string[]): Promise<T[]> {
+    const client = supabase as unknown as { from: (name: string) => { select: (cols: string) => PagedQuery } }
+    const rows: T[] = []
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+        let query = client.from(table).select(columns)
+        for (const column of [...orderBy, 'id']) query = query.order(column, { ascending: true })
+        const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
+        if (error) throw new UserFacingError(fallback)
+        const page = (data ?? []) as T[]
+        rows.push(...page)
+        if (page.length < PAGE_SIZE) return rows
+    }
+}
+
 const ORDER_COLUMNS = 'id,agreement_id,client_order_ref,status,version,created_at'
 const SITE_COLUMNS = 'id,agreement_id,label,city'
 const TARIFF_COLUMNS = 'id,agreement_id,origin_label,destination_label,vehicle_type,rate_basis,rate_amount,effective_from,effective_to'
@@ -442,10 +469,13 @@ export const agencyLoadPlansApi = {
         }))
     },
 
-    listSites: () => read<SiteRow>('agency_client_sites', SITE_COLUMNS, 'Failed to load sites'),
+    listSites: () => readAll<SiteRow>('agency_client_sites', SITE_COLUMNS, 'Failed to load sites', []),
 
     async listTariffs(): Promise<TariffVersionRow[]> {
-        const rows = await read<TariffVersionRow>('agency_tariff_versions', TARIFF_COLUMNS, 'Failed to load rates')
+        const rows = await readAll<TariffVersionRow>('agency_tariff_versions', TARIFF_COLUMNS, 'Failed to load rates', [
+            'agreement_id',
+            'effective_from',
+        ])
         return rows.map((r) => ({ ...r, rate_amount: toNumber(r.rate_amount) }))
     },
 
