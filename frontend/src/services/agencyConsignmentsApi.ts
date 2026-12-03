@@ -3,6 +3,7 @@ import { UserFacingError } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { ProofEvent, ProofState } from '../lib/grLr'
 import { publicWebOrigin } from '../lib/publicOrigin'
+import { FIELD_PROBLEMS, type GoodsInvoice, type GoodsInvoiceField } from '../lib/goodsInvoices'
 
 /**
  * Agency consignments / GR-LR (TO-146): reads over RLS plus the SECURITY DEFINER
@@ -59,6 +60,11 @@ export type ConsignmentErrorCode =
     | 'note_too_long'
     | 'version_conflict'
     | 'illegal_transition'
+    | 'invoices_locked'
+    | 'invalid_invoice'
+    | 'duplicate_invoice'
+    | 'duplicate_eway_bill'
+    | 'too_many_invoices'
     | 'unknown'
 
 export type CreateResult =
@@ -72,6 +78,27 @@ export type EventResult =
 export type QrResult =
     | { ok: true; token: string }
     | { ok: false; error: ConsignmentErrorCode; message: string }
+
+/** Goods invoices of every consignment the caller can read, and each consignment's goods revision. */
+export interface GoodsInvoicesByConsignment {
+    revisions: Map<string, number>
+    invoices: Map<string, GoodsInvoice[]>
+}
+
+export type GoodsInvoicesReadResult =
+    | { ok: true; revision: number; status: ProofState; invoices: GoodsInvoice[] }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
+export type GoodsInvoicesResult =
+    | { ok: true; revision: number; invoices: GoodsInvoice[] }
+    | {
+          ok: false
+          error: ConsignmentErrorCode
+          message: string
+          currentRevision?: number
+          index?: number
+          field?: GoodsInvoiceField
+      }
 
 /** Token of the public tracking link /t/<token> (#70). Dispatcher, fleet manager or owner only. */
 export type TrackingLinkResult =
@@ -90,6 +117,11 @@ const ERROR_MESSAGES: Readonly<Record<Exclude<ConsignmentErrorCode, 'unknown'>, 
     note_too_long: 'The note is too long. Keep it under 500 characters.',
     version_conflict: 'This consignment changed. Reload to continue.',
     illegal_transition: 'That update is not allowed at this stage of the delivery.',
+    invoices_locked: 'Invoices are locked once the consignment is delivered.',
+    invalid_invoice: 'One of the invoices is not filled in correctly.',
+    duplicate_invoice: 'An invoice number is repeated on this LR.',
+    duplicate_eway_bill: 'An e-way bill number is repeated on this LR.',
+    too_many_invoices: 'An LR can carry up to 50 invoices.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -164,6 +196,30 @@ async function readOrdered<T>(
     return (data ?? []) as T[]
 }
 
+const PAGE_SIZE = 1000
+
+type Pageable = {
+    order: (col: string, opts: { ascending: boolean }) => Pageable
+    range: (from: number, to: number) => Promise<{ data: unknown; error: unknown }>
+}
+
+/**
+ * Every row of a table the caller can read, in pages of PAGE_SIZE, ordered by the given columns
+ * (which must make the order total) so no row is skipped or repeated between pages.
+ */
+async function readAllPages<T>(table: string, columns: string, orderBy: string[], fallback: string): Promise<T[]> {
+    const client = supabase as unknown as { from: (name: string) => { select: (cols: string) => Pageable } }
+    const all: T[] = []
+    for (let from = 0; ; from += PAGE_SIZE) {
+        let query = client.from(table).select(columns)
+        for (const column of orderBy) query = query.order(column, { ascending: true })
+        const { data, error } = await query.range(from, from + PAGE_SIZE - 1)
+        if (error || !Array.isArray(data)) throw new UserFacingError(fallback)
+        all.push(...(data as T[]))
+        if (data.length < PAGE_SIZE) return all
+    }
+}
+
 /** Client and site labels for one order, joined client-side (flat reads only). */
 export interface OrderRoute {
     orderId: string
@@ -184,6 +240,39 @@ const eq = (column: string, value: string) => (q: unknown) =>
 const ORDER_COLUMNS = 'id,agreement_id,client_order_ref,status,version,created_at'
 const CONSIGNMENT_COLUMNS = 'id,order_id,gr_number,status,version,created_at,updated_at'
 const EVENT_COLUMNS = 'id,consignment_id,event,from_status,to_status,note,version_after,created_at'
+const GOODS_REVISION_COLUMNS = 'id,goods_revision'
+const GOODS_INVOICE_COLUMNS = 'consignment_id,position,invoice_number,invoice_date,invoice_value,eway_bill_number,packages'
+const GOODS_FIELDS: ReadonlySet<string> = new Set(Object.keys(FIELD_PROBLEMS))
+
+interface GoodsInvoiceRow {
+    consignment_id: string
+    position: number
+    invoice_number: string
+    invoice_date: string | null
+    invoice_value: number | string
+    eway_bill_number: string | null
+    packages: number | null
+}
+
+/** One invoice from the database (row or RPC echo); null when any field has an unexpected shape. */
+function parseGoodsInvoice(raw: Record<string, unknown>): GoodsInvoice | null {
+    const value = typeof raw.invoice_value === 'string' ? Number(raw.invoice_value) : raw.invoice_value
+    const date = raw.invoice_date
+    const ewb = raw.eway_bill_number
+    const packages = raw.packages
+    if (typeof raw.invoice_number !== 'string' || typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
+    if (date !== null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) return null
+    if (ewb !== null && (typeof ewb !== 'string' || !/^[0-9]{12}$/.test(ewb))) return null
+    if (packages !== null && (typeof packages !== 'number' || !Number.isInteger(packages))) return null
+    return {
+        invoiceNumber: raw.invoice_number,
+        invoiceDate: date as string | null,
+        invoiceValue: value,
+        ewayBillNumber: ewb as string | null,
+        packages: packages as number | null,
+    }
+}
+
 const ORDER_CLIENT_COLUMNS = 'id,agreement_id'
 const AGREEMENT_NAME_COLUMNS = 'id,client_name'
 const SITE_LABEL_COLUMNS = 'id,label'
@@ -300,6 +389,97 @@ export const agencyConsignmentsApi = {
             throw new UserFacingError(fallback)
         }
         return refusal(envelope, fallback)
+    },
+
+    /**
+     * Goods invoices and the goods revision of every readable consignment, for display. Kept apart
+     * from listConsignments so the rest of the page still works if this part cannot be read. Both
+     * reads are paged in a fixed order, so nothing is cut off at the API row limit. Editing never
+     * starts from this list: it starts from readGoodsInvoices, which reads one LR in one snapshot.
+     */
+    async listGoodsInvoices(): Promise<GoodsInvoicesByConsignment> {
+        const fallback = 'Failed to load invoices'
+        const [revisionRows, rows] = await Promise.all([
+            readAllPages<{ id: string; goods_revision: number }>('agency_consignments', GOODS_REVISION_COLUMNS, ['id'], fallback),
+            readAllPages<GoodsInvoiceRow>('agency_consignment_goods_invoices', GOODS_INVOICE_COLUMNS, ['consignment_id', 'position'], fallback),
+        ])
+        const revisions = new Map<string, number>()
+        for (const r of revisionRows) {
+            if (typeof r.goods_revision !== 'number') throw new UserFacingError(fallback)
+            revisions.set(r.id, r.goods_revision)
+        }
+        const invoices = new Map<string, GoodsInvoice[]>()
+        const sorted = [...rows].sort((a, b) => a.position - b.position)
+        for (const row of sorted) {
+            const parsed = parseGoodsInvoice(row as unknown as Record<string, unknown>)
+            if (!parsed) throw new UserFacingError(fallback)
+            const list = invoices.get(row.consignment_id) ?? []
+            list.push(parsed)
+            invoices.set(row.consignment_id, list)
+        }
+        return { revisions, invoices }
+    },
+
+    /** One LR's invoices, its goods revision and status, read together; the editor opens from this. */
+    async readGoodsInvoices(consignmentId: string): Promise<GoodsInvoicesReadResult> {
+        const fallback = 'Failed to load invoices'
+        const envelope = await callRpc('agency_consignment_goods_invoices_read', { p_consignment_id: consignmentId }, fallback)
+        if (envelope.ok === true) {
+            const { revision, status, invoices } = envelope
+            if (typeof revision !== 'number' || typeof status !== 'string' || !PROOF_STATES.has(status) || !Array.isArray(invoices)) {
+                throw new UserFacingError(fallback)
+            }
+            const parsed = invoices.map((i) => (i && typeof i === 'object' ? parseGoodsInvoice(i as Record<string, unknown>) : null))
+            if (parsed.some((i) => i === null)) throw new UserFacingError(fallback)
+            return { ok: true, revision, status: status as ProofState, invoices: parsed as GoodsInvoice[] }
+        }
+        return refusal(envelope, fallback)
+    },
+
+    async setGoodsInvoices(input: {
+        consignmentId: string
+        invoices: GoodsInvoice[]
+        expectedRevision: number
+    }): Promise<GoodsInvoicesResult> {
+        const fallback = 'Failed to save the invoices'
+        const envelope = await callRpc(
+            'agency_consignment_set_goods_invoices',
+            {
+                p_consignment_id: input.consignmentId,
+                p_invoices: input.invoices.map((i) => ({
+                    invoice_number: i.invoiceNumber,
+                    invoice_date: i.invoiceDate,
+                    invoice_value: i.invoiceValue,
+                    eway_bill_number: i.ewayBillNumber,
+                    packages: i.packages,
+                })),
+                p_expected_revision: input.expectedRevision,
+            },
+            fallback
+        )
+        if (envelope.ok === true) {
+            const { revision, invoices } = envelope
+            if (typeof revision !== 'number' || !Array.isArray(invoices)) throw new UserFacingError(fallback)
+            const parsed = invoices.map((i) => (i && typeof i === 'object' ? parseGoodsInvoice(i as Record<string, unknown>) : null))
+            if (parsed.some((i) => i === null)) throw new UserFacingError(fallback)
+            return { ok: true, revision, invoices: parsed as GoodsInvoice[] }
+        }
+        const base = refusal(envelope, fallback)
+        const index = typeof envelope.index === 'number' && envelope.index >= 1 ? envelope.index : undefined
+        const field = typeof envelope.field === 'string' && GOODS_FIELDS.has(envelope.field) ? (envelope.field as GoodsInvoiceField) : undefined
+        let message = base.message
+        if (index !== undefined) {
+            if (base.error === 'invalid_invoice' && field) message = `Invoice ${index}: ${FIELD_PROBLEMS[field]}`
+            else if (base.error === 'duplicate_invoice') message = `Invoice ${index}: this invoice number is already on this LR.`
+            else if (base.error === 'duplicate_eway_bill') message = `Invoice ${index}: this e-way bill number is already on this LR.`
+        }
+        return {
+            ...base,
+            message,
+            ...(typeof envelope.current_revision === 'number' ? { currentRevision: envelope.current_revision } : {}),
+            ...(index !== undefined ? { index } : {}),
+            ...(field ? { field } : {}),
+        }
     },
 
     async getTrackingLinkToken(consignmentId: string): Promise<TrackingLinkResult> {

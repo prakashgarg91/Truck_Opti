@@ -8,6 +8,7 @@ import {
   agencyConsignmentsApi,
   type ConsignmentEventRow,
   type ConsignmentRow,
+  type GoodsInvoicesByConsignment,
   type OrderRoute,
   type OrderRow,
   trackingLinkUrl,
@@ -16,6 +17,7 @@ import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { buildQrPayload, nextProofState, type ProofEvent, type ProofState } from '../lib/grLr'
+import GoodsInvoicesPanel from '../components/consignments/GoodsInvoicesPanel'
 
 // TO-146 Consignments (GR/LR). Create a GR for a draft or planned order, then
 // record pickup, transit, delivery, receipt or a dispute in order. The database
@@ -142,7 +144,21 @@ export default function AgencyConsignmentsPage() {
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [linkMessage, setLinkMessage] = useState<{ id: string; text: string } | null>(null)
 
+  // Goods invoices (#70) load apart from the rest: if they cannot be read the page still works.
+  // undefined = loading, null = could not be read.
+  const [goods, setGoods] = useState<GoodsInvoicesByConsignment | null | undefined>(undefined)
+
+  const fetchGoods = useCallback(async () => {
+    try {
+      setGoods(await agencyConsignmentsApi.listGoodsInvoices())
+    } catch (e) {
+      logger.error('[AgencyConsignmentsPage] invoices load failed:', e)
+      setGoods(null)
+    }
+  }, [])
+
   const fetchAll = useCallback(async () => {
+    void fetchGoods()
     try {
       setError(null)
       const [o, c, r] = await Promise.all([
@@ -162,7 +178,7 @@ export default function AgencyConsignmentsPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchGoods])
 
   const fetchEvents = useCallback(async (consignmentId: string) => {
     setEventsLoading(true)
@@ -545,6 +561,15 @@ export default function AgencyConsignmentsPage() {
                   {formMessage?.id === c.id && (
                     <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{formMessage.text}</p>
                   )}
+
+                  <GoodsInvoicesPanel
+                    consignmentId={c.id}
+                    grNumber={c.gr_number}
+                    status={c.status}
+                    revision={goods === undefined ? undefined : goods === null ? null : (goods.revisions.get(c.id) ?? null)}
+                    invoices={goods?.invoices.get(c.id) ?? []}
+                    onChanged={fetchGoods}
+                  />
 
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <button

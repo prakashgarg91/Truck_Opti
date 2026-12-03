@@ -218,6 +218,140 @@ describe('agencyConsignmentsApi', () => {
         })
     })
 
+    describe('goods invoices', () => {
+        const savedRow = (over: Record<string, unknown> = {}) => ({
+            consignment_id: 'c-1', position: 1, invoice_number: 'INV-1', invoice_date: '2026-11-30',
+            invoice_value: 62500.5, eway_bill_number: '123456789012', packages: 12, ...over,
+        })
+
+        // Paged reads: select().order()...range(from, to). Each table answers from its row list by range.
+        const rangeCalls: Array<[string, number, number]> = []
+        const orderCalls: Array<[string, string]> = []
+        function mockTables(tables: Record<string, { data: unknown; error: unknown }>) {
+            fromMock.mockImplementation((table: string) => {
+                const answer = tables[table] ?? { data: [], error: null }
+                const builder: Record<string, unknown> = {}
+                builder.order = vi.fn((col: string) => {
+                    orderCalls.push([table, col])
+                    return builder
+                })
+                builder.range = vi.fn(async (from: number, to: number) => {
+                    rangeCalls.push([table, from, to])
+                    return Array.isArray(answer.data) ? { data: answer.data.slice(from, to + 1), error: answer.error } : answer
+                })
+                return { select: vi.fn().mockReturnValue(builder) }
+            })
+        }
+
+        beforeEach(() => {
+            rangeCalls.length = 0
+            orderCalls.length = 0
+        })
+
+        it('reads every page in a fixed order, past the 1,000-row API limit', async () => {
+            const many = Array.from({ length: 2100 }, (_, i) =>
+                savedRow({ consignment_id: `c-${Math.floor(i / 50)}`, position: (i % 50) + 1, invoice_number: `N-${i}` })
+            )
+            mockTables({
+                agency_consignments: { data: [{ id: 'c-0', goods_revision: 1 }], error: null },
+                agency_consignment_goods_invoices: { data: many, error: null },
+            })
+            const r = await agencyConsignmentsApi.listGoodsInvoices()
+            const total = [...r.invoices.values()].reduce((n, list) => n + list.length, 0)
+            expect(total).toBe(2100)
+            expect(r.invoices.get('c-41')?.length).toBe(50)
+            expect(rangeCalls.filter(([t]) => t === 'agency_consignment_goods_invoices').map(([, f, to]) => [f, to])).toEqual([
+                [0, 999],
+                [1000, 1999],
+                [2000, 2999],
+            ])
+            expect(orderCalls.filter(([t]) => t === 'agency_consignment_goods_invoices').map(([, c]) => c).slice(0, 2)).toEqual([
+                'consignment_id',
+                'position',
+            ])
+        })
+
+        it('reads one LR with its revision and status for the editor', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, revision: 4, status: 'in_transit', invoices: [{ invoice_number: 'A', invoice_date: null, invoice_value: 10, eway_bill_number: null, packages: 2 }] },
+                error: null,
+            })
+            expect(await agencyConsignmentsApi.readGoodsInvoices('c-1')).toEqual({
+                ok: true, revision: 4, status: 'in_transit',
+                invoices: [{ invoiceNumber: 'A', invoiceDate: null, invoiceValue: 10, ewayBillNumber: null, packages: 2 }],
+            })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_goods_invoices_read', { p_consignment_id: 'c-1' })
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'not_found' }, error: null })
+            expect(await agencyConsignmentsApi.readGoodsInvoices('c-1')).toMatchObject({ ok: false, error: 'not_found' })
+            rpcMock.mockResolvedValueOnce({ data: { ok: true, revision: 4, status: 'lost', invoices: [] }, error: null })
+            await expect(agencyConsignmentsApi.readGoodsInvoices('c-1')).rejects.toThrow('Failed to load invoices')
+        })
+
+        it('groups invoices by consignment in position order and reads each revision', async () => {
+            mockTables({
+                agency_consignments: { data: [{ id: 'c-1', goods_revision: 2 }, { id: 'c-2', goods_revision: 0 }], error: null },
+                agency_consignment_goods_invoices: {
+                    data: [savedRow({ position: 2, invoice_number: 'INV-2', invoice_value: '18000.00', eway_bill_number: null, packages: null, invoice_date: null }), savedRow()],
+                    error: null,
+                },
+            })
+            const r = await agencyConsignmentsApi.listGoodsInvoices()
+            expect(r.revisions.get('c-1')).toBe(2)
+            expect(r.revisions.get('c-2')).toBe(0)
+            expect(r.invoices.get('c-1')?.map((i) => i.invoiceNumber)).toEqual(['INV-1', 'INV-2'])
+            expect(r.invoices.get('c-1')?.[1]).toEqual({ invoiceNumber: 'INV-2', invoiceDate: null, invoiceValue: 18000, ewayBillNumber: null, packages: null })
+            expect(r.invoices.has('c-2')).toBe(false)
+        })
+
+        it('throws the fallback when a read fails or a row has an unexpected shape', async () => {
+            mockTables({ agency_consignment_goods_invoices: { data: null, error: { message: 'relation does not exist' } } })
+            await expect(agencyConsignmentsApi.listGoodsInvoices()).rejects.toThrow('Failed to load invoices')
+            mockTables({
+                agency_consignments: { data: [], error: null },
+                agency_consignment_goods_invoices: { data: [savedRow({ eway_bill_number: '12' })], error: null },
+            })
+            await expect(agencyConsignmentsApi.listGoodsInvoices()).rejects.toThrow('Failed to load invoices')
+        })
+
+        it('sends the list in database shape with the expected revision', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, revision: 3, invoices: [{ invoice_number: 'INV-1', invoice_date: null, invoice_value: 18000, eway_bill_number: null, packages: null }] },
+                error: null,
+            })
+            const invoice = { invoiceNumber: 'INV-1', invoiceDate: null, invoiceValue: 18000, ewayBillNumber: null, packages: null }
+            const r = await agencyConsignmentsApi.setGoodsInvoices({ consignmentId: 'c-1', invoices: [invoice], expectedRevision: 2 })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_set_goods_invoices', {
+                p_consignment_id: 'c-1',
+                p_invoices: [{ invoice_number: 'INV-1', invoice_date: null, invoice_value: 18000, eway_bill_number: null, packages: null }],
+                p_expected_revision: 2,
+            })
+            expect(r).toEqual({ ok: true, revision: 3, invoices: [invoice] })
+        })
+
+        it.each([
+            [{ ok: false, error: 'invalid_invoice', index: 2, field: 'eway_bill_number' }, 'Invoice 2: an e-way bill number has 12 digits.'],
+            [{ ok: false, error: 'duplicate_invoice', index: 3, field: 'invoice_number' }, 'Invoice 3: this invoice number is already on this LR.'],
+            [{ ok: false, error: 'duplicate_eway_bill', index: 2, field: 'eway_bill_number' }, 'Invoice 2: this e-way bill number is already on this LR.'],
+            [{ ok: false, error: 'invoices_locked' }, 'Invoices are locked once the consignment is delivered.'],
+            [{ ok: false, error: 'too_many_invoices' }, 'An LR can carry up to 50 invoices.'],
+            [{ ok: false, error: 'something_new' }, 'Failed to save the invoices'],
+        ])('maps refusal %o to a plain message', async (data, message) => {
+            rpcMock.mockResolvedValue({ data, error: null })
+            const r = await agencyConsignmentsApi.setGoodsInvoices({ consignmentId: 'c-1', invoices: [], expectedRevision: 0 })
+            expect(r.ok).toBe(false)
+            if (!r.ok) expect(r.message).toBe(message)
+        })
+
+        it('passes the current revision on a conflict and rejects a malformed success', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'version_conflict', current_revision: 5 }, error: null })
+            expect(await agencyConsignmentsApi.setGoodsInvoices({ consignmentId: 'c-1', invoices: [], expectedRevision: 0 })).toMatchObject({
+                ok: false, error: 'version_conflict', currentRevision: 5,
+            })
+            rpcMock.mockResolvedValueOnce({ data: { ok: true, revision: 1, invoices: [{ invoice_number: 'A', invoice_value: 'x' }] }, error: null })
+            await expect(agencyConsignmentsApi.setGoodsInvoices({ consignmentId: 'c-1', invoices: [], expectedRevision: 0 })).rejects.toBeInstanceOf(UserFacingError)
+        })
+    })
+
     describe('getTrackingLinkToken', () => {
         it('calls the link command and returns a well-formed token', async () => {
             const token = 'e'.repeat(64)
