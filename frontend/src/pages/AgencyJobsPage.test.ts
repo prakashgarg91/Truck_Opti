@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
     list: vi.fn(),
     updateStatus: vi.fn(),
     assignDriver: vi.fn(),
+    holdTruck: vi.fn(),
     getAssignableDrivers: vi.fn(),
     getDriverLatestLocation: vi.fn(),
     // Direct RLS client (../services/agencySupabaseApi)
@@ -56,6 +57,7 @@ vi.mock('../services/agencyPortalApi', () => ({
         list: h.list,
         updateStatus: h.updateStatus,
         assignDriver: h.assignDriver,
+        holdTruck: h.holdTruck,
         getAssignableDrivers: h.getAssignableDrivers,
         getDriverLatestLocation: h.getDriverLatestLocation,
     },
@@ -188,6 +190,7 @@ beforeEach(() => {
     h.listAuthorizations.mockResolvedValue([])
     h.updateStatus.mockResolvedValue(undefined)
     h.assignDriver.mockResolvedValue(undefined)
+    h.holdTruck.mockResolvedValue(undefined)
     h.getAssignableDrivers.mockResolvedValue([])
     h.getDriverLatestLocation.mockResolvedValue(null)
     h.createJob.mockResolvedValue({ job: null, alreadyExists: false })
@@ -451,9 +454,37 @@ describe('AgencyJobsPage', () => {
         await click(buttons(/Ravi Kumar/)[0])
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
         expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1')
-        expect(h.toastSuccess).toHaveBeenCalledWith('Ravi Kumar is assigned. The trip is in their driver app to accept.')
+        expect(h.holdTruck).toHaveBeenCalledTimes(1)
+        expect(h.holdTruck).toHaveBeenCalledWith('job-a', TRUCK_RAVI.id)
+        expect(h.toastSuccess).toHaveBeenCalledWith(
+            'Ravi Kumar is assigned and the truck is held for 24 hours. The trip is in their driver app to accept.')
         expect(q('button[aria-label="Close assign driver dialog"]')).toBeNull()
         expect(h.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('a refused truck hold keeps the assignment and says why the truck is not held', async () => {
+        const { UserFacingError } = await import('../utils/userFacingError')
+        h.holdTruck.mockRejectedValueOnce(new UserFacingError('That truck is already held for another trip in the next 24 hours.'))
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted' })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        await click(buttons(/Ravi Kumar/)[0])
+        expect(h.assignDriver).toHaveBeenCalledTimes(1)
+        expect(h.toastError).toHaveBeenCalledWith(
+            'Driver assigned, but the truck is not held: That truck is already held for another trip in the next 24 hours.')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Ravi Kumar is assigned. The trip is in their driver app to accept.')
+        expect(q('button[aria-label="Close assign driver dialog"]')).toBeNull()
+    })
+
+    it('a refused assignment does not try to hold a truck', async () => {
+        h.assignDriver.mockRejectedValueOnce(new Error('edge down'))
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted' })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        await click(buttons(/Ravi Kumar/)[0])
+        expect(h.holdTruck).not.toHaveBeenCalled()
     })
 
     it('a refused assignment shows the database reason, not a generic failure', async () => {
@@ -728,7 +759,9 @@ describe('AgencyJobsPage suggested trucks', () => {
         await click(q('button[aria-label="Assign Sunita Devi to this job"]') as HTMLButtonElement)
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
         expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-4')
-        expect(h.toastSuccess).toHaveBeenCalledWith('Sunita Devi is assigned. The trip is in their driver app to accept.')
+        expect(h.holdTruck).toHaveBeenCalledWith('job-a', TRUCK_SUNITA.id)
+        expect(h.toastSuccess).toHaveBeenCalledWith(
+            'Sunita Devi is assigned and the truck is held for 24 hours. The trip is in their driver app to accept.')
     })
 
     it('an order heavier than any truck explains the split instead of suggesting a single truck', async () => {
@@ -893,6 +926,7 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         await click(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]') as HTMLButtonElement)
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
         expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1', { expectUnassigned: true })
+        expect(h.holdTruck).toHaveBeenCalledWith('job-a', TRUCK_RAVI.id)
         expect(text()).toContain('Assigned')
         expect(q('button[aria-label="Close suggested trucks dialog"]')).not.toBeNull()
         // mount, the job re-read before the write (finding 3), and the board refresh after success

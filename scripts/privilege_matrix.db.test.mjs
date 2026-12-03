@@ -67,6 +67,7 @@ const AUTHENTICATED_RPC = [
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
+  'agency_job_hold_truck', // dispatcher: hold the truck after assigning a driver (#66)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)

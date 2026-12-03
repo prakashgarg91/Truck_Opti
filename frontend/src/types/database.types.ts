@@ -2418,6 +2418,9 @@ isOneToOne: false
                            },
 "agency_load_plan_release_jobs":
 { Args: { "p_plan_id": string,"p_reason": string }; Returns: number
+                           },
+"agency_job_hold_truck":
+{ Args: { "p_job_id": string,"p_vehicle_id": string }; Returns: Json
                            }
           }
           Enums: {

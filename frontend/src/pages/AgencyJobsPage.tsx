@@ -428,14 +428,32 @@ export default function AgencyJobsPage() {
   const onAssignDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => dialogKeyDown(event, closeAssignModal)
   const onSuggestDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => dialogKeyDown(event, closeSuggestAll)
 
+  // After an assignment, hold the truck for 24 hours (#66). The assignment stands even when the
+  // hold is refused; the dispatcher is told why the truck is not held.
+  const holdTruckAfterAssign = async (jobId: string, truckId: string): Promise<boolean> => {
+    try {
+      await agencyJobsApi.holdTruck(jobId, truckId || null)
+      return true
+    } catch (err) {
+      logger.error('Hold truck error:', err)
+      toast.error(`Driver assigned, but the truck is not held: ${toUserFacingErrorMessage(err, 'The truck could not be held')}`)
+      return false
+    }
+  }
+
   const handleAssignDriver = async (driver: AvailableDriver) => {
     if (!selectedJob) return
     setAssigning(true)
 
     try {
       await agencyJobsApi.assignDriver(selectedJob.id, driver.id)
+      const held = await holdTruckAfterAssign(selectedJob.id, driver.truck_id)
 
-      toast.success(`${driver.driver_name} is assigned. The trip is in their driver app to accept.`)
+      toast.success(
+        held
+          ? `${driver.driver_name} is assigned and the truck is held for 24 hours. The trip is in their driver app to accept.`
+          : `${driver.driver_name} is assigned. The trip is in their driver app to accept.`
+      )
       setShowAssignModal(false)
       setSelectedJob(null)
       fetchAgency()
@@ -546,6 +564,7 @@ export default function AgencyJobsPage() {
       }
       // expectUnassigned: the database refuses (job unchanged) if another dispatcher assigned it in the meantime.
       await agencyJobsApi.assignDriver(jobId, driver.id, { expectUnassigned: true })
+      await holdTruckAfterAssign(jobId, driver.truck_id)
       setSuggestRowStatus((prev) => ({ ...prev, [jobId]: 'assigned' }))
       fetchAgency()
     } catch (err) {
