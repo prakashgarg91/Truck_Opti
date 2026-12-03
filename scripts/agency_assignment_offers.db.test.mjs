@@ -17,6 +17,8 @@
  *   - A declined agency offer clears the job's driver.
  *   - Re-assigning the same driver renews an expired offer.
  *   - Only the agency commands may set job_offers.agency_job_id.
+ *   - Renewing a same-driver offer that had a truck reservation keeps the driver on the job.
+ *   - respond_to_job_offer locks an agency offer's job before the offer (dispatcher lock order).
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour, no race.
  *
@@ -291,6 +293,24 @@ async function respond(userId, offerId, accept) {
     (await db.query(`SELECT * FROM public.respond_to_job_offer($1::uuid, $2::boolean)`, [offerId, accept])).rows[0])
 }
 
+/** Vehicle with current document dates (reservation fixture). */
+async function freshVehicleAt(agencyId, tag) {
+  const id = uid()
+  await db.query(
+    `INSERT INTO public.agency_trucks (id, agency_id, vehicle_type, rc_number, is_available,
+       insurance_expiry, fitness_expiry, permit_expiry, puc_expiry)
+     VALUES ($1, $2, 'eicher_14ft', $3, true, '2030-01-01', '2030-01-01', '2030-01-01', '2030-01-01')`,
+    [id, agencyId, `RC-${tag}-${seq}`]
+  )
+  return id
+}
+
+async function employmentIdOf(agencyId, driverId) {
+  return (await db.query(
+    `SELECT id FROM public.agency_driver_employment WHERE agency_id = $1 AND driver_id = $2 AND status = 'active'`,
+    [agencyId, driverId])).rows[0].id
+}
+
 async function main() {
   await db.exec(BOOTSTRAP)
   const applied = await applyMigrations()
@@ -431,6 +451,44 @@ async function main() {
     }
     expect(/set by the agency commands only/.test(outcome), `insert outcome: ${outcome}`)
     expect((await offersOf(jobA)).length === 0, 'agency A job got a foreign offer')
+  })
+
+  await testCase('O9. renewing an expired offer that had a truck reservation keeps the driver on the job', async () => {
+    const jobId = await freshJobAt(agencyA, 'accepted')
+    const d = await driverWithUser(agencyA, 'o9')
+    const vehicleId = await freshVehicleAt(agencyA, 'o9')
+    const r1 = await assign(dispatcherA, jobId, d.driverId)
+    const start = new Date(Date.now() + 26 * 3600e3).toISOString()
+    const end = new Date(Date.now() + 30 * 3600e3).toISOString()
+    const reserved = await callAssign(ownerA,
+      `SELECT public.reserve_fleet_assignment($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::timestamptz, $6::timestamptz, $7::integer, $8::text) AS r`,
+      [jobId, r1.offer_id, vehicleId, await employmentIdOf(agencyA, d.driverId), start, end, 1, `o9-${seq}`])
+    expect(reserved && reserved.ok === true, `reserve ${JSON.stringify(reserved)}`)
+    await db.query(`UPDATE public.job_offers SET expires_at = now() - interval '1 minute' WHERE id = $1`, [r1.offer_id])
+    const r2 = await assign(dispatcherA, jobId, d.driverId)
+    expect(r2 && r2.ok === true && r2.state === 'assigned' && r2.offer_id !== r1.offer_id, `renew ${JSON.stringify(r2)}`)
+    expect(r2.job && r2.job.driver_id === d.driverId, `reply job ${JSON.stringify(r2.job)}`)
+    expect((await jobRow(jobId)).driver_id === d.driverId, 'job lost its driver after the renewal')
+    const res = (await db.query(
+      `SELECT status, released_reason FROM public.fleet_assignment_reservations WHERE id = $1`,
+      [reserved.reservation.id])).rows[0]
+    expect(res.status === 'released' && res.released_reason === 'offer_expired', `reservation ${JSON.stringify(res)}`)
+    const live = (await offersOf(jobId)).filter((o) => o.status === 'pending')
+    expect(live.length === 1 && live[0].id === r2.offer_id && live[0].driver_id === d.driverId, `live ${JSON.stringify(live)}`)
+  })
+
+  await testCase('O10. respond_to_job_offer locks the agency job before the offer (no deadlock with a dispatcher)', async () => {
+    const def = (await db.query(
+      `SELECT pg_get_functiondef('public.respond_to_job_offer(uuid, boolean, text)'::regprocedure) AS d`)).rows[0].d
+    const jobLock = def.search(/FROM public\.agency_jobs aj\s+WHERE aj\.id = v_agency_job_id\s+FOR UPDATE/)
+    const offerLock = def.search(/FROM public\.job_offers jo\s+WHERE jo\.id = p_job_offer_id\s+FOR UPDATE/)
+    expect(jobLock > 0 && offerLock > 0 && jobLock < offerLock, `job lock at ${jobLock}, offer lock at ${offerLock}`)
+    for (const fn of ['agency_job_assign_driver(uuid, uuid, boolean)', 'agency_job_set_status(uuid, text)']) {
+      const d2 = (await db.query(`SELECT pg_get_functiondef('public.${fn}'::regprocedure) AS d`)).rows[0].d
+      const j = d2.search(/FROM public\.agency_jobs\s+WHERE id = p_job_id[^;]*FOR UPDATE/)
+      const o = d2.search(/FROM public\.job_offers\s+WHERE agency_job_id = p_job_id[^;]*FOR UPDATE/)
+      expect(j > 0 && o > 0 && j < o, `${fn}: job lock at ${j}, offer lock at ${o}`)
+    }
   })
 
   const passed = results.filter((r) => r.pass).length
