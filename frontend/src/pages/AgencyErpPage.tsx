@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, KeyRound, PauseCircle, PlayCircle, Plug, RefreshCw, ShieldAlert, ShieldOff } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import { logger } from '../utils/logger'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
@@ -374,6 +375,13 @@ export default function AgencyErpPage() {
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">ERP connections</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Let a client&apos;s ERP system send orders straight into TruckOpti with a connection id and a secret.
+        </p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          To tell a client&apos;s system when an LR changes status, use{' '}
+          <Link to="/agency/webhooks" className={`font-semibold text-indigo-700 underline ${FOCUS_RING}`}>
+            Webhooks
+          </Link>
+          .
         </p>
       </div>
 

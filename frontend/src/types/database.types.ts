@@ -2020,6 +2020,50 @@ isOneToOne: false
       referencedColumns: ["id", "agency_id"]
     }
                   ]
+                },"agency_webhook_deliveries": {
+                  Row: {
+                    "agency_id": string,"attempts": number,"created_at": string,"delivered_at": string | null,"endpoint_id": string,"event_type": string,"id": string,"last_error": string | null,"last_status_code": number | null,"locked_until": string | null,"next_attempt_at": string,"payload": Json,"source_event_id": string | null,"status": string
+                  }
+                  Insert: {
+                    "agency_id": string,"attempts"?: number,"created_at"?: string,"delivered_at"?: string | null,"endpoint_id": string,"event_type": string,"id"?: string,"last_error"?: string | null,"last_status_code"?: number | null,"locked_until"?: string | null,"next_attempt_at"?: string,"payload": Json,"source_event_id"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "agency_id"?: string,"attempts"?: number,"created_at"?: string,"delivered_at"?: string | null,"endpoint_id"?: string,"event_type"?: string,"id"?: string,"last_error"?: string | null,"last_status_code"?: number | null,"locked_until"?: string | null,"next_attempt_at"?: string,"payload"?: Json,"source_event_id"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_webhook_deliveries_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_webhook_deliveries_endpoint_fk"
+      columns: ["endpoint_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_webhook_endpoints"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_webhook_endpoints": {
+                  Row: {
+                    "agency_id": string,"created_at": string,"created_by": string | null,"events": string[],"failure_streak": number,"id": string,"idempotency_key": string,"name": string,"paused_reason": string | null,"secret_hint": string,"signing_secret": string,"status": string,"url": string,"version": number
+                  }
+                  Insert: {
+                    "agency_id": string,"created_at"?: string,"created_by"?: string | null,"events": string[],"failure_streak"?: number,"id"?: string,"idempotency_key": string,"name": string,"paused_reason"?: string | null,"secret_hint": string,"signing_secret": string,"status"?: string,"url": string,"version"?: number
+                  }
+                  Update: {
+                    "agency_id"?: string,"created_at"?: string,"created_by"?: string | null,"events"?: string[],"failure_streak"?: number,"id"?: string,"idempotency_key"?: string,"name"?: string,"paused_reason"?: string | null,"secret_hint"?: string,"signing_secret"?: string,"status"?: string,"url"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_webhook_endpoints_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2458,6 +2502,39 @@ isOneToOne: false
                            },
 "agency_job_hold_truck":
 { Args: { "p_job_id": string,"p_vehicle_id": string }; Returns: Json
+                           },
+"agency_webhook_clean_events":
+{ Args: { "p_events": string[] }; Returns: string[]
+                           },
+"agency_webhook_endpoint_create":
+{ Args: { "p_events": string[],"p_idempotency_key": string,"p_name": string,"p_url": string }; Returns: Json
+                           },
+"agency_webhook_endpoint_rotate_secret":
+{ Args: { "p_endpoint_id": string,"p_expected_version": number }; Returns: Json
+                           },
+"agency_webhook_endpoint_send_test":
+{ Args: { "p_endpoint_id": string }; Returns: Json
+                           },
+"agency_webhook_endpoint_set_status":
+{ Args: { "p_endpoint_id": string,"p_expected_version": number,"p_to_status": string }; Returns: Json
+                           },
+"agency_webhook_endpoint_update":
+{ Args: { "p_endpoint_id": string,"p_events": string[],"p_expected_version": number,"p_url": string }; Returns: Json
+                           },
+"agency_webhook_event_types":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"agency_webhook_new_secret":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"agency_webhook_url_problem":
+{ Args: { "p_url": string }; Returns: string
+                           },
+"webhook_deliveries_claim":
+{ Args: { "p_lease_seconds": number,"p_limit": number }; Returns: Json
+                           },
+"webhook_delivery_record":
+{ Args: { "p_attempt": number,"p_delivery_id": string,"p_error": string,"p_ok": boolean,"p_status_code": number }; Returns: Json
                            }
           }
           Enums: {

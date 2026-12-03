@@ -58,6 +58,8 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/availability': { read: ['dispatcher', 'fleet_manager'], act: ['dispatcher', 'fleet_manager'] },
   '/agency/payroll': { read: ['finance'], act: ['finance'] },
   '/agency/erp': { read: ['dispatcher'], act: ['dispatcher'] },
+  // Outgoing webhooks: the agency_webhook_endpoint_* commands resolve the dispatcher scope.
+  '/agency/webhooks': { read: ['dispatcher'], act: ['dispatcher'] },
   '/subscription': { read: ALL, act: 'owner' },
 }
 

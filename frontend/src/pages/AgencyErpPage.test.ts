@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // TO-151 ERP connections: loading / empty / denied / error states, create with one idempotency
@@ -60,7 +61,8 @@ async function mountPage(gate?: BillingGate): Promise<HTMLElement> {
     document.body.appendChild(container)
     root = createRoot(container)
     await act(async () => {
-        root!.render(gate ? withGate(createElement(AgencyErpPage), gate) : createElement(AgencyErpPage))
+        const page = createElement(MemoryRouter, null, createElement(AgencyErpPage))
+        root!.render(gate ? withGate(page, gate) : page)
         await new Promise((r) => setTimeout(r, 0))
     })
     return container

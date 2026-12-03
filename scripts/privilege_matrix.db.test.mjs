@@ -53,6 +53,8 @@ const AUTHENTICATED_RPC = [
   'agency_driver_employment_update', 'agency_driver_invitation_accept', 'agency_driver_invitation_create',
   'agency_driver_invitation_revoke', 'agency_driver_payout_request', 'agency_driver_rate_set',
   'agency_erp_connection_create', 'agency_erp_connection_rotate_secret', 'agency_erp_connection_set_status',
+  'agency_webhook_endpoint_create', 'agency_webhook_endpoint_update', 'agency_webhook_endpoint_set_status',
+  'agency_webhook_endpoint_rotate_secret', 'agency_webhook_endpoint_send_test',
   'agency_expense_record', 'agency_expense_summary', 'agency_assignable_trucks', 'agency_employed_drivers', 'agency_fuel_fill_record', 'agency_fuel_log_record', 'agency_incident_open',
   'agency_tyre_add', 'agency_tyre_event_record', 'agency_tyre_retire',
   'agency_incident_update', 'agency_invoice_cancel', 'agency_invoice_issue', 'agency_invoice_record_payment',
@@ -83,6 +85,8 @@ const AUTHENTICATED_RPC = [
 
 /** Non-trigger functions that must NOT be executable by anon, authenticated or PUBLIC (service_role only). */
 const SERVICE_ONLY_FN = [
+  'agency_webhook_event_types', 'agency_webhook_new_secret', 'agency_webhook_url_problem', 'agency_webhook_clean_events',
+  'webhook_deliveries_claim', 'webhook_delivery_record',
   'agency_erp_hash', 'agency_erp_new_secret', 'agency_load_plan_flatten', 'agency_load_plan_weight',
   'agency_random_token', 'agency_subscription_assert', 'agency_subscription_lock', 'agency_subscription_state',
   'agency_tariff_rate_at', 'agency_token_hash', 'erp_event_ingest', 'release_stale_fleet_reservations',
@@ -98,7 +102,7 @@ const SERVICE_ONLY_FN = [
  *  not intended (least privilege), so they are listed here for classification but get no anon/PUBLIC exemption. */
 const TRIGGER_FN = [
   'agency_fleet_append_only_guard', 'agency_fuel_log_odometer_guard', 'agency_tyre_command_guard', 'agency_tyre_event_guard',
-  'agency_consignment_events_append_only','agency_consignments_freeze_identity', 'agency_expense_append_only_guard',
+  'agency_consignment_events_append_only', 'agency_webhook_enqueue_consignment_event','agency_consignments_freeze_identity', 'agency_expense_append_only_guard',
   'agency_incidents_guard', 'agency_invoice_append_only', 'agency_invoice_check_ledger', 'agency_invoice_guard_frozen',
   'agency_jobs_set_completed_at', 'agency_load_plan_children_guard', 'agency_load_plan_order_status_sync',
   'agency_load_plans_guard', 'agency_maintenance_item_guard', 'agency_payroll_guard_adjustments',
@@ -138,6 +142,7 @@ const REVIEWED_OPEN_WRITE_POLICIES = [{ table: 'contact_inquiries', cmd: 'INSERT
 const SECRET_OR_BILLING_COLUMNS = [
   ['agency_consignments', 'qr_token'],
   ['agency_erp_connections', 'secret_hash'],
+  ['agency_webhook_endpoints', 'signing_secret'],
   ['subscriptions', 'razorpay_subscription_id'],
 ]
 

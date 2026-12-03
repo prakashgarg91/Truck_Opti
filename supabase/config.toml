@@ -434,6 +434,11 @@ verify_jwt = false
 [functions.erp-ingest]
 verify_jwt = false
 
+# Outgoing webhook sender (#70): started by a Supabase Cron job, which sends the shared
+# WEBHOOK_DISPATCH_SECRET as a Bearer token. The function compares it in constant time.
+[functions.webhook-dispatch]
+verify_jwt = false
+
 # Login screen lookup (audit P1-2): called before sign-in, so no session exists. Abuse is limited
 # by the function's own per-IP and per-identifier counters (migration 20261203010000).
 [functions.resolve-login-identifier]

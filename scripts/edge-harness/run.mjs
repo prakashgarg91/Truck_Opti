@@ -60,6 +60,11 @@ let counter = 0
  * Loads the function once and returns a harness. Per-test state (env, fetch, fake client) is reset
  * with h.reset(); the same captured handler is reused.
  */
+/** Default DNS for tests: every host resolves to one public IPv4 address and no IPv6 address. */
+async function publicDns(_host, type) {
+  return type === 'A' ? ['93.184.216.34'] : []
+}
+
 export async function loadFunction(name) {
   const bundled = await bundleFunction(name)
   if (!bundled.code) throw new Error('bundle failed for ' + name + ': ' + bundled.errors.join('; '))
@@ -67,11 +72,12 @@ export async function loadFunction(name) {
   const file = join(outDir, name + '-' + counter++ + '.mjs')
   writeFileSync(file, bundled.code)
 
-  const state = { env: {}, fake: createFake(), handler: null, fetchCalls: [], fetchHandler: null }
+  const state = { env: {}, fake: createFake(), handler: null, fetchCalls: [], fetchHandler: null, resolveDns: publicDns }
   globalThis.__edgeHarness = state
   globalThis.Deno = {
     env: { get: (key) => globalThis.__edgeHarness.env[key] },
     serve: (handler) => { globalThis.__edgeHarness.handler = handler },
+    resolveDns: (host, type) => globalThis.__edgeHarness.resolveDns(host, type),
   }
   globalThis.fetch = async (input, init) => {
     const h = globalThis.__edgeHarness
@@ -91,8 +97,9 @@ export async function loadFunction(name) {
   return {
     get fake() { return state.fake },
     get fetchCalls() { return state.fetchCalls },
-    reset({ env = {}, fetch: fetchHandler = null } = {}) {
+    reset({ env = {}, fetch: fetchHandler = null, resolveDns = publicDns } = {}) {
       state.env = { ...env }
+      state.resolveDns = resolveDns
       state.fake = createFake()
       state.fetchCalls = []
       state.fetchHandler = fetchHandler
