@@ -65,6 +65,8 @@ const AUTHENTICATED_RPC = [
   'agency_tariff_version_publish', 'agency_trip_live', 'agency_truck_assign_driver',
   'agency_truck_unassign_driver', 'agency_vehicle_create', 'agency_vehicle_update', 'release_fleet_assignment',
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
+  // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
+  'respond_to_job_offer',
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)
@@ -99,7 +101,7 @@ const TRIGGER_FN = [
   'bump_agency_employment_version', 'bump_agency_truck_version', 'bump_fleet_reservation_version',
   'enforce_agency_truck_driver_assignment', 'guard_fleet_reservation_overlap', 'payment_history_snapshot_guard',
   'platform_billing_settings_no_delete', 'prevent_agency_tariff_mutation', 'release_fleet_reservations_on_job_cancel',
-  'release_fleet_reservations_on_offer_transition', 'subscription_append_only_guard', 'subscription_credit_note_guard',
+  'release_fleet_reservations_on_offer_transition', 'clear_agency_job_driver_on_decline', 'guard_job_offer_agency_job', 'subscription_append_only_guard', 'subscription_credit_note_guard',
   'subscription_invoice_counters_guard', 'subscription_ledger_append_only', 'subscription_ledger_number_guard',
   'subscriptions_guard_update', 'tracking_pings_immutable', 'guard_transport_agency_rows',
   'set_shipment_document_numbers', 'guard_driver_protected_columns', 'guard_user_self_writes',

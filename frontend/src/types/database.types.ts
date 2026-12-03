@@ -312,16 +312,22 @@ isOneToOne: false
                   ]
                 },"job_offers": {
                   Row: {
-                    "decline_reason": string | null,"delivered_at": string | null,"delivery_arrived_at": string | null,"delivery_otp": string | null,"delivery_otp_attempts": number,"delivery_otp_locked_until": string | null,"delivery_otp_verified_at": string | null,"driver_id": string | null,"expires_at": string,"id": string,"journey_started_at": string | null,"offered_at": string | null,"photo_delivery_url": string | null,"photo_loading_url": string | null,"pickup_arrived_at": string | null,"pickup_otp": string | null,"pickup_otp_attempts": number,"pickup_otp_locked_until": string | null,"pickup_otp_verified_at": string | null,"responded_at": string | null,"shipment_id": string | null,"status": string
+                    "agency_job_id": string | null,"decline_reason": string | null,"delivered_at": string | null,"delivery_arrived_at": string | null,"delivery_otp": string | null,"delivery_otp_attempts": number,"delivery_otp_locked_until": string | null,"delivery_otp_verified_at": string | null,"driver_id": string | null,"expires_at": string,"id": string,"journey_started_at": string | null,"offered_at": string | null,"photo_delivery_url": string | null,"photo_loading_url": string | null,"pickup_arrived_at": string | null,"pickup_otp": string | null,"pickup_otp_attempts": number,"pickup_otp_locked_until": string | null,"pickup_otp_verified_at": string | null,"responded_at": string | null,"shipment_id": string | null,"status": string
                   }
                   Insert: {
-                    "decline_reason"?: string | null,"delivered_at"?: string | null,"delivery_arrived_at"?: string | null,"delivery_otp"?: string | null,"delivery_otp_attempts"?: number,"delivery_otp_locked_until"?: string | null,"delivery_otp_verified_at"?: string | null,"driver_id"?: string | null,"expires_at": string,"id"?: string,"journey_started_at"?: string | null,"offered_at"?: string | null,"photo_delivery_url"?: string | null,"photo_loading_url"?: string | null,"pickup_arrived_at"?: string | null,"pickup_otp"?: string | null,"pickup_otp_attempts"?: number,"pickup_otp_locked_until"?: string | null,"pickup_otp_verified_at"?: string | null,"responded_at"?: string | null,"shipment_id"?: string | null,"status"?: string
+                    "agency_job_id"?: string | null,"decline_reason"?: string | null,"delivered_at"?: string | null,"delivery_arrived_at"?: string | null,"delivery_otp"?: string | null,"delivery_otp_attempts"?: number,"delivery_otp_locked_until"?: string | null,"delivery_otp_verified_at"?: string | null,"driver_id"?: string | null,"expires_at": string,"id"?: string,"journey_started_at"?: string | null,"offered_at"?: string | null,"photo_delivery_url"?: string | null,"photo_loading_url"?: string | null,"pickup_arrived_at"?: string | null,"pickup_otp"?: string | null,"pickup_otp_attempts"?: number,"pickup_otp_locked_until"?: string | null,"pickup_otp_verified_at"?: string | null,"responded_at"?: string | null,"shipment_id"?: string | null,"status"?: string
                   }
                   Update: {
-                    "decline_reason"?: string | null,"delivered_at"?: string | null,"delivery_arrived_at"?: string | null,"delivery_otp"?: string | null,"delivery_otp_attempts"?: number,"delivery_otp_locked_until"?: string | null,"delivery_otp_verified_at"?: string | null,"driver_id"?: string | null,"expires_at"?: string,"id"?: string,"journey_started_at"?: string | null,"offered_at"?: string | null,"photo_delivery_url"?: string | null,"photo_loading_url"?: string | null,"pickup_arrived_at"?: string | null,"pickup_otp"?: string | null,"pickup_otp_attempts"?: number,"pickup_otp_locked_until"?: string | null,"pickup_otp_verified_at"?: string | null,"responded_at"?: string | null,"shipment_id"?: string | null,"status"?: string
+                    "agency_job_id"?: string | null,"decline_reason"?: string | null,"delivered_at"?: string | null,"delivery_arrived_at"?: string | null,"delivery_otp"?: string | null,"delivery_otp_attempts"?: number,"delivery_otp_locked_until"?: string | null,"delivery_otp_verified_at"?: string | null,"driver_id"?: string | null,"expires_at"?: string,"id"?: string,"journey_started_at"?: string | null,"offered_at"?: string | null,"photo_delivery_url"?: string | null,"photo_loading_url"?: string | null,"pickup_arrived_at"?: string | null,"pickup_otp"?: string | null,"pickup_otp_attempts"?: number,"pickup_otp_locked_until"?: string | null,"pickup_otp_verified_at"?: string | null,"responded_at"?: string | null,"shipment_id"?: string | null,"status"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "job_offers_agency_job_id_fkey"
+      columns: ["agency_job_id"]
+isOneToOne: false
+      referencedRelation: "agency_jobs"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "job_offers_driver_id_fkey"
       columns: ["driver_id"]
 isOneToOne: false

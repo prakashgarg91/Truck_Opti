@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/authStore'
 import toast from 'react-hot-toast'
 import MapViewWrapper, { MapMarker, MapRoute } from '../components/MapViewWrapper'
 import { logger } from '../utils/logger'
+import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
@@ -434,7 +435,7 @@ export default function AgencyJobsPage() {
     try {
       await agencyJobsApi.assignDriver(selectedJob.id, driver.id)
 
-      toast.success(`Driver ${driver.driver_name} assigned!`)
+      toast.success(`${driver.driver_name} is assigned. The trip is in their driver app to accept.`)
       setShowAssignModal(false)
       setSelectedJob(null)
       fetchAgency()
@@ -442,7 +443,7 @@ export default function AgencyJobsPage() {
       logger.error('Assign error:', err)
       const limit = subscriptionInfoFromError(err)
       if (limit) setLimitInfo(limit)
-      else toast.error('Failed to assign driver')
+      else toast.error(toUserFacingErrorMessage(err, 'Failed to assign driver'))
     } finally {
       setAssigning(false)
     }
@@ -581,7 +582,7 @@ export default function AgencyJobsPage() {
       toast.success('Job declined')
     } catch (e) {
       logger.error('Decline error:', e)
-      toast.error('Failed to decline job')
+      toast.error(toUserFacingErrorMessage(e, 'Failed to decline job'))
     } finally {
       setProcessingJobId(null)
     }

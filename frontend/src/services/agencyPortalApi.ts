@@ -350,6 +350,7 @@ export function isAgencyDenial(error: unknown): boolean {
  */
 const JOB_SET_STATUS_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
     invalid_transition: 'This job cannot move to that status from its current one.',
+    trip_started: 'The driver has already reached pickup or is on the road, so this job cannot be cancelled here.',
 })
 
 const JOB_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
@@ -358,6 +359,7 @@ const JOB_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.free
     driver_not_employed: 'This driver is not employed by your agency. Add the driver in Drivers first.',
     job_has_reservation: 'This job already has a vehicle and driver reserved. Release the reservation first.',
     job_already_assigned: JOB_ALREADY_ASSIGNED_MESSAGE,
+    trip_started: 'The current driver has already accepted this trip, so it cannot be given to someone else.',
 })
 
 const TRUCK_ASSIGN_DRIVER_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
