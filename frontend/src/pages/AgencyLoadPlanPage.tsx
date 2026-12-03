@@ -6,7 +6,7 @@ import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
-import { useTruckCatalog } from '../lib/truckCatalog'
+import { catalogEntry, useTruckCatalog } from '../lib/truckCatalog'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import {
   agencyLoadPlansApi,
@@ -32,7 +32,10 @@ import {
 // locally with planLoads, name and save it as a draft, then approve (superseding the
 // earlier approved plan of the same name) or cancel. The database re-validates every
 // save and approval; this page only explains the typed refusals in plain language.
-// Volume is not planned: the server checks weight only, so no volume is sent to the planner.
+// The planner also checks size (#67): one unit of a line must fit the truck body turned any way,
+// and a line counted in units (cartons, pieces) with a full unit size uses volume against 85% of
+// the body, the share boxes usually fill. A truck with no body size uses its catalog model's size.
+// The server re-checks weight only, so size and volume guide the proposal and are not saved.
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
@@ -51,11 +54,48 @@ const STATUS_STYLE: Record<PlanStatus, { label: string; tone: string }> = {
 }
 
 const UNMET_TEXT: Record<UnmetReason, string> = {
-  too_heavy: 'Heavier than any selected truck can carry',
+  too_heavy: 'Too heavy or too big for every selected truck',
   no_truck: 'No free truck was left for this route',
 }
 
 const kg = (n: number) => `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`
+const m3 = (n: number) => `${n.toLocaleString('en-IN', { maximumFractionDigits: 1 })} m³`
+
+/** Share of a truck body that boxes usually fill; volume is planned against this much. */
+export const LOADABLE_VOLUME_SHARE = 0.85
+
+type Dims = readonly [number, number, number]
+
+function fullDims(a: number | null | undefined, b: number | null | undefined, c: number | null | undefined): Dims | undefined {
+  const dims = [a, b, c]
+  return dims.every((d) => typeof d === 'number' && Number.isFinite(d) && d > 0) ? (dims as unknown as Dims) : undefined
+}
+
+/** Size of one unit of the line, when the order gave all three sides. */
+export function lineUnitDims(line: OrderLineRow): Dims | undefined {
+  return fullDims(line.length_m, line.width_m, line.height_m)
+}
+
+/** Volume of the whole line, only for lines counted in units (a weight-counted line has no unit count). */
+export function lineVolumeM3(line: OrderLineRow): number | undefined {
+  if (line.unit === 'kg' || line.unit === 'tonne') return undefined
+  const dims = lineUnitDims(line)
+  return dims ? line.quantity * dims[0] * dims[1] * dims[2] : undefined
+}
+
+/** The truck's own body size, else its catalog model's size. */
+export function truckBodyDims(t: TruckRow): Dims | undefined {
+  const own = fullDims(t.body_length_m, t.body_width_m, t.body_height_m)
+  if (own) return own
+  const entry = catalogEntry(t.vehicle_type)
+  return entry ? [entry.lengthM, entry.widthM, entry.heightM] : undefined
+}
+
+/** Volume the planner may fill in this truck. */
+export function truckLoadableM3(t: TruckRow): number | undefined {
+  const dims = truckBodyDims(t)
+  return dims ? dims[0] * dims[1] * dims[2] * LOADABLE_VOLUME_SHARE : undefined
+}
 
 function formatWhen(iso: string): string {
   const d = new Date(iso)
@@ -256,6 +296,8 @@ export default function AgencyLoadPlanPage() {
         orderId: l.order_id,
         lineNo: l.line_no,
         weightKg: weight,
+        volumeM3: lineVolumeM3(l),
+        unitDimsM: lineUnitDims(l),
         pickupSite: l.pickup_site_id ?? '',
         dropSite: l.drop_site_id ?? '',
         pickupTo: l.pickup_to,
@@ -265,7 +307,14 @@ export default function AgencyLoadPlanPage() {
     }
     const plannerTrucks: PlannerTruck[] = data.trucks
       .filter((t) => truckIds.has(t.id) && truckIneligibleReason(t) === null)
-      .map((t) => ({ truckId: t.id, label: truckLabel(t), capacityKg: t.payload_kg ?? 0, available: true }))
+      .map((t) => ({
+        truckId: t.id,
+        label: truckLabel(t),
+        capacityKg: t.payload_kg ?? 0,
+        capacityM3: truckLoadableM3(t),
+        bodyDimsM: truckBodyDims(t),
+        available: true,
+      }))
     const result = planLoads(plannerLines, plannerTrucks)
     proposalCounter.current += 1
     return { id: proposalCounter.current, loads: result.loads, unmet: result.unmet, skipped }
@@ -585,6 +634,17 @@ export default function AgencyLoadPlanPage() {
                       {siteLabel(load.pickupSite || null)} to {siteLabel(load.dropSite || null)}
                     </p>
                     <CapacityMeter pct={load.utilizationPct} label={`Load ${i + 1} capacity used`} />
+                    {load.totalM3 !== undefined && (
+                      <div data-testid={`loadplan-volume-${load.truckId}`} className="space-y-1">
+                        <p className="text-sm text-slate-800">
+                          {m3(load.totalM3)} of boxes
+                          {truck && truckLoadableM3(truck) !== undefined && <> in {m3(truckLoadableM3(truck) ?? 0)} of loadable space</>}
+                        </p>
+                        {load.volumePct !== undefined && (
+                          <CapacityMeter pct={load.volumePct} label={`Load ${i + 1} space used`} />
+                        )}
+                      </div>
+                    )}
                     <ul className="divide-y divide-slate-100 text-sm">
                       {load.lines.map((pl) => (
                         <li key={`${pl.orderId}-${pl.lineNo}`} className="flex justify-between gap-3 py-1">

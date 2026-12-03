@@ -33,6 +33,10 @@ export interface OrderLineRow {
     quantity: number
     unit: string
     weight_per_unit_kg: number | null
+    /** Size of one unit in metres (any may be missing). */
+    length_m?: number | null
+    width_m?: number | null
+    height_m?: number | null
     pickup_site_id: string | null
     drop_site_id: string | null
     pickup_to: string | null
@@ -45,6 +49,10 @@ export interface TruckRow {
     vehicle_type: string
     rc_number: string
     payload_kg: number | null
+    /** Inner body size in metres (any may be missing; the catalog size is used then). */
+    body_length_m?: number | null
+    body_width_m?: number | null
+    body_height_m?: number | null
     is_available: boolean | null
     maintenance_blocked: boolean
 }
@@ -350,14 +358,16 @@ async function read<T>(
 
 const ORDER_COLUMNS = 'id,client_order_ref,status,version,created_at'
 const LINE_COLUMNS =
-    'id,order_id,line_no,sku,description,quantity,unit,weight_per_unit_kg,pickup_site_id,drop_site_id,pickup_to,stackable,fragile'
-const TRUCK_COLUMNS = 'id,vehicle_type,rc_number,payload_kg,is_available,maintenance_blocked'
+    'id,order_id,line_no,sku,description,quantity,unit,weight_per_unit_kg,length_m,width_m,height_m,pickup_site_id,drop_site_id,pickup_to,stackable,fragile'
+const TRUCK_COLUMNS =
+    'id,vehicle_type,rc_number,payload_kg,body_length_m,body_width_m,body_height_m,is_available,maintenance_blocked'
 const PLAN_COLUMNS = 'id,name,status,plan_version,version,approved_at,created_at'
 const PLAN_LOAD_COLUMNS = 'id,plan_id,truck_id,total_kg,utilization_pct'
 const PLAN_LINE_COLUMNS = 'id,load_id,plan_id,order_line_id,quantity'
 const PLAN_UNMET_COLUMNS = 'id,plan_id,order_line_id,reason'
 
 const toNumber = (v: unknown): number => (typeof v === 'number' ? v : Number(v))
+const toNumberOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : toNumber(v))
 
 function transition(envelope: Envelope, fallback: string, expected: PlanStatus): TransitionResult {
     if (envelope.ok === true) {
@@ -388,6 +398,9 @@ export const agencyLoadPlansApi = {
             ...r,
             quantity: toNumber(r.quantity),
             weight_per_unit_kg: r.weight_per_unit_kg === null ? null : toNumber(r.weight_per_unit_kg),
+            length_m: toNumberOrNull(r.length_m),
+            width_m: toNumberOrNull(r.width_m),
+            height_m: toNumberOrNull(r.height_m),
         }))
     },
 
@@ -395,7 +408,13 @@ export const agencyLoadPlansApi = {
         const rows = await read<TruckRow>('agency_trucks', TRUCK_COLUMNS, 'Failed to load trucks', (q) =>
             q.order('created_at', { ascending: false })
         )
-        return rows.map((r) => ({ ...r, payload_kg: r.payload_kg === null ? null : toNumber(r.payload_kg) }))
+        return rows.map((r) => ({
+            ...r,
+            payload_kg: r.payload_kg === null ? null : toNumber(r.payload_kg),
+            body_length_m: toNumberOrNull(r.body_length_m),
+            body_width_m: toNumberOrNull(r.body_width_m),
+            body_height_m: toNumberOrNull(r.body_height_m),
+        }))
     },
 
     listPlans: () =>

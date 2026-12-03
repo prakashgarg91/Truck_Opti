@@ -189,8 +189,40 @@ describe('AgencyLoadPlanPage', () => {
         expect(load.textContent).toContain('Order SO-1 line 2')
         const unmet = q('[data-testid="loadplan-unmet"]')!.textContent!
         expect(unmet).toContain('Order SO-2 line 1')
-        expect(unmet).toContain('Heavier than any selected truck can carry')
+        expect(unmet).toContain('Too heavy or too big for every selected truck')
         expect(proposal.textContent).toContain('Save draft')
+    })
+
+    it('shows the space the cartons take against the loadable part of the body', async () => {
+        const sized = (id: string, ln: number, qty: number) => ({ ...line(id, 'o-1', ln, qty), length_m: 0.6, width_m: 0.4, height_m: 0.3 })
+        h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5), sized('l-2', 2, 30)])
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1', 't-2'])
+        // 35 cartons x 0.072 m3 = 2.52 m3; a Tata 407 body is 4.0 x 1.8 x 1.8 m, 85% loadable = 11.016 m3.
+        const volume = q('[data-testid="loadplan-volume-t-2"]')!
+        expect(volume.textContent).toContain('2.5 m³ of boxes in 11 m³ of loadable space')
+        expect(volume.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe('22.9')
+    })
+
+    it('shows no space figures when the lines carry no size', async () => {
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1', 't-2'])
+        expect(q('[data-testid="loadplan-volume-t-2"]')).toBeNull()
+    })
+
+    it('leaves out a unit longer than every picked body and uses a truck whose own body fits it', async () => {
+        h.listOrderLines.mockResolvedValue([{ ...line('l-1', 'o-1', 1, 1, 50, 'piece'), length_m: 5, width_m: 0.2, height_m: 0.2 }])
+        h.listTrucks.mockResolvedValue([
+            truck('t-1', 'MH01-1', 500),
+            truck('t-5', 'MH01-5', 500, { body_length_m: 6, body_width_m: 2, body_height_m: 2 }),
+        ])
+        await mountPage()
+        await pickAndPropose(['o-1'], ['t-1'])
+        expect(q('[data-testid="loadplan-unmet"]')!.textContent).toContain('Too heavy or too big for every selected truck')
+        await click(checkbox('loadplan-truck-t-5'))
+        await click(button(/Propose plan/))
+        expect(q('[data-testid="loadplan-load-t-5"]')).not.toBeNull()
+        expect(q('[data-testid="loadplan-unmet"]')).toBeNull()
     })
 
     it('lists a line without a weight as left out', async () => {
