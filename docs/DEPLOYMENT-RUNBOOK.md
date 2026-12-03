@@ -158,6 +158,7 @@ Before any `supabase config push`, read `supabase config diff` first. `config.to
 |---|---|---|
 | `razorpay-webhook` | **OFF**. Razorpay sends no Supabase JWT; the HMAC signature is the gate. | `supabase functions deploy razorpay-webhook --no-verify-jwt` |
 | `erp-ingest` | **OFF**. ERP systems send a per-connection secret, which the function checks. | `supabase functions deploy erp-ingest --no-verify-jwt` |
+| `webhook-dispatch` | **OFF**. Supabase Cron sends `WEBHOOK_DISPATCH_SECRET` as a Bearer token, which the function checks. Setup: `docs/WEBHOOKS.md`. | `supabase functions deploy webhook-dispatch --no-verify-jwt` |
 | `create-razorpay-order`, `verify-razorpay-payment` | on (user session) | `supabase functions deploy <name>` |
 | `admin-backfill-invoice-delivery`, `admin-portal-agencies`, `admin-portal-contact`, `admin-portal-dashboard`, `admin-portal-drivers`, `admin-portal-payouts`, `admin-portal-subscriptions`, `admin-portal-users` | on | `supabase functions deploy <name>` |
 | `agency-portal-billing`, `agency-portal-dashboard`, `agency-portal-drivers`, `agency-portal-fleet`, `agency-portal-jobs`, `agency-portal-rates` | on | `supabase functions deploy <name>` |
