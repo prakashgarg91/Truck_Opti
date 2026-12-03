@@ -224,6 +224,82 @@ describe('planLoads', () => {
     expect(result.unmet).toEqual([{ orderId: 'O1', lineNo: 1, reason: 'too_heavy' }])
   })
 
+  it('reports volume used against the truck volume capacity', () => {
+    const result = planLoads(
+      [line({ orderId: 'O1', volumeM3: 3 }), line({ orderId: 'O2', volumeM3: 1.5 })],
+      [truck('T1', 1000, { capacityM3: 10 })],
+    )
+    expect(result.loads[0]).toMatchObject({ totalM3: 4.5, volumePct: 45 })
+  })
+
+  it('leaves out volume figures when no line has a volume', () => {
+    const result = planLoads([line({ orderId: 'O1' })], [truck('T1', 1000, { capacityM3: 10 })])
+    expect(result.loads[0].totalM3).toBeUndefined()
+    expect(result.loads[0].volumePct).toBeUndefined()
+  })
+
+  it('turns a unit to fit the body: a 4 m pipe fits a 4.26 m body lengthways', () => {
+    const result = planLoads(
+      [line({ orderId: 'O1', unitDimsM: [0.2, 4, 0.2] })],
+      [truck('T1', 1000, { bodyDimsM: [4.26, 1.8, 1.8] })],
+    )
+    expect(result.unmet).toEqual([])
+    expect(result.loads).toHaveLength(1)
+  })
+
+  it('skips a truck whose body is too short for a unit and uses one that fits', () => {
+    const result = planLoads(
+      [line({ orderId: 'O1', unitDimsM: [5, 0.3, 0.3] })],
+      [truck('SHORT', 1000, { bodyDimsM: [4.26, 1.8, 1.8] }), truck('LONG', 6000, { bodyDimsM: [5.18, 2.1, 2.1] })],
+    )
+    expect(result.loads.map((l) => l.truckId)).toEqual(['LONG'])
+  })
+
+  it('marks a unit longer than every truck body as too_heavy', () => {
+    const result = planLoads(
+      [line({ orderId: 'O1', unitDimsM: [13, 0.3, 0.3] })],
+      [truck('T1', 25000, { bodyDimsM: [12, 2.35, 2.4] })],
+    )
+    expect(result.unmet).toEqual([{ orderId: 'O1', lineNo: 1, reason: 'too_heavy' }])
+  })
+
+  it('does not add a unit that is too big for an open load body to that load', () => {
+    const result = planLoads(
+      [
+        line({ orderId: 'O1', weightKg: 300 }),
+        line({ orderId: 'O2', weightKg: 100, unitDimsM: [6, 0.2, 0.2] }),
+      ],
+      [truck('SMALL', 1000, { bodyDimsM: [4.26, 1.8, 1.8] }), truck('BIG', 9000, { bodyDimsM: [7.3, 2.3, 2.1] })],
+    )
+    const byTruck = Object.fromEntries(result.loads.map((l) => [l.truckId, l.lines.map((x) => x.orderId)]))
+    expect(byTruck).toEqual({ SMALL: ['O1'], BIG: ['O2'] })
+  })
+
+  it('plans a 50-line sized day sheet across ten trucks well inside a second', () => {
+    const lines = Array.from({ length: 50 }, (_, i) =>
+      line({
+        orderId: `SO-${String(i).padStart(2, '0')}`,
+        weightKg: 50 + ((i * 37) % 400),
+        volumeM3: 0.2 + ((i * 13) % 20) / 10,
+        unitDimsM: [0.6, 0.4, 0.3],
+        pickupSite: i % 2 ? 'PUNE' : 'NASIK',
+        dropSite: `DROP-${i % 5}`,
+      }),
+    )
+    const trucks = Array.from({ length: 10 }, (_, i) =>
+      truck(`T${i}`, 2500 + i * 500, { capacityM3: 11, bodyDimsM: [4, 1.8, 1.8] }),
+    )
+    const started = performance.now()
+    const result = planLoads(lines, trucks)
+    expect(performance.now() - started).toBeLessThan(1000)
+    const placed = result.loads.reduce((n, l) => n + l.lines.length, 0)
+    expect(placed + result.unmet.length).toBe(50)
+    for (const load of result.loads) {
+      expect(load.utilizationPct).toBeLessThanOrEqual(100)
+      expect(load.volumePct ?? 0).toBeLessThanOrEqual(100)
+    }
+  })
+
   it('keeps a fragile line out of a load with a heavier non-stackable line', () => {
     const result = planLoads(
       [

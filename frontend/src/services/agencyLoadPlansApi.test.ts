@@ -228,11 +228,23 @@ describe('agencyLoadPlansApi', () => {
             expect(fromMock).not.toHaveBeenCalled()
         })
 
-        it('lists trucks with payload_kg', async () => {
-            const { select } = mockQuery([{ id: 't-1', payload_kg: '9000.00' }])
-            expect(await agencyLoadPlansApi.listTrucks()).toEqual([{ id: 't-1', payload_kg: 9000 }])
+        it('lists trucks with payload_kg and body size', async () => {
+            const { select } = mockQuery([
+                { id: 't-1', payload_kg: '9000.00', body_length_m: '7.30', body_width_m: 2.3, body_height_m: null },
+            ])
+            expect(await agencyLoadPlansApi.listTrucks()).toEqual([
+                { id: 't-1', payload_kg: 9000, body_length_m: 7.3, body_width_m: 2.3, body_height_m: null },
+            ])
             expect(fromMock).toHaveBeenCalledWith('agency_trucks')
             expect(select.mock.calls[0][0]).toContain('payload_kg')
+            expect(select.mock.calls[0][0]).toContain('body_length_m,body_width_m,body_height_m')
+        })
+
+        it('reads each line unit size and normalises it to numbers', async () => {
+            const { select } = mockQuery([{ id: 'l-1', quantity: 2, weight_per_unit_kg: null, length_m: '0.6', width_m: 0.4, height_m: null }])
+            const rows = await agencyLoadPlansApi.listOrderLines(['o-1'])
+            expect(rows[0]).toMatchObject({ length_m: 0.6, width_m: 0.4, height_m: null })
+            expect(select.mock.calls[0][0]).toContain('length_m,width_m,height_m')
         })
 
         it('lists plans and loads plan details by plan id', async () => {
