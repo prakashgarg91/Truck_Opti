@@ -9,7 +9,7 @@ const SUPABASE_URL = process.env.SUPABASE_PUBLIC_URL || '';
 const OUTPUT_PATH = path.join('logs', 'frontend_launch_smoke_report.json');
 
 const PUBLIC_ROUTES = [
-  { path: '/', expectedTitle: 'TruckOpti - Smart Logistics' },
+  { path: '/', expectedTitle: 'TruckOpti: Load Planning and Dispatch' },
   { path: '/pricing', expectedTitle: 'Pricing' },
   { path: '/terms', expectedTitle: 'Terms of Service' },
   { path: '/privacy', expectedTitle: 'Privacy Policy' },
