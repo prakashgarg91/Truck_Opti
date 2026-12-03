@@ -451,9 +451,22 @@ describe('AgencyJobsPage', () => {
         await click(buttons(/Ravi Kumar/)[0])
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
         expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-1')
-        expect(h.toastSuccess).toHaveBeenCalledWith('Driver Ravi Kumar assigned!')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Ravi Kumar is assigned. The trip is in their driver app to accept.')
         expect(q('button[aria-label="Close assign driver dialog"]')).toBeNull()
         expect(h.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('a refused assignment shows the database reason, not a generic failure', async () => {
+        const { UserFacingError } = await import('../utils/userFacingError')
+        h.assignDriver.mockRejectedValueOnce(
+            new UserFacingError('The current driver has already accepted this trip, so it cannot be given to someone else.'),
+        )
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted' })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        await click(buttons(/Ravi Kumar/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('The current driver has already accepted this trip, so it cannot be given to someone else.')
     })
 
     it('a failed assignment toasts and keeps the modal open for another try', async () => {
@@ -715,7 +728,7 @@ describe('AgencyJobsPage suggested trucks', () => {
         await click(q('button[aria-label="Assign Sunita Devi to this job"]') as HTMLButtonElement)
         expect(h.assignDriver).toHaveBeenCalledTimes(1)
         expect(h.assignDriver).toHaveBeenCalledWith('job-a', 'driver-4')
-        expect(h.toastSuccess).toHaveBeenCalledWith('Driver Sunita Devi assigned!')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Sunita Devi is assigned. The trip is in their driver app to accept.')
     })
 
     it('an order heavier than any truck explains the split instead of suggesting a single truck', async () => {

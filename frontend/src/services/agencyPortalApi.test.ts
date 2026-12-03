@@ -244,6 +244,16 @@ describe('agencyPortalApi', () => {
                 .resolves.not.toThrow()
         })
 
+        it('maps trip_started on cancel to the approved message', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: false, error: 'trip_started' },
+                error: null,
+            })
+
+            await expect(agencyJobsApi.updateStatus('job_1', 'cancelled'))
+                .rejects.toThrow('The driver has already reached pickup or is on the road, so this job cannot be cancelled here.')
+        })
+
         it('maps invalid_transition to the approved message', async () => {
             rpcMock.mockResolvedValue({
                 data: { ok: false, error: 'invalid_transition' },
@@ -385,6 +395,16 @@ describe('agencyPortalApi', () => {
 
             await expect(agencyJobsApi.assignDriver('job_1', 'driver_1'))
                 .rejects.toThrow('This driver is not employed by your agency. Add the driver in Drivers first.')
+        })
+
+        it('maps trip_started on assign to the approved message', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: false, error: 'trip_started' },
+                error: null,
+            })
+
+            await expect(agencyJobsApi.assignDriver('job_1', 'driver_1'))
+                .rejects.toThrow('The current driver has already accepted this trip, so it cannot be given to someone else.')
         })
 
         it('maps job_has_reservation to the approved message', async () => {

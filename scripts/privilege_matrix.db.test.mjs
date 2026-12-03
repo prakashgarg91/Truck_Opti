@@ -99,7 +99,7 @@ const TRIGGER_FN = [
   'bump_agency_employment_version', 'bump_agency_truck_version', 'bump_fleet_reservation_version',
   'enforce_agency_truck_driver_assignment', 'guard_fleet_reservation_overlap', 'payment_history_snapshot_guard',
   'platform_billing_settings_no_delete', 'prevent_agency_tariff_mutation', 'release_fleet_reservations_on_job_cancel',
-  'release_fleet_reservations_on_offer_transition', 'subscription_append_only_guard', 'subscription_credit_note_guard',
+  'release_fleet_reservations_on_offer_transition', 'clear_agency_job_driver_on_decline', 'guard_job_offer_agency_job', 'subscription_append_only_guard', 'subscription_credit_note_guard',
   'subscription_invoice_counters_guard', 'subscription_ledger_append_only', 'subscription_ledger_number_guard',
   'subscriptions_guard_update', 'tracking_pings_immutable', 'guard_transport_agency_rows',
   'set_shipment_document_numbers', 'guard_driver_protected_columns', 'guard_user_self_writes',

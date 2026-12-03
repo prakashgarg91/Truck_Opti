@@ -810,12 +810,16 @@ async function main() {
     expect((await jobRow(j.jobId)).driver_id === d1.driverId, 'a refused assign replaced the reserved driver')
   })
 
-  await testCase('B7. same driver already set returns unchanged', async () => {
+  await testCase('B7. same driver already set returns unchanged (after #75: once the driver has the trip offer)', async () => {
     const j = await freshJobAt(agencyA)
     const d = await freshDriverAt(agencyA, 'b7')
     await db.query(`UPDATE public.agency_jobs SET driver_id = $2, assigned_at = now() WHERE id = $1`, [j.jobId, d.driverId])
+    // A driver set before #75 has no offer yet, so the first call sends the trip to their app.
+    const first = await assignJobAs(users.dispatcher, j.jobId, d.driverId)
+    expect(first && first.ok === true && first.state === 'assigned' && first.offer_id, `first call: ${JSON.stringify(first)}`)
     const r = await assignJobAs(users.dispatcher, j.jobId, d.driverId)
     expect(r && r.ok === true && r.state === 'unchanged', `expected ok/unchanged, got ${JSON.stringify(r)}`)
+    expect(r.offer_id === first.offer_id, 'unchanged call made a second offer')
     expect((await jobRow(j.jobId)).driver_id === d.driverId, 'driver changed on unchanged')
   })
 
