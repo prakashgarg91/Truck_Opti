@@ -8,7 +8,8 @@ import toast from 'react-hot-toast'
 import { useSubscription } from '../hooks/useSubscription'
 import MapViewWrapper from '../components/MapViewWrapper'
 import { formatDistance, formatDuration, formatCurrency } from '../utils/formatters'
-import { locateCity, type RoadMatrix } from '../lib/routeOptimizer/distance'
+import { type RoadMatrix } from '../lib/routeOptimizer/distance'
+import { loadPincodeTable, placeLocator, type PincodeTable } from '../lib/routeOptimizer/pincodes'
 import { locateStops, orderStops, type OrderStopsResult } from '../lib/routeOptimizer/orderStops'
 import { roadProviderFromEnv } from '../lib/routeOptimizer/roadProvider'
 
@@ -60,6 +61,10 @@ export default function RoutesPage() {
   const roadProvider = useMemo(() => roadProviderFromEnv(), [])
   // Bumped whenever the preview is cleared, so a slow road request never shows a stale order.
   const previewRequest = useRef(0)
+  // PIN code points are loaded only when a route is planned or shown, to keep the page light.
+  // Until then (or if loading fails) stops are placed by known city names only.
+  const [pincodeTable, setPincodeTable] = useState<PincodeTable | null>(null)
+  const locate = useMemo(() => placeLocator(pincodeTable), [pincodeTable])
 
   const [formData, setFormData] = useState({
     name: '',
@@ -80,6 +85,19 @@ export default function RoutesPage() {
   useEffect(() => {
     fetchRoutes()
   }, [])
+
+  useEffect(() => {
+    if (pincodeTable || (!isModalOpen && !showRouteMap)) return
+    let cancelled = false
+    loadPincodeTable()
+      .then((table) => {
+        if (!cancelled) setPincodeTable(table)
+      })
+      .catch((error) => logger.error('PIN code table failed to load:', error))
+    return () => {
+      cancelled = true
+    }
+  }, [isModalOpen, showRouteMap, pincodeTable])
 
   const fetchRoutes = async () => {
     try {
@@ -146,7 +164,7 @@ export default function RoutesPage() {
       // to the straight-line estimate, and the preview says which source was used.
       let road: RoadMatrix | undefined
       let source: OptimisedPreview['source'] = 'estimate'
-      const stops = locateStops(formData.start_location, names)
+      const stops = locateStops(formData.start_location, names, locate)
       if (roadProvider && stops.startPoint && stops.points.length > 0) {
         const roadResult = await roadProvider.matrix([stops.startPoint, ...stops.points])
         if (roadResult.ok) {
@@ -161,7 +179,7 @@ export default function RoutesPage() {
         returnToStart,
         names,
         source,
-        result: orderStops({ start: formData.start_location, destinations: names, returnToStart, road }),
+        result: orderStops({ start: formData.start_location, destinations: names, returnToStart, road, locate }),
       })
     } catch (error) {
       logger.error('Optimization failed:', error)
@@ -234,7 +252,7 @@ export default function RoutesPage() {
 
     for (let i = 0; i < allLocations.length; i++) {
       const location = allLocations[i]
-      const point = locateCity(location)
+      const point = locate(location)
       const coords: [number, number] | null = point ? [point.lat, point.lng] : null
 
       if (coords) {
@@ -264,7 +282,7 @@ export default function RoutesPage() {
       markers,
       routes: routePoints.length > 1 ? [{ points: routePoints, color: '#3b82f6', weight: 4 }] : []
     }
-  }, [selectedRoute])
+  }, [selectedRoute, locate])
 
   const filteredRoutes = filter === 'all'
     ? routes
@@ -332,6 +350,9 @@ export default function RoutesPage() {
             zoom={6}
             showFullscreen={true}
           />
+          {pincodeTable && (
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{pincodeTable.credit}</p>
+          )}
 
           {/* Distance Labels */}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -473,7 +494,7 @@ export default function RoutesPage() {
                       setFormData({ ...formData, start_location: e.target.value })
                     }}
                     className="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-2 focus:ring-primary-500 outline-none"
-                    placeholder="e.g. Mumbai Warehouse A"
+                    placeholder="City or PIN code, e.g. Okhla 110020"
                   />
                 </div>
               </div>
@@ -525,6 +546,11 @@ export default function RoutesPage() {
                   <Plus className="w-4 h-4" />
                   Add Another Stop
                 </button>
+                {pincodeTable && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="pincode-credit">
+                    {pincodeTable.credit}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -532,11 +558,11 @@ export default function RoutesPage() {
               <div className="px-6 pt-6 space-y-4 shrink-0 max-h-[40vh] overflow-y-auto" aria-live="polite">
                 {!preview.result.startLocated ? (
                   <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-                    Starting point not recognised. Use a known city name, for example "Mumbai".
+                    Starting point not recognised. Add its 6-digit PIN code or a major city name, for example "Okhla 110020" or "Mumbai".
                   </p>
                 ) : preview.result.order.length === 0 ? (
                   <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-                    None of the destinations could be located. Use known city names.
+                    None of the destinations could be located. Add each stop's 6-digit PIN code or a major city name.
                   </p>
                 ) : (
                   <>

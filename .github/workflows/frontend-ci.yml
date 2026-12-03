@@ -91,6 +91,9 @@ jobs:
       - name: Test production server routing and readiness
         run: npm run test:server-routing
 
+      - name: Test PIN code table builder
+        run: node --test scripts/build_pincode_centroids.test.mjs
+
       - name: Lint frontend
         run: npm --prefix frontend run lint
 

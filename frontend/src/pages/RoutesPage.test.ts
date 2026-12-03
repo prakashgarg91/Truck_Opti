@@ -94,7 +94,7 @@ async function click(b: HTMLButtonElement | undefined) {
 
 async function openModalWith(start: string, destinations: string[]) {
     await click(button(/New Route/))
-    await setValue(inputByPlaceholder('e.g. Mumbai Warehouse A'), start)
+    await setValue(inputByPlaceholder('City or PIN code, e.g. Okhla 110020'), start)
     await setValue(inputByPlaceholder('Destination 1'), destinations[0])
     for (let i = 1; i < destinations.length; i++) {
         await click(button(/Add Another Stop/))
@@ -172,6 +172,19 @@ describe('RoutesPage route optimiser', () => {
         expect(text()).toContain('Starting point not recognised')
         expect(button(/Save optimised route/)).toBeUndefined()
         expect(h.create).not.toHaveBeenCalled()
+    })
+
+    it('places stops by their PIN code and credits the source', async () => {
+        await mountPage()
+        await openModalWith('New Delhi GPO 110001', ['Rohini 110085', 'Okhla 110020'])
+        for (let i = 0; i < 20 && !(container as HTMLElement).querySelector('[data-testid="pincode-credit"]'); i++) {
+            await flush()
+        }
+        expect(text()).toContain('PIN code locations: GeoNames')
+        await click(button(/Generate Best Route/))
+        expect(text()).toContain('Optimised order')
+        expect(text()).not.toContain('Could not locate')
+        expect(text()).not.toContain('Starting point not recognised')
     })
 
     it('clears the preview when the form changes, so a stale order is never saved', async () => {
