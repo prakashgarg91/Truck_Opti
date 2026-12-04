@@ -934,13 +934,13 @@ isOneToOne: false
                   ]
                 },"agency_order_lines": {
                   Row: {
-                    "agency_id": string,"delivery_from": string | null,"delivery_to": string | null,"description": string | null,"drop_site_id": string | null,"fragile": boolean,"height_m": number | null,"id": string,"length_m": number | null,"line_no": number,"order_id": string,"pickup_from": string | null,"pickup_site_id": string | null,"pickup_to": string | null,"quantity": number,"sku": string,"stackable": boolean,"unit": string,"weight_per_unit_kg": number | null,"width_m": number | null
+                    "agency_id": string,"consignee_name": string | null,"consignee_phone": string | null,"delivery_from": string | null,"delivery_to": string | null,"description": string | null,"drop_site_id": string | null,"fragile": boolean,"height_m": number | null,"id": string,"length_m": number | null,"line_no": number,"order_id": string,"pickup_from": string | null,"pickup_site_id": string | null,"pickup_to": string | null,"quantity": number,"sku": string,"stackable": boolean,"unit": string,"weight_per_unit_kg": number | null,"width_m": number | null
                   }
                   Insert: {
-                    "agency_id": string,"delivery_from"?: string | null,"delivery_to"?: string | null,"description"?: string | null,"drop_site_id"?: string | null,"fragile"?: boolean,"height_m"?: number | null,"id"?: string,"length_m"?: number | null,"line_no": number,"order_id": string,"pickup_from"?: string | null,"pickup_site_id"?: string | null,"pickup_to"?: string | null,"quantity": number,"sku": string,"stackable"?: boolean,"unit": string,"weight_per_unit_kg"?: number | null,"width_m"?: number | null
+                    "agency_id": string,"consignee_name"?: string | null,"consignee_phone"?: string | null,"delivery_from"?: string | null,"delivery_to"?: string | null,"description"?: string | null,"drop_site_id"?: string | null,"fragile"?: boolean,"height_m"?: number | null,"id"?: string,"length_m"?: number | null,"line_no": number,"order_id": string,"pickup_from"?: string | null,"pickup_site_id"?: string | null,"pickup_to"?: string | null,"quantity": number,"sku": string,"stackable"?: boolean,"unit": string,"weight_per_unit_kg"?: number | null,"width_m"?: number | null
                   }
                   Update: {
-                    "agency_id"?: string,"delivery_from"?: string | null,"delivery_to"?: string | null,"description"?: string | null,"drop_site_id"?: string | null,"fragile"?: boolean,"height_m"?: number | null,"id"?: string,"length_m"?: number | null,"line_no"?: number,"order_id"?: string,"pickup_from"?: string | null,"pickup_site_id"?: string | null,"pickup_to"?: string | null,"quantity"?: number,"sku"?: string,"stackable"?: boolean,"unit"?: string,"weight_per_unit_kg"?: number | null,"width_m"?: number | null
+                    "agency_id"?: string,"consignee_name"?: string | null,"consignee_phone"?: string | null,"delivery_from"?: string | null,"delivery_to"?: string | null,"description"?: string | null,"drop_site_id"?: string | null,"fragile"?: boolean,"height_m"?: number | null,"id"?: string,"length_m"?: number | null,"line_no"?: number,"order_id"?: string,"pickup_from"?: string | null,"pickup_site_id"?: string | null,"pickup_to"?: string | null,"quantity"?: number,"sku"?: string,"stackable"?: boolean,"unit"?: string,"weight_per_unit_kg"?: number | null,"width_m"?: number | null
                   }
                   Relationships: [
                     {
@@ -1052,13 +1052,13 @@ isOneToOne: false
                   ]
                 },"agency_consignments": {
                   Row: {
-                    "agency_id": string,"cartons_revision": number,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
+                    "agency_id": string,"cartons_revision": number,"consignee_name": string | null,"consignee_phone": string | null,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"cartons_revision"?: number,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"cartons_revision"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"cartons_revision"?: number,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"cartons_revision"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -1227,13 +1227,13 @@ isOneToOne: false
                   ]
                 },"agency_invoice_payments": {
                   Row: {
-                    "agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference": string | null
+                    "agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference": string | null,"tds_paise": number
                   }
                   Insert: {
-                    "agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference"?: string | null
+                    "agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference"?: string | null,"tds_paise"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"invoice_id"?: string,"method"?: string,"received_on"?: string,"reference"?: string | null
+                    "agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"invoice_id"?: string,"method"?: string,"received_on"?: string,"reference"?: string | null,"tds_paise"?: number
                   }
                   Relationships: [
                     {
@@ -1271,13 +1271,13 @@ isOneToOne: false
                   ]
                 },"agency_invoices": {
                   Row: {
-                    "agency_id": string,"cancelled_at": string | null,"cancelled_reason": string | null,"cgst_paise": number,"client_id": string,"consignment_id": string | null,"created_at": string,"created_by": string | null,"gst_client_override": Json | null,"gst_rate_pct": number,"gst_treatment": string | null,"id": string,"idempotency_key": string,"igst_paise": number,"invoice_number": string,"paid_paise": number,"place_of_supply_state_code": string,"request_hash": string | null,"reverse_charge": boolean,"round_off_paise": number,"sac_code": string | null,"sgst_paise": number,"status": string,"subtotal_paise": number,"supplier_gstin": string | null,"supplier_state_code": string,"total_paise": number,"updated_at": string,"version": number
+                    "agency_id": string,"cancelled_at": string | null,"cancelled_reason": string | null,"cgst_paise": number,"client_id": string,"consignment_id": string | null,"created_at": string,"created_by": string | null,"gst_client_override": Json | null,"gst_rate_pct": number,"gst_treatment": string | null,"id": string,"idempotency_key": string,"igst_paise": number,"invoice_number": string,"paid_paise": number,"place_of_supply_state_code": string,"request_hash": string | null,"reverse_charge": boolean,"round_off_paise": number,"sac_code": string | null,"sgst_paise": number,"status": string,"subtotal_paise": number,"supplier_gstin": string | null,"supplier_state_code": string,"tds_paise": number,"total_paise": number,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id": string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_client_override"?: Json | null,"gst_rate_pct": number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key": string,"igst_paise"?: number,"invoice_number": string,"paid_paise"?: number,"place_of_supply_state_code": string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise": number,"supplier_gstin"?: string | null,"supplier_state_code": string,"total_paise": number,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id": string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_client_override"?: Json | null,"gst_rate_pct": number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key": string,"igst_paise"?: number,"invoice_number": string,"paid_paise"?: number,"place_of_supply_state_code": string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise": number,"supplier_gstin"?: string | null,"supplier_state_code": string,"tds_paise"?: number,"total_paise": number,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id"?: string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_client_override"?: Json | null,"gst_rate_pct"?: number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key"?: string,"igst_paise"?: number,"invoice_number"?: string,"paid_paise"?: number,"place_of_supply_state_code"?: string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise"?: number,"supplier_gstin"?: string | null,"supplier_state_code"?: string,"total_paise"?: number,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id"?: string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_client_override"?: Json | null,"gst_rate_pct"?: number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key"?: string,"igst_paise"?: number,"invoice_number"?: string,"paid_paise"?: number,"place_of_supply_state_code"?: string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise"?: number,"supplier_gstin"?: string | null,"supplier_state_code"?: string,"tds_paise"?: number,"total_paise"?: number,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2279,6 +2279,131 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"agency_driver_advance_recoveries": {
+                  Row: {
+                    "advance_id": string,"agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"note": string | null,"recovered_on": string
+                  }
+                  Insert: {
+                    "advance_id": string,"agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"note"?: string | null,"recovered_on": string
+                  }
+                  Update: {
+                    "advance_id"?: string,"agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"note"?: string | null,"recovered_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_driver_advance_recoveries_advance_fkey"
+      columns: ["advance_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_driver_advances"
+      referencedColumns: ["id", "agency_id"]
+    },{
+      foreignKeyName: "agency_driver_advance_recoveries_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agency_driver_advances": {
+                  Row: {
+                    "agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"driver_id": string,"given_on": string,"id": string,"idempotency_key": string,"reason": string | null,"recovered_paise": number,"status": string,"updated_at": string
+                  }
+                  Insert: {
+                    "agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"driver_id": string,"given_on": string,"id"?: string,"idempotency_key": string,"reason"?: string | null,"recovered_paise"?: number,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"driver_id"?: string,"given_on"?: string,"id"?: string,"idempotency_key"?: string,"reason"?: string | null,"recovered_paise"?: number,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_driver_advances_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_driver_advances_driver_id_fkey"
+      columns: ["driver_id"]
+isOneToOne: false
+      referencedRelation: "drivers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agency_vendor_bills": {
+                  Row: {
+                    "agency_id": string,"amount_paise": number,"bill_date": string,"bill_no": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"job_id": string | null,"notes": string | null,"paid_paise": number,"status": string,"updated_at": string,"vendor_id": string
+                  }
+                  Insert: {
+                    "agency_id": string,"amount_paise": number,"bill_date": string,"bill_no": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"job_id"?: string | null,"notes"?: string | null,"paid_paise"?: number,"status"?: string,"updated_at"?: string,"vendor_id": string
+                  }
+                  Update: {
+                    "agency_id"?: string,"amount_paise"?: number,"bill_date"?: string,"bill_no"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"job_id"?: string | null,"notes"?: string | null,"paid_paise"?: number,"status"?: string,"updated_at"?: string,"vendor_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_vendor_bills_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_vendor_bills_job_id_fkey"
+      columns: ["job_id"]
+isOneToOne: false
+      referencedRelation: "agency_jobs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_vendor_bills_vendor_fkey"
+      columns: ["vendor_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_vendors"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_vendor_payments": {
+                  Row: {
+                    "agency_id": string,"amount_paise": number,"bill_id": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"mode": string,"paid_on": string,"reference": string | null
+                  }
+                  Insert: {
+                    "agency_id": string,"amount_paise": number,"bill_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"mode": string,"paid_on": string,"reference"?: string | null
+                  }
+                  Update: {
+                    "agency_id"?: string,"amount_paise"?: number,"bill_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"mode"?: string,"paid_on"?: string,"reference"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_vendor_payments_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_vendor_payments_bill_fkey"
+      columns: ["bill_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_vendor_bills"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_vendors": {
+                  Row: {
+                    "agency_id": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"updated_at": string,"version": number
+                  }
+                  Insert: {
+                    "agency_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "agency_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_vendors_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2501,7 +2626,7 @@ isOneToOne: false
 { Args: { "p_client_id": string,"p_consignment_id"?: string,"p_gst_rate_pct": number,"p_idempotency_key": string,"p_lines": Json,"p_place_of_supply_state": string,"p_reverse_charge": boolean,"p_round_off": boolean,"p_supplier_state": string }; Returns: Json
                            },
 "agency_invoice_record_payment":
-{ Args: { "p_amount_paise": number,"p_expected_version": number,"p_idempotency_key": string,"p_invoice_id": string,"p_method": string,"p_received_on": string,"p_reference": string }; Returns: Json
+{ Args: { "p_amount_paise": number,"p_expected_version": number,"p_idempotency_key": string,"p_invoice_id": string,"p_method": string,"p_received_on": string,"p_reference": string,"p_tds_paise"?: number }; Returns: Json
                            },
 "agency_maintenance_item_upsert":
 { Args: { "p_expected_version": number,"p_interval_days": number,"p_interval_km": number,"p_last_service_km": number,"p_last_service_on": string,"p_name": string,"p_truck_id": string }; Returns: Json
@@ -2772,6 +2897,12 @@ isOneToOne: false
 "agency_consignment_set_cartons":
 { Args: { "p_cartons": Json,"p_consignment_id": string,"p_expected_revision": number }; Returns: Json
                            },
+"agency_consignment_set_consignee":
+{ Args: { "p_consignee_name": string,"p_consignee_phone": string,"p_consignment_id": string,"p_expected_version": number }; Returns: Json
+                           },
+"agency_consignment_consignee_read":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           },
 "admin_reveal_sensitive_field":
 { Args: { "p_field": string,"p_id": string,"p_reason": string,"p_table": string }; Returns: string
                            },
@@ -2824,6 +2955,27 @@ isOneToOne: false
                            },
 "customer_own_sensitive_pan":
 { Args: { "p_customer_id": string }; Returns: string
+                           },
+"agency_driver_advance_cancel":
+{ Args: { "p_advance_id": string }; Returns: Json
+                           },
+"agency_driver_advance_give":
+{ Args: { "p_amount_paise": number,"p_driver_id": string,"p_given_on": string,"p_idempotency_key": string,"p_reason": string }; Returns: Json
+                           },
+"agency_driver_advance_recover":
+{ Args: { "p_advance_id": string,"p_amount_paise": number,"p_idempotency_key": string,"p_note": string,"p_recovered_on": string }; Returns: Json
+                           },
+"agency_vendor_bill_cancel":
+{ Args: { "p_bill_id": string }; Returns: Json
+                           },
+"agency_vendor_bill_create":
+{ Args: { "p_amount_paise": number,"p_bill_date": string,"p_bill_no": string,"p_idempotency_key": string,"p_job_id": string,"p_notes": string,"p_vendor_id": string }; Returns: Json
+                           },
+"agency_vendor_payment_record":
+{ Args: { "p_amount_paise": number,"p_bill_id": string,"p_idempotency_key": string,"p_mode": string,"p_paid_on": string,"p_reference": string }; Returns: Json
+                           },
+"agency_vendor_save":
+{ Args: { "p_expected_version": number,"p_name": string,"p_notes": string,"p_phone": string,"p_vendor_id": string }; Returns: Json
                            }
           }
           Enums: {

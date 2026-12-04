@@ -64,7 +64,7 @@ function invoice(over: Record<string, unknown> = {}) {
         id: 'i-1', client_id: 'c-1', invoice_number: 'INV/2026-27/000001', status: 'issued',
         supplier_state_code: '27', place_of_supply_state_code: '07', gst_rate_pct: 18, reverse_charge: false,
         subtotal_paise: 100000, cgst_paise: 0, sgst_paise: 0, igst_paise: 18000, round_off_paise: 0,
-        total_paise: 118000, paid_paise: 0, version: 1, cancelled_reason: null, created_at: '2026-11-10T00:00:00Z',
+        total_paise: 118000, paid_paise: 0, tds_paise: 0, version: 1, cancelled_reason: null, created_at: '2026-11-10T00:00:00Z',
         ...over,
     }
 }
@@ -284,6 +284,57 @@ describe('AgencyInvoicesPage', () => {
         expect(h.recordPayment).not.toHaveBeenCalled()
     })
 
+    it('records cash and TDS as separate figures; the TDS is sent in paise and the cash amount is unchanged', async () => {
+        h.recordPayment.mockResolvedValue({ ok: true, paidPaise: 110000, status: 'partly_paid', version: 2, replay: false })
+        await mountPage()
+        await openInvoice()
+        await setValue(q('#pay-amount')!, '900')
+        await setValue(q('#pay-tds')!, '200')
+        await setValue(q('#pay-date')!, '2026-11-11')
+        await submit(q('[data-testid="payment-form"]')!)
+        expect(h.recordPayment).toHaveBeenCalledTimes(1)
+        expect(h.recordPayment.mock.calls[0][0]).toMatchObject({ amountPaise: 90000, tdsPaise: 20000, expectedVersion: 1 })
+    })
+
+    it('an empty TDS field is zero: the payload carries tdsPaise 0', async () => {
+        h.recordPayment.mockResolvedValue({ ok: true, paidPaise: 100000, status: 'partly_paid', version: 2, replay: false })
+        await mountPage()
+        await openInvoice()
+        await setValue(q('#pay-amount')!, '1000')
+        await setValue(q('#pay-date')!, '2026-11-11')
+        await submit(q('[data-testid="payment-form"]')!)
+        expect(h.recordPayment.mock.calls[0][0]).toMatchObject({ amountPaise: 100000, tdsPaise: 0 })
+    })
+
+    it('blocks cash plus TDS above the outstanding balance, and a TDS that is not rupees and paise', async () => {
+        await mountPage()
+        await openInvoice()
+        await setValue(q('#pay-amount')!, '1000')
+        await setValue(q('#pay-tds')!, '200')
+        expect(button(/^Record payment/)!.disabled).toBe(true)
+        expect(text()).toContain('Cash and TDS together are more than the outstanding ₹1,180.00.')
+        await setValue(q('#pay-tds')!, 'abc')
+        expect(button(/^Record payment/)!.disabled).toBe(true)
+        expect(text()).toContain('Enter the TDS in rupees and paise')
+        await submit(q('[data-testid="payment-form"]')!)
+        expect(h.recordPayment).not.toHaveBeenCalled()
+    })
+
+    it('the detail shows the TDS received next to the cash received', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ paid_paise: 110000, tds_paise: 20000, status: 'partly_paid' })])
+        h.getInvoiceDetail.mockResolvedValue({
+            ...DETAIL,
+            payments: [{ id: 'p-1', invoice_id: 'i-1', amount_paise: 90000, tds_paise: 20000, method: 'bank', reference: 'UTR7', received_on: '2026-11-11', created_at: '2026-11-11T00:00:00Z' }],
+        })
+        await mountPage()
+        await openInvoice()
+        const totals = q('[data-testid="invoice-totals"]')?.textContent ?? ''
+        expect(totals).toContain('TDS received')
+        expect(totals).toContain('₹200.00')
+        expect(totals).toContain('₹900.00')
+        expect(q('[data-testid="invoice-payments"]')?.textContent).toContain('₹900.00 + TDS ₹200.00 · Bank transfer · UTR7')
+    })
+
     it('explains a payment refusal in plain language', async () => {
         h.recordPayment.mockResolvedValue({ ok: false, error: 'version_conflict', message: 'This invoice changed since you opened it. Reload to continue.', currentVersion: 3 })
         await mountPage()
@@ -434,8 +485,8 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
                 reader.readAsText(blob)
             })).replace(String.fromCharCode(0xfeff), '')
             const lines = csv.trimEnd().split('\r\n')
-            expect(lines[0]).toBe('Invoice,Client,Status,Issued on,Total (INR),Received (INR),Outstanding (INR)')
-            expect(lines[1]).toBe("INV/2026-27/000001,'=2+3 Logistics,Issued,2026-11-10,1180.00,0.00,1180.00")
+            expect(lines[0]).toBe('Invoice,Client,Status,Issued on,Total (INR),Received (INR),TDS (INR),Outstanding (INR)')
+            expect(lines[1]).toBe("INV/2026-27/000001,'=2+3 Logistics,Issued,2026-11-10,1180.00,0.00,0.00,1180.00")
         } finally {
             clickSpy.mockRestore()
             delete urlApi.createObjectURL

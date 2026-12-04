@@ -173,8 +173,36 @@ describe('agencyInvoicesApi', () => {
                 p_received_on: '2026-11-10',
                 p_expected_version: 1,
                 p_idempotency_key: 'k-2',
+                p_tds_paise: 0,
             })
             expect(result).toEqual({ ok: true, paidPaise: 12345, status: 'partly_paid', version: 2, replay: false })
+        })
+
+        it('sends the TDS as p_tds_paise when given, and the cash amount is unchanged', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, paid_paise: 15000, status: 'partly_paid', version: 2 }, error: null })
+            await agencyInvoicesApi.recordPayment({ ...payInput, amountPaise: 12000, tdsPaise: 3000 })
+            expect(rpcMock.mock.calls[0][1]).toMatchObject({ p_amount_paise: 12000, p_tds_paise: 3000 })
+        })
+
+        it('maps the TDS refusals to their plain messages and keeps the outstanding amount', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'tds_exceeds_balance', outstanding_paise: 500 }, error: null })
+            expect(await agencyInvoicesApi.recordPayment(payInput)).toEqual({
+                ok: false,
+                error: 'tds_exceeds_balance',
+                message: 'The TDS is more than the outstanding balance.',
+                outstandingPaise: 500,
+            })
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'invalid_tds' }, error: null })
+            expect(await agencyInvoicesApi.recordPayment(payInput)).toMatchObject({ ok: false, error: 'invalid_tds' })
+        })
+
+        it('reads tds_paise with the invoice list and the payment rows', async () => {
+            const { select } = mockPaged([[]])
+            await agencyInvoicesApi.listInvoices()
+            expect(String(select.mock.calls[0][0])).toContain('tds_paise')
+            const { select: paymentSelect } = mockOrdered([])
+            await agencyInvoicesApi.getInvoiceDetail('i-1')
+            expect(String(paymentSelect.mock.calls.at(-1)?.[0])).toContain('tds_paise')
         })
 
         it('returns overpayment with the outstanding amount and version_conflict with the current version', async () => {

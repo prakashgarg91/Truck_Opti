@@ -176,7 +176,7 @@ export interface TallyInvoice {
   /** Signed: the server rounds the total to the whole rupee. */
   roundOffPaise: number
   totalPaise: number
-  /** TDS the client deducted from this invoice. Recorded on the export page, not stored on the invoice. */
+  /** TDS the client deducted from this invoice: the stored total when the invoice has one, else the export-page entry. */
   tdsPaise: number
 }
 

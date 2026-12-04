@@ -43,7 +43,10 @@ export interface InvoiceRow {
     igst_paise: number
     round_off_paise: number
     total_paise: number
+    /** Settled amount: cash received plus TDS deducted by the customer. The balance is total_paise minus this. */
     paid_paise: number
+    /** Total TDS the customer deducted on this invoice (the sum of its payments' TDS). Zero when none. */
+    tds_paise: number
     version: number
     cancelled_reason: string | null
     /** The consignment (GR) this invoice bills; null for a free-form invoice. */
@@ -100,6 +103,8 @@ export interface InvoicePaymentRow {
     id: string
     invoice_id: string
     amount_paise: number
+    /** TDS the customer deducted on this receipt. Zero when none. */
+    tds_paise: number
     method: PaymentMethod
     reference: string | null
     received_on: string
@@ -133,12 +138,15 @@ export interface IssueInput {
 
 export interface PaymentInput {
     invoiceId: string
+    /** Cash received, in paise (greater than zero). */
     amountPaise: number
     method: PaymentMethod
     reference: string
     receivedOn: string
     expectedVersion: number
     idempotencyKey: string
+    /** Optional TDS the customer deducted, in paise (zero or more). Omitted means zero. */
+    tdsPaise?: number
 }
 
 export interface LineProblem {
@@ -172,6 +180,8 @@ export type PaymentErrorCode =
     | 'future_date'
     | 'version_conflict'
     | 'overpayment'
+    | 'invalid_tds'
+    | 'tds_exceeds_balance'
     | 'invalid_reference'
     | 'unknown'
 
@@ -240,7 +250,9 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<Exclude<PaymentErrorCode, '
     invalid_date: 'Enter the date the money was received.',
     future_date: 'The received date cannot be in the future.',
     version_conflict: 'This invoice changed since you opened it. Reload to continue.',
-    overpayment: 'This amount is more than the outstanding balance.',
+    overpayment: 'This amount is more than the outstanding balance. Cash and TDS together cannot exceed it.',
+    invalid_tds: 'Enter the TDS as rupees and paise, zero or more.',
+    tds_exceeds_balance: 'The TDS is more than the outstanding balance.',
     invalid_reference: 'The reference can be at most 100 characters.',
 })
 
@@ -387,11 +399,11 @@ const INVOICEABLE_STATUSES: readonly string[] = ['delivered', 'receipt_confirmed
 
 const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at,client_gstin'
 const INVOICE_COLUMNS =
-    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,gst_client_override,created_at'
+    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,gst_client_override,tds_paise,created_at'
 const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
 const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
-const PAYMENT_COLUMNS = 'id,invoice_id,amount_paise,method,reference,received_on,created_at'
+const PAYMENT_COLUMNS = 'id,invoice_id,amount_paise,tds_paise,method,reference,received_on,created_at'
 
 export const agencyInvoicesApi = {
     /** The agency's GST treatment and GSTIN (owner or finance scope). Throws the fallback when it cannot be read. */
@@ -549,6 +561,7 @@ export const agencyInvoicesApi = {
                 p_received_on: input.receivedOn,
                 p_expected_version: input.expectedVersion,
                 p_idempotency_key: input.idempotencyKey,
+                p_tds_paise: input.tdsPaise ?? 0,
             },
             fallback
         )

@@ -61,6 +61,8 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/reports': { read: ALL, act: ALL },
   '/agency/availability': { read: ['dispatcher', 'fleet_manager'], act: ['dispatcher', 'fleet_manager'] },
   '/agency/payroll': { read: ['finance'], act: ['finance'] },
+  // Vendor payables and driver advances (issue #71): finance writes; the payables commands refuse every other scope.
+  '/agency/payables': { read: ['finance'], act: ['finance'] },
   '/agency/erp': { read: ['dispatcher'], act: ['dispatcher'] },
   // Outgoing webhooks: the agency_webhook_endpoint_* commands resolve the dispatcher scope.
   '/agency/webhooks': { read: ['dispatcher'], act: ['dispatcher'] },

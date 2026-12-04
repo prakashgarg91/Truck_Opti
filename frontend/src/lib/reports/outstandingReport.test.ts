@@ -39,6 +39,7 @@ const invoice = (over: Partial<InvoiceRow> & Pick<InvoiceRow, 'id' | 'client_id'
   round_off_paise: 0,
   total_paise: 100000,
   paid_paise: 0,
+  tds_paise: 0,
   version: 1,
   cancelled_reason: null,
   consignment_id: null,
@@ -150,6 +151,22 @@ describe('outstandingReport', () => {
     expect(row.outstandingPaise).toBe(70000)
     expect(row.buckets.days31to60).toBe(70000)
     expect(row.buckets.days0to30).toBe(0)
+  })
+
+  it('counts TDS as settled: cash plus TDS reduce the balance, and a TDS-settled invoice drops out', () => {
+    const report = outstandingReport({
+      asOf: AS_OF,
+      clients: [client('c-1', 'Acme', 0)],
+      invoices: [
+        // 1,00,000 total: 40,000 cash and 30,000 TDS received, so 30,000 is still open.
+        invoice({ id: 'tds-part', client_id: 'c-1', status: 'partly_paid', total_paise: 100000, paid_paise: 70000, tds_paise: 30000, created_at: dayIst(45) }),
+        // Fully settled by cash plus TDS: status paid, so it is excluded.
+        invoice({ id: 'tds-full', client_id: 'c-1', status: 'paid', total_paise: 50000, paid_paise: 50000, tds_paise: 5000, created_at: dayIst(45) }),
+      ],
+    })
+    expect(report.totals.openInvoices).toBe(1)
+    expect(report.totals.outstandingPaise).toBe(30000)
+    expect(report.rows[0].buckets.days31to60).toBe(30000)
   })
 
   it('splits one client across buckets and keeps buckets equal to the outstanding total', () => {

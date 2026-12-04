@@ -15,6 +15,8 @@
  * spreadsheet cannot execute them (CSV injection guard).
  */
 
+import { normaliseIndianPhone } from './whatsappLink'
+
 export type OrderUnit = 'kg' | 'tonne' | 'piece' | 'carton'
 
 /** Site LABELS of the chosen client, matched case-insensitively after trimming. */
@@ -43,6 +45,9 @@ export interface NormalizedLine {
   deliveryTo: string | null
   stackable: boolean
   fragile: boolean
+  /** Optional consignee (the LR's receiving party). Phone is E.164 or null. Both optional columns. */
+  consigneeName: string | null
+  consigneePhone: string | null
 }
 
 export type RowStatus = 'ready' | 'warning' | 'error'
@@ -236,6 +241,7 @@ export function parseOrderCsv(text: string, sites: KnownSites): ParseResult {
 
   const rows: ParsedRow[] = []
   const seenLineKeys = new Set<string>()
+  const phoneByOrder = new Map<string, string>()
   let ready = 0
   let warnings = 0
   let errors = 0
@@ -357,6 +363,19 @@ export function parseOrderCsv(text: string, sites: KnownSites): ParseResult {
     }
 
     const clientOrderRef = get('client_order_ref')
+
+    // Optional consignee columns. A phone must normalise to E.164; one order may name only one phone.
+    const consigneeNameRaw = get('consignee_name')
+    const consigneePhoneRaw = get('consignee_phone')
+    const consigneePhone = consigneePhoneRaw === '' ? null : normaliseIndianPhone(consigneePhoneRaw)
+    if (consigneePhoneRaw !== '' && consigneePhone === null) err('Consignee phone is not valid.')
+    if (consigneeNameRaw.length > 120) err('Consignee name is longer than 120 characters.')
+    if (consigneePhone !== null) {
+      const known = phoneByOrder.get(clientOrderRef)
+      if (known !== undefined && known !== consigneePhone) err('This order already names a different consignee phone.')
+      else phoneByOrder.set(clientOrderRef, consigneePhone)
+    }
+
     const lineKey = `${clientOrderRef}\u0000${lineNoRaw}`
     if (seenLineKeys.has(lineKey)) {
       err('Duplicate line in this file.')
@@ -387,6 +406,8 @@ export function parseOrderCsv(text: string, sites: KnownSites): ParseResult {
         deliveryTo: emptyToNull(get('delivery_to')),
         stackable: parseFlag(get('stackable'), true),
         fragile: parseFlag(get('fragile'), false),
+        consigneeName: emptyToNull(consigneeNameRaw),
+        consigneePhone,
       }
     }
 

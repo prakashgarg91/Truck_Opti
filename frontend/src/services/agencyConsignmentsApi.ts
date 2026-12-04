@@ -76,6 +76,9 @@ export type ConsignmentErrorCode =
     | 'invalid_carton'
     | 'too_many_lines'
     | 'too_many_cartons'
+    | 'invalid_phone'
+    | 'consignee_name_too_long'
+    | 'consignee_locked'
     | 'unknown'
 
 export type CreateResult =
@@ -127,6 +130,19 @@ export type CartonsSaveResult =
     | { ok: true; revision: number; lines: CartonLine[] }
     | { ok: false; error: ConsignmentErrorCode; message: string; currentRevision?: number; index?: number; field?: CartonField }
 
+/**
+ * Consignee of one LR (name and WhatsApp phone). The phone is E.164 when read back. Reads are
+ * dispatcher, fleet manager or finance (never viewer); edits are dispatcher or fleet manager, and
+ * only while the goods are not yet delivered (consignee_locked).
+ */
+export type ConsigneeReadResult =
+    | { ok: true; name: string | null; phone: string | null }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
+export type SetConsigneeResult =
+    | { ok: true; version: number }
+    | { ok: false; error: ConsignmentErrorCode; message: string; currentVersion?: number }
+
 /** Token of the public tracking link /t/<token> (#70). Dispatcher, fleet manager or owner only. */
 export type TrackingLinkResult =
     | { ok: true; token: string }
@@ -158,6 +174,9 @@ const ERROR_MESSAGES: Readonly<Record<Exclude<ConsignmentErrorCode, 'unknown'>, 
     invalid_carton: 'One of the carton lines is not filled in correctly.',
     too_many_lines: 'An LR can have up to 50 carton lines.',
     too_many_cartons: 'An LR can have up to 2,000 cartons in all.',
+    invalid_phone: 'Enter a valid Indian mobile number (10 digits), or a number with its country code.',
+    consignee_name_too_long: 'The consignee name can be up to 120 characters.',
+    consignee_locked: 'The consignee can only change until the goods are delivered.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -637,6 +656,47 @@ export const agencyConsignmentsApi = {
         }
         return refusal(envelope, fallback)
     },
+}
+
+/** Consignee of an LR, for the consignee panel. Phone stays on the server unless the caller may read it. */
+export async function readConsignee(consignmentId: string): Promise<ConsigneeReadResult> {
+    const fallback = 'Failed to load the consignee'
+    const envelope = await callRpc('agency_consignment_consignee_read', { p_consignment_id: consignmentId }, fallback)
+    if (envelope.ok === true) {
+        const name = typeof envelope.consignee_name === 'string' ? envelope.consignee_name : null
+        const phone = typeof envelope.consignee_phone === 'string' ? envelope.consignee_phone : null
+        return { ok: true, name, phone }
+    }
+    return refusal(envelope, fallback)
+}
+
+/**
+ * Saves the consignee of an LR at the version the caller last read. Name and phone are both sent;
+ * an empty value clears it. The phone is normalised by the server (and by lib/consignee before sending).
+ */
+export async function setConsignee(input: {
+    consignmentId: string
+    name: string | null
+    phone: string | null
+    expectedVersion: number
+}): Promise<SetConsigneeResult> {
+    const fallback = 'Failed to save the consignee'
+    const envelope = await callRpc(
+        'agency_consignment_set_consignee',
+        {
+            p_consignment_id: input.consignmentId,
+            p_consignee_name: input.name,
+            p_consignee_phone: input.phone,
+            p_expected_version: input.expectedVersion,
+        },
+        fallback
+    )
+    if (envelope.ok === true) {
+        if (typeof envelope.version === 'number') return { ok: true, version: envelope.version }
+        throw new UserFacingError(fallback)
+    }
+    const refused = refusal(envelope, fallback)
+    return typeof envelope.current_version === 'number' ? { ...refused, currentVersion: envelope.current_version } : refused
 }
 
 export const TRACKING_LINK_NO_ORIGIN =

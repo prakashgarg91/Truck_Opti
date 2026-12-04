@@ -23,12 +23,14 @@ import {
   type TallyVoucher,
 } from '../lib/tallyExport'
 import { formatInr, rupeesToPaise } from '../lib/invoiceMoney'
+import { paiseToPlain } from '../lib/payrollCsv'
 import { downloadAccountingFile } from '../components/accounting/AccountingExportMenu'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 
 // Tally and Busy export of freight invoices (issue #71). Owner and finance only. The export is built here, in the
 // browser, from the invoices already on this page; nothing is written to the database except the saved settings.
-// TDS is entered per invoice on this page for the export only: the invoice record does not store it.
+// TDS: an invoice that has a TDS total stored (recorded with its payments) exports that total, read-only here.
+// For an invoice with no stored TDS, the TDS is entered on this page for this export only.
 
 const ROUTE = '/agency/tally-export'
 const ISSUED_STATUSES: readonly string[] = ['issued', 'partly_paid', 'paid']
@@ -47,6 +49,16 @@ function istDate(iso: string): string {
 
 function todayIst(): string {
     return istDate(new Date().toISOString())
+}
+
+/**
+ * TDS for one invoice's export: the TDS stored on the invoice when it has one, otherwise the per-export entry
+ * (a blank entry is zero). Null when the entry is not rupees and paise.
+ */
+function exportTdsPaise(inv: InvoiceRow, entry: string): number | null {
+    if (inv.tds_paise > 0) return inv.tds_paise
+    const text = entry.trim()
+    return text === '' ? 0 : rupeesToPaise(text)
 }
 
 function firstOfMonthIst(): string {
@@ -207,17 +219,13 @@ export default function AgencyTallyExportPage() {
     }, [clients, exportable, savedOverrideByClient, saved.mapping.partyNameSource])
 
     // ---- Derived: the vouchers, planned before any download ------------------
-    const invalidTds = exportable.filter((inv) => {
-        const text = (tdsDraft[inv.id] ?? '').trim()
-        return text !== '' && rupeesToPaise(text) === null
-    })
+    const invalidTds = exportable.filter((inv) => exportTdsPaise(inv, tdsDraft[inv.id] ?? '') === null)
 
     const plan = useMemo((): { vouchers: TallyVoucher[] | null; error: string | null } => {
         if (exportable.length === 0 || unmapped.length > 0 || invalidTds.length > 0) return { vouchers: null, error: null }
         const rows: TallyInvoice[] = exportable.map((inv) => {
             const client = clientById.get(inv.client_id)
-            const tdsText = (tdsDraft[inv.id] ?? '').trim()
-            const tds = tdsText === '' ? 0 : (rupeesToPaise(tdsText) ?? 0)
+            const tds = exportTdsPaise(inv, tdsDraft[inv.id] ?? '') ?? 0
             return {
                 id: inv.id,
                 invoiceNumber: inv.invoice_number,
@@ -601,8 +609,9 @@ export default function AgencyTallyExportPage() {
                             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                                 {exportable.map((inv) => {
                                     const party = partyNameOf(inv.client_id)
-                                    const tdsText = tdsDraft[inv.id] ?? ''
-                                    const tds = tdsText.trim() === '' ? 0 : rupeesToPaise(tdsText)
+                                    const stored = inv.tds_paise > 0
+                                    const tdsText = stored ? paiseToPlain(inv.tds_paise) : (tdsDraft[inv.id] ?? '')
+                                    const tds = exportTdsPaise(inv, tdsDraft[inv.id] ?? '')
                                     const bad = tds === null
                                     return (
                                         <tr key={inv.id} data-testid="tally-invoice-row">
@@ -619,9 +628,11 @@ export default function AgencyTallyExportPage() {
                                                     inputMode="decimal"
                                                     value={tdsText}
                                                     placeholder="0.00"
+                                                    readOnly={stored}
                                                     aria-invalid={bad || undefined}
                                                     onChange={(e) => setTdsDraft({ ...tdsDraft, [inv.id]: e.target.value })}
                                                 />
+                                                {stored && <span className="block text-xs text-slate-600 dark:text-slate-400">Stored on the invoice</span>}
                                                 {bad && <span className="block text-xs text-red-700 dark:text-red-300">Enter rupees and paise.</span>}
                                             </td>
                                             <td className="px-3 py-2 text-right text-slate-900 dark:text-slate-100">

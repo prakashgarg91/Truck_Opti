@@ -41,6 +41,10 @@ export interface ImportLinePayload {
   delivery_to: string | null
   stackable: boolean
   fragile: boolean
+  /** Optional consignee; the RPC validates the phone again and stores it on the order line. */
+  /** Optional: omitted or null means no consignee. The RPC validates the phone again. */
+  consignee_name?: string | null
+  consignee_phone?: string | null
 }
 
 export function buildKnownSites(sites: PickerSite[]): KnownSites {
@@ -79,6 +83,8 @@ export function toImportLine(line: NormalizedLine, sites: PickerSite[]): ImportL
     delivery_to: line.deliveryTo,
     stackable: line.stackable,
     fragile: line.fragile,
+    consignee_name: line.consigneeName,
+    consignee_phone: line.consigneePhone,
   }
 }
 

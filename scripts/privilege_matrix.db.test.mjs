@@ -59,6 +59,8 @@ const AUTHENTICATED_RPC = [
   'agency_tyre_add', 'agency_tyre_event_record', 'agency_tyre_retire',
   'agency_gst_treatment_confirm', 'agency_gst_treatment_read',
   'agency_tally_mapping_save', // owner or finance scope: the Tally / Busy export mapping and client overrides (20261206020000)
+  'agency_vendor_save', 'agency_vendor_bill_create', 'agency_vendor_bill_cancel', 'agency_vendor_payment_record', // finance scope: payables (20261207020000)
+  'agency_driver_advance_give', 'agency_driver_advance_recover', 'agency_driver_advance_cancel', // finance scope: driver advances (20261207020000)
   'agency_incident_update', 'agency_invoice_cancel', 'agency_invoice_issue', 'agency_invoice_record_payment',
   'agency_job_assign_driver', 'agency_job_set_status', 'agency_load_plan_approve', 'agency_load_plan_cancel',
   'agency_load_plan_save', 'agency_maintenance_item_upsert', 'agency_maintenance_service_done',
@@ -84,6 +86,8 @@ const AUTHENTICATED_RPC = [
   'agency_consignment_set_cartons', // dispatcher or fleet manager: carton lines on a booked or picked-up LR (#70)
   'agency_consignment_cartons_read', // consignment readers: carton lines, revision and label fields from one snapshot (#70)
   'agency_messaging_consent_record', 'agency_messaging_consent_revoke', // dispatcher, fleet manager or owner: WhatsApp click-to-send consent (#70, 20261206030000)
+  'agency_consignment_set_consignee', // dispatcher or fleet manager: edit the consignee of an LR before delivery (20261207030000)
+  'agency_consignment_consignee_read', // dispatcher, fleet manager or finance: the consignee phone for WhatsApp (never viewer) (20261207030000)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)
@@ -122,6 +126,7 @@ const SERVICE_ONLY_FN = [
 const TRIGGER_FN = [
   'agency_fleet_append_only_guard', 'agency_fuel_log_odometer_guard', 'agency_tyre_command_guard', 'agency_tyre_event_guard',
   'agency_consignment_events_append_only', 'agency_consignment_deliveries_append_only', 'agency_webhook_enqueue_consignment_event','agency_consignments_freeze_identity', 'agency_expense_append_only_guard',
+  'agency_payables_command_guard', 'agency_payables_ledger_guard',
   'agency_incidents_guard', 'agency_invoice_append_only', 'agency_invoice_check_ledger', 'agency_invoice_guard_frozen',
   'agency_jobs_set_completed_at', 'agency_load_plan_children_guard', 'agency_load_plan_order_status_sync',
   'agency_load_plans_guard', 'agency_maintenance_item_guard', 'agency_payroll_guard_adjustments',

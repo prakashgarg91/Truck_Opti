@@ -19,7 +19,7 @@ import {
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
-import { allocatePayment, buildUpiLink } from '../lib/freightInvoice'
+import { buildUpiLink } from '../lib/freightInvoice'
 import {
   RCM_WORDING,
   computeGstFreight,
@@ -67,7 +67,7 @@ function StatusChip({ status }: { status: InvoiceStatus }) {
 
 const outstandingOf = (inv: InvoiceRow) => (inv.status === 'cancelled' ? 0 : inv.total_paise - inv.paid_paise)
 
-const CSV_HEADER = ['Invoice', 'Client', 'Status', 'Issued on', 'Total (INR)', 'Received (INR)', 'Outstanding (INR)']
+const CSV_HEADER = ['Invoice', 'Client', 'Status', 'Issued on', 'Total (INR)', 'Received (INR)', 'TDS (INR)', 'Outstanding (INR)']
 
 /** CSV of the invoice list as shown. Every cell goes through csvCell (formula-injection guard). */
 function invoicesCsv(rows: InvoiceRow[], clientName: ReadonlyMap<string, string>): string {
@@ -78,7 +78,8 @@ function invoicesCsv(rows: InvoiceRow[], clientName: ReadonlyMap<string, string>
       STATUS_STYLE[inv.status].label,
       inv.created_at.slice(0, 10),
       paiseToPlain(inv.total_paise),
-      paiseToPlain(inv.paid_paise),
+      paiseToPlain(inv.paid_paise - inv.tds_paise),
+      paiseToPlain(inv.tds_paise),
       paiseToPlain(outstandingOf(inv)),
     ].map(csvCell).join(',')
   )
@@ -159,6 +160,7 @@ export default function AgencyInvoicesPage() {
 
   // Record payment form
   const [payAmount, setPayAmount] = useState('')
+  const [payTds, setPayTds] = useState('')
   const [payMethod, setPayMethod] = useState<PaymentMethod>('upi')
   const [payReference, setPayReference] = useState('')
   const [payDate, setPayDate] = useState(todayLocal())
@@ -507,14 +509,20 @@ export default function AgencyInvoicesPage() {
 
   // ---- Payments -----------------------------------------------------------
   const payPaise = rupeesToPaise(payAmount)
+  // TDS is optional: an empty field is zero. null means the text is not rupees and paise.
+  const payTdsPaise = payTds.trim() === '' ? 0 : rupeesToPaise(payTds)
   const selectedOutstanding = selected ? outstandingOf(selected) : 0
   const payBlocker: string | null = paying
     ? 'submitting'
     : payPaise === null || payPaise <= 0
       ? 'Enter the amount received in rupees, for example 12500 or 12500.50.'
-      : payPaise > selectedOutstanding && allocatePayment(selectedOutstanding, payPaise).overpaymentPaise > 0
-        ? `This is more than the outstanding ${formatInr(selectedOutstanding)}.`
-        : !payDate
+      : payTdsPaise === null
+        ? 'Enter the TDS in rupees and paise, for example 2360 or 2360.50, or leave it empty.'
+        : payTdsPaise > selectedOutstanding
+          ? `The TDS is more than the outstanding ${formatInr(selectedOutstanding)}.`
+          : payPaise + payTdsPaise > selectedOutstanding
+            ? `Cash and TDS together are more than the outstanding ${formatInr(selectedOutstanding)}.`
+            : !payDate
           ? 'Enter the date the money was received.'
           : payDate > todayLocal()
             ? 'The received date cannot be in the future.'
@@ -528,6 +536,7 @@ export default function AgencyInvoicesPage() {
     const payload = {
       invoiceId: selected.id,
       amountPaise: payPaise,
+      tdsPaise: payTdsPaise ?? 0,
       method: payMethod,
       reference: payReference.trim(),
       receivedOn: payDate,
@@ -543,6 +552,7 @@ export default function AgencyInvoicesPage() {
         toast.success(result.replay ? 'Payment already recorded' : 'Payment recorded')
         payIntent.current = null
         setPayAmount('')
+        setPayTds('')
         setPayReference('')
         setPaidNote(result.replay ? 'This payment was already recorded. Nothing new was added.' : `Payment recorded. Total received is now ${formatInr(result.paidPaise)}.`)
       } else {
@@ -1069,7 +1079,8 @@ export default function AgencyInvoicesPage() {
             {selected.igst_paise > 0 && <Row label={`IGST ${selected.gst_rate_pct}%`} value={formatInr(selected.igst_paise)} />}
             {selected.round_off_paise !== 0 && <Row label="Round off" value={formatInr(selected.round_off_paise)} />}
             <Row label="Total" value={formatInr(selected.total_paise)} strong />
-            <Row label="Received" value={formatInr(selected.paid_paise)} />
+            <Row label="Received" value={formatInr(selected.paid_paise - selected.tds_paise)} />
+            <Row label="TDS received" value={formatInr(selected.tds_paise)} />
             <Row label="Outstanding" value={formatInr(outstandingOf(selected))} strong />
           </dl>
 
@@ -1111,7 +1122,9 @@ export default function AgencyInvoicesPage() {
                     <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Recorded payments" data-testid="invoice-payments">
                       {detail.payments.map((p) => (
                         <li key={p.id} className="flex flex-col gap-1 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                          <span className="text-slate-900">{formatInr(p.amount_paise)} · {METHOD_LABELS[p.method]}{p.reference ? ` · ${p.reference}` : ''}</span>
+                          <span className="text-slate-900">
+                            {formatInr(p.amount_paise)}{p.tds_paise > 0 ? ` + TDS ${formatInr(p.tds_paise)}` : ''} · {METHOD_LABELS[p.method]}{p.reference ? ` · ${p.reference}` : ''}
+                          </span>
                           <span className="text-slate-600">Received {p.received_on}</span>
                         </li>
                       ))}
@@ -1130,6 +1143,10 @@ export default function AgencyInvoicesPage() {
                 <div>
                   <label htmlFor="pay-amount" className="block text-sm font-medium text-slate-800">Amount received (₹)</label>
                   <input id="pay-amount" inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} disabled={paying} className={INPUT} />
+                </div>
+                <div>
+                  <label htmlFor="pay-tds" className="block text-sm font-medium text-slate-800">TDS deducted by the client (₹) <span className="font-normal text-slate-600">(optional)</span></label>
+                  <input id="pay-tds" inputMode="decimal" value={payTds} onChange={(e) => setPayTds(e.target.value)} disabled={paying} placeholder="0.00" aria-invalid={payTdsPaise === null || undefined} className={INPUT} />
                 </div>
                 <div>
                   <label htmlFor="pay-method" className="block text-sm font-medium text-slate-800">Method</label>

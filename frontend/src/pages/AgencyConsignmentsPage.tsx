@@ -11,6 +11,7 @@ import {
   type GoodsInvoicesByConsignment,
   type OrderRoute,
   type OrderRow,
+  setConsignee,
   trackingLinkUrl,
 } from '../services/agencyConsignmentsApi'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
@@ -21,6 +22,10 @@ import GoodsInvoicesPanel from '../components/consignments/GoodsInvoicesPanel'
 import CartonsPanel from '../components/consignments/CartonsPanel'
 import RecordDeliveryPanel from '../components/consignments/RecordDeliveryPanel'
 import { downloadProofPdf } from '../lib/deliveryProof'
+import { checkConsigneeDraft } from '../lib/consignee'
+import ConsigneePanel from '../components/consignments/ConsigneePanel'
+import { useAgencyAccess } from '../hooks/useAgencyAccess'
+import { messagingConsentApi, type MessagingConsentRow } from '../services/messagingConsentApi'
 
 // TO-146 Consignments (GR/LR). Create a GR for a draft or planned order, then
 // record pickup, transit, delivery, receipt or a dispute in order. The database
@@ -103,6 +108,26 @@ export default function AgencyConsignmentsPage() {
   const [denied, setDenied] = useState(false)
   const gate = useBillingGate()
   const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
+
+  // Consignee and WhatsApp (#70 follow-up). Edit: dispatcher or fleet manager. Read: those two plus finance.
+  const access = useAgencyAccess()
+  const canManageConsignee = access.hasScope(['dispatcher', 'fleet_manager'])
+  const canReadConsignee = access.hasScope(['dispatcher', 'fleet_manager', 'finance'])
+  const [consents, setConsents] = useState<MessagingConsentRow[]>([])
+  const [consigneeDrafts, setConsigneeDrafts] = useState<Record<string, { name: string; phone: string }>>({})
+  const setConsigneeDraft = (orderId: string, field: 'name' | 'phone', value: string) =>
+    setConsigneeDrafts((d) => ({ ...d, [orderId]: { name: d[orderId]?.name ?? '', phone: d[orderId]?.phone ?? '', [field]: value } }))
+  const loadConsents = useCallback(async () => {
+    if (!canReadConsignee) return
+    try {
+      setConsents(await messagingConsentApi.listConsents())
+    } catch (e) {
+      logger.error('[AgencyConsignmentsPage] consent load failed:', e)
+    }
+  }, [canReadConsignee])
+  useEffect(() => {
+    void loadConsents()
+  }, [loadConsents])
 
   // One idempotency key per intent (create for an order, one event at one
   // version). A failed request is retried with the same key; a completed one
@@ -223,12 +248,35 @@ export default function AgencyConsignmentsPage() {
 
   const handleCreate = async (order: OrderRow) => {
     const intent = `create:${order.id}`
+    // The optional consignee is checked before anything is sent; a bad phone stops the create.
+    const draft = consigneeDrafts[order.id] ?? { name: '', phone: '' }
+    const consignee = checkConsigneeDraft(draft)
+    if (!consignee.ok) {
+      setFormMessage({ id: order.id, text: consignee.message })
+      return
+    }
     setBusy(intent)
     setFormMessage(null)
     setLimitInfo(null)
     try {
       const result = await agencyConsignmentsApi.createConsignment(order.id, keyFor(intent))
       keys.current.delete(intent)
+      if (result.ok && (consignee.name || consignee.phone)) {
+        // The consignment exists now; save the consignee at its first version. A refusal here does not undo the GR.
+        const saved = await setConsignee({
+          consignmentId: result.consignmentId,
+          name: consignee.name,
+          phone: consignee.phone,
+          expectedVersion: result.version,
+        })
+        if (saved.ok) {
+          setConsigneeDrafts((d) => {
+            const next = { ...d }
+            delete next[order.id]
+            return next
+          })
+        } else toast.error(`Consignment note ${result.grNumber} is saved, but the consignee was not: ${saved.message}`)
+      }
       if (result.ok) toast.success(result.replay ? `Consignment note ${result.grNumber} was already created` : `Consignment note ${result.grNumber} created`)
       else {
         setFormMessage({ id: order.id, text: result.message })
@@ -429,6 +477,36 @@ export default function AgencyConsignmentsPage() {
                     <p className="text-xs text-slate-600">
                       {o.status === 'draft' ? 'Draft' : 'Planned'} · {new Date(o.created_at).toLocaleDateString()}
                     </p>
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor={`create-consignee-name-${o.id}`} className="block text-xs font-medium text-slate-800">
+                          Consignee name (optional)
+                        </label>
+                        <input
+                          id={`create-consignee-name-${o.id}`}
+                          type="text"
+                          maxLength={120}
+                          value={consigneeDrafts[o.id]?.name ?? ''}
+                          onChange={(e) => setConsigneeDraft(o.id, 'name', e.target.value)}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`create-consignee-phone-${o.id}`} className="block text-xs font-medium text-slate-800">
+                          WhatsApp number (optional)
+                        </label>
+                        <input
+                          id={`create-consignee-phone-${o.id}`}
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="off"
+                          placeholder="e.g. 98200 11122"
+                          value={consigneeDrafts[o.id]?.phone ?? ''}
+                          onChange={(e) => setConsigneeDraft(o.id, 'phone', e.target.value)}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+                        />
+                      </div>
+                    </div>
                     {formMessage?.id === o.id && (
                       <p role="alert" className="mt-1 text-sm text-red-800">{formMessage.text}</p>
                     )}
@@ -626,6 +704,20 @@ export default function AgencyConsignmentsPage() {
                   />
 
                   <CartonsPanel consignmentId={c.id} grNumber={c.gr_number} />
+
+                  <ConsigneePanel
+                    consignmentId={c.id}
+                    grNumber={c.gr_number}
+                    status={c.status}
+                    version={c.version}
+                    pickupLabel={routeByOrder.get(c.order_id)?.pickupLabels[0] ?? null}
+                    dropLabel={routeByOrder.get(c.order_id)?.dropLabels[0] ?? null}
+                    canRead={canReadConsignee}
+                    canManage={canManageConsignee}
+                    consents={consents}
+                    onConsentChanged={loadConsents}
+                    onSaved={fetchAll}
+                  />
 
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <button

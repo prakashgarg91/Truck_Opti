@@ -3,6 +3,8 @@
 //
 // Which invoices count: only status 'issued' or 'partly_paid' with a positive balance. 'paid' and
 // 'cancelled' are excluded, and a balance is always total_paise - paid_paise (never negative).
+// paid_paise is the settled amount: cash received PLUS the TDS the client deducted. TDS is therefore
+// counted as settled here without a separate term; tds_paise is not subtracted a second time.
 //
 // Due date: the invoices table has no due-date column. The invoice date is the IST calendar day of
 // created_at, and the due date is that day plus the client's payment_terms_days. A client with no

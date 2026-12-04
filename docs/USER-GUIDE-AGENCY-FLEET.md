@@ -336,6 +336,17 @@ The file name includes the start and end dates. The file downloads straight away
 
 ---
 
+## 7a. Vendor payables and driver advances
+
+Open **Payables** from the **More** menu. Finance staff and the owner use it. It is a simple ledger: it records what you owe truck owners and hired-vehicle owners, and the advances you have given your own drivers. TruckOpti does not pay anyone or move money. Record here what your agency paid from its own account.
+
+- **Vendors and bills.** Add a vendor with a name, phone and note only. Do not enter PAN, bank or account numbers here. Record each bill with its vendor, bill number, bill date and amount. A bill number must be unique for that vendor. A bill with no payments can be cancelled. Once it has a payment, it cannot be cancelled.
+- **Payments.** Record each payment against an open bill, with the amount, the date, the mode (cash, bank or UPI) and an optional reference. A payment more than the balance due is refused. Payments are kept permanently and cannot be edited or removed, so enter them carefully.
+- **Driver advances.** Give an advance only to a driver who is employed by this agency. Record each recovery by hand. Nothing is deducted from payroll automatically. An advance with a recovery cannot be cancelled.
+- **The totals** show what is owed to vendors, split into 0 to 30, 31 to 60, 61 to 90 and over 90 days from the bill date, and the advances still outstanding.
+
+---
+
 ## 8. Using the Android app
 
 The Android app is the TruckOpti web app in an Android wrapper. Its main use is for drivers on the trip page.
@@ -400,6 +411,7 @@ Read and change rights by page:
 | Fuel logs | Everyone on staff | Fleet manager, Finance |
 | Tyres | Everyone on staff | Fleet manager, Finance |
 | Payroll | Finance | Finance |
+| Payables and driver advances | Finance | Finance |
 | Earnings | Finance | Finance |
 | Route planner | Everyone on staff. Each person sees only the routes they saved. | Anyone who can open it |
 | Team | Owner | Owner |

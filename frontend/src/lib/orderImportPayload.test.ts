@@ -55,9 +55,21 @@ describe('buildImportLines', () => {
       delivery_to: '2026-11-15',
       stackable: true,
       fragile: false,
+      consignee_name: null,
+      consignee_phone: null,
     })
     expect(lines[1].fragile).toBe(true)
     expect(lines[1].weight_per_unit_kg).toBe(4.5)
+  })
+
+  it('carries an optional consignee name and a normalised phone to the RPC keys', () => {
+    const header = ORDER_CSV_TEMPLATE.split('\n')[0] + ',consignee_name,consignee_phone'
+    const body = 'SO-7,1,SKU-7,,2,kg,,,,,,,central warehouse,Retail Park North,,,,,true,false,Ravi Traders,98200 11122'
+    const withConsignee = parseOrderCsv(`${header}\n${body}`, buildKnownSites(SITES))
+    expect(withConsignee.summary.errors).toBe(0)
+    const [line] = buildImportLines(withConsignee.rows, SITES)
+    expect(line.consignee_name).toBe('Ravi Traders')
+    expect(line.consignee_phone).toBe('+919820011122')
   })
 
   it('skips error rows', () => {

@@ -75,6 +75,7 @@ function invoice(over: Record<string, unknown> = {}) {
         round_off_paise: 0,
         total_paise: 118000,
         paid_paise: 0,
+        tds_paise: 0,
         version: 1,
         cancelled_reason: null,
         consignment_id: null,
@@ -208,5 +209,36 @@ describe('AgencyTallyExportPage states', () => {
         })
         const file = h.download.mock.calls[0][0] as { content: string }
         expect(file.content).not.toContain('<PARTYGSTIN>')
+    })
+
+    it('exports the TDS stored on the invoice by default: the stored total is read-only here and reduces the party line', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ tds_paise: 2360 })])
+        const c = await mountPage()
+        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
+        expect(input?.value).toBe('23.60')
+        expect(input?.readOnly).toBe(true)
+        expect(c.textContent).toContain('Stored on the invoice')
+        await act(async () => {
+            ;(byTestId('tally-download-xml') as HTMLButtonElement).click()
+        })
+        const file = h.download.mock.calls[0][0] as { content: string }
+        expect(file.content).toContain('1156.40')
+        expect(file.content).toContain('TDS Receivable')
+    })
+
+    it('with no stored TDS, the per-export entry still sets the TDS for this export only', async () => {
+        const c = await mountPage()
+        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
+        expect(input?.readOnly).toBe(false)
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        await act(async () => {
+            setValue.call(input, '23.60')
+            input!.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => {
+            ;(byTestId('tally-download-xml') as HTMLButtonElement).click()
+        })
+        const file = h.download.mock.calls[0][0] as { content: string }
+        expect(file.content).toContain('1156.40')
     })
 })
