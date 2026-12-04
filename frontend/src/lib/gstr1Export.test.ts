@@ -124,6 +124,10 @@ describe('planGstr1', () => {
         expect(plan.gstr3b.taxable).toEqual({ taxableValue: 10000, igst: 0, cgst: 900, sgst: 900 })
     })
 
+    it('refuses a reverse-charge invoice whose client has no GSTIN now, instead of moving it out of b2b', () => {
+        expect(() => planGstr1([inv({ recipientGstin: null })])).toThrow(/INV-0001.*reverse charge.*GSTIN/)
+    })
+
     it('refuses an invoice with tax but no GST rate', () => {
         expect(() => planGstr1([inv({ gstRatePct: 0, reverseCharge: false, igstPaise: 100 })])).toThrow(Gstr1ExportError)
     })

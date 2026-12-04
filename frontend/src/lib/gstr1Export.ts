@@ -221,6 +221,14 @@ export function planGstr1(invoices: Gstr1Invoice[]): Gstr1Plan {
         if (i.gstRatePct <= 0 && tax !== 0) {
             throw new Gstr1ExportError(`Invoice ${i.invoiceNumber} has GST but no GST rate. Check it before exporting.`)
         }
+        // The invoice does not keep the client's GSTIN from the day it was issued, so the current one is used.
+        // Reverse charge is only ever set for a registered client, so a missing GSTIN here means the client
+        // record changed after issue: stop rather than silently report the invoice as a B2C supply.
+        if (i.reverseCharge && !i.recipientGstin?.trim()) {
+            throw new Gstr1ExportError(
+                `Invoice ${i.invoiceNumber} was issued under reverse charge, but the client has no GSTIN now. Add the client's GSTIN back before exporting.`
+            )
+        }
         if (i.reverseCharge && tax !== 0) {
             throw new Gstr1ExportError(`Invoice ${i.invoiceNumber} is under reverse charge but shows GST charged. Check it before exporting.`)
         }
