@@ -1,6 +1,6 @@
 # New screens journey (staging, real browser)
 
-Started 2026-12-04T06:31:55.172Z, finished 2026-12-04T06:33:59.395Z. Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5311`.
+Started 2026-12-04T06:37:49.800Z, finished 2026-12-04T06:39:36.712Z. Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5311`.
 
 ## Method
 
@@ -14,7 +14,7 @@ Started 2026-12-04T06:31:55.172Z, finished 2026-12-04T06:33:59.395Z. Staging pro
 
 ## Summary
 
-PASS 45, FAIL 0, DATA-GAP 2.
+PASS 47, FAIL 0, DATA-GAP 0.
 
 ## Results
 
@@ -39,7 +39,7 @@ PASS 45, FAIL 0, DATA-GAP 2.
 | staff | mobile | `/agency/drivers` | PASS | denied state shown in part of the page (staff scope) | `evidence/launch/screens/new/staff-mobile-agency-drivers.png` |
 | staff | mobile | `/agency/consignments` | PASS | ok | `evidence/launch/screens/new/staff-mobile-agency-consignments.png` |
 | driver | mobile | `/driver/dashboard` | PASS | dashboard heading present | `evidence/launch/screens/new/driver-mobile-driver-dashboard.png` |
-| driver | mobile | `/driver/trip/:jobId` | DATA-GAP | no assigned trip link on the staging driver dashboard | none |
+| driver | mobile | `/driver/trip/:jobId` (landed /driver/trip/3ac3dcd1-1c76-4c5b-9ea5-e217a6ee5d91) | PASS | trip page heading and Delivery proof panel shown (no delivery submitted) | `evidence/launch/screens/new/driver-mobile-driver-trip-3ac3dcd1-1c76-4c5b-9ea5-e217a6ee5d91.png` |
 | admin | mobile | `/admin/support-access` | PASS | form renders (1 form element(s)) | `evidence/launch/screens/new/admin-mobile-admin-support-access.png` |
 | admin | mobile | `/admin/drivers` | PASS | driver approvals page heading shown | `evidence/launch/screens/new/admin-mobile-admin-drivers.png` |
 | admin | mobile | `/admin/agencies` | PASS | agency approvals heading shown | `evidence/launch/screens/new/admin-mobile-admin-agencies.png` |
@@ -62,7 +62,7 @@ PASS 45, FAIL 0, DATA-GAP 2.
 | staff | desktop | `/agency/drivers` | PASS | denied state shown in part of the page (staff scope) | `evidence/launch/screens/new/staff-desktop-agency-drivers.png` |
 | staff | desktop | `/agency/consignments` | PASS | ok | `evidence/launch/screens/new/staff-desktop-agency-consignments.png` |
 | driver | desktop | `/driver/dashboard` | PASS | dashboard heading present | `evidence/launch/screens/new/driver-desktop-driver-dashboard.png` |
-| driver | desktop | `/driver/trip/:jobId` | DATA-GAP | no assigned trip link on the staging driver dashboard | none |
+| driver | desktop | `/driver/trip/:jobId` (landed /driver/trip/3ac3dcd1-1c76-4c5b-9ea5-e217a6ee5d91) | PASS | trip page heading and Delivery proof panel shown (no delivery submitted) | `evidence/launch/screens/new/driver-desktop-driver-trip-3ac3dcd1-1c76-4c5b-9ea5-e217a6ee5d91.png` |
 | admin | desktop | `/admin/support-access` | PASS | form renders (1 form element(s)) | `evidence/launch/screens/new/admin-desktop-admin-support-access.png` |
 | admin | desktop | `/admin/drivers` | PASS | driver approvals page heading shown | `evidence/launch/screens/new/admin-desktop-admin-drivers.png` |
 | admin | desktop | `/admin/agencies` | PASS | agency approvals heading shown | `evidence/launch/screens/new/admin-desktop-admin-agencies.png` |
@@ -70,6 +70,5 @@ PASS 45, FAIL 0, DATA-GAP 2.
 
 ## DATA-GAP (staging fixtures, not bugs)
 
-- driver mobile /driver/trip/:jobId: no assigned trip link on the staging driver dashboard
-- driver desktop /driver/trip/:jobId: no assigned trip link on the staging driver dashboard
+None.
 

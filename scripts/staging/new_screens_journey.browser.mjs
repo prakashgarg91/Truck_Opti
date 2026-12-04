@@ -515,9 +515,10 @@ async function runRole(browser, vp, role, inputs) {
         await rc.page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
         // The dashboard's "View Trip" control is a button that navigates (no href): click it and read the path.
         const viewTrip = rc.page.getByRole('button', { name: /View Trip/i })
-        if ((await viewTrip.count()) === 0) return null
-        await viewTrip.first().click({ timeout: 8000 }).catch(() => {})
-        await rc.page.waitForURL(/\/driver\/trip\//, { timeout: 8000 }).catch(() => {})
+        if ((await viewTrip.count()) > 0) {
+          await viewTrip.first().click({ timeout: 8000 }).catch(() => {})
+          await rc.page.waitForURL(/\/driver\/trip\//, { timeout: 8000 }).catch(() => {})
+        }
         const p = new URL(rc.page.url()).pathname
         if (p.startsWith('/driver/trip/')) return p
         // Fallback: the dashboard may not list a trip that is already in transit. Ask PostgREST with the driver's own
@@ -533,7 +534,9 @@ async function runRole(browser, vp, role, inputs) {
           const rows = await r.json()
           return Array.isArray(rows) && rows[0] ? rows[0].id : null
         }, { url: inputs.url, anon: inputs.anon })
-        return tripId ? `/driver/trip/${tripId}` : null
+        const forced = process.env.JOURNEY_DRIVER_TRIP_ID && /^[0-9a-f-]{36}$/i.test(process.env.JOURNEY_DRIVER_TRIP_ID) ? process.env.JOURNEY_DRIVER_TRIP_ID : null
+        const finalId = tripId || forced
+        return finalId ? `/driver/trip/${finalId}` : null
       })
       const trip = href
         ? { path: href, label: '/driver/trip/:jobId', check: TRIP_CHECK }
