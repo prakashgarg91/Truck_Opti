@@ -196,10 +196,15 @@ export default function AgencyInvoicesPage() {
       setConsignmentNumbers(cn)
       setDenied(false)
     } catch (e) {
-      logger.error('[AgencyInvoicesPage] load failed:', e)
       const message = toUserFacingErrorMessage(e, 'Failed to load invoices')
-      if (DENIAL_MESSAGES.has(message)) setDenied(true)
-      else setError(message)
+      // A scope refusal is an expected denied state, not an operational failure: keep it out of error reporting.
+      if (DENIAL_MESSAGES.has(message)) {
+        logger.warn('[AgencyInvoicesPage] load refused by scope:', e)
+        setDenied(true)
+      } else {
+        logger.error('[AgencyInvoicesPage] load failed:', e)
+        setError(message)
+      }
     } finally {
       setLoading(false)
     }

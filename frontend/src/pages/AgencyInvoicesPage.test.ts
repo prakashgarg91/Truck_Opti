@@ -167,6 +167,15 @@ describe('AgencyInvoicesPage', () => {
         expect(q('[data-testid="invoices-denied"]')).not.toBeNull()
     })
 
+    it('does not report a scope refusal as an error (expected denied state)', async () => {
+        const { logger } = await import('../utils/logger')
+        vi.mocked(logger.error).mockClear()
+        h.listInvoices.mockRejectedValue(new UserFacingError('Your access scope does not allow this action.'))
+        await mountPage()
+        expect(q('[data-testid="invoices-denied"]')).not.toBeNull()
+        expect(logger.error).not.toHaveBeenCalled()
+    })
+
     it('shows an error alert with a Retry that reloads once', async () => {
         h.listInvoices.mockRejectedValueOnce(new UserFacingError('Failed to load invoices'))
         await mountPage()
