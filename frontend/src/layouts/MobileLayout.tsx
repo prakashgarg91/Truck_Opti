@@ -26,7 +26,8 @@ import {
   Users,
   DollarSign,
   MessageSquare,
-  Activity
+  Activity,
+  LifeBuoy
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import clsx from 'clsx'
@@ -55,6 +56,7 @@ const adminNavItems = [
   { path: '/admin/subscriptions', icon: CreditCard, label: 'Subscriptions' },
   { path: '/admin/billing-settings', icon: FileText, label: 'Billing Settings' },
   { path: '/admin/billing-ops', icon: Activity, label: 'Billing Ops' },
+  { path: '/admin/support-access', icon: LifeBuoy, label: 'Support access' },
   { path: '/admin/contact', icon: MessageSquare, label: 'Contact' },
 ]
 

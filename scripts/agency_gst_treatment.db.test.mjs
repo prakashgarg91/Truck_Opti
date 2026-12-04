@@ -137,12 +137,13 @@ async function seedStaff(agencyId, tag, scope) {
   return userId
 }
 
-async function seedClient(agencyId, clientName) {
+/** A registered consignee (client GSTIN recorded). The server derives the GST treatment from it (20261206010000). */
+async function seedClient(agencyId, clientName, clientGstin = '27ABCDE1234F1Z5') {
   const id = uid()
   await su(
-    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key)
-     VALUES ($1, $2, $3, 'active', $4)`,
-    [id, agencyId, clientName, nx('gst-client')]
+    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key, client_gstin)
+     VALUES ($1, $2, $3, 'active', $4, $5)`,
+    [id, agencyId, clientName, nx('gst-client'), clientGstin]
   )
   return id
 }

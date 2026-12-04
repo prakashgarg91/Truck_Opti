@@ -105,12 +105,21 @@ describe('agencyInvoicesApi', () => {
                 p_round_off: true,
                 p_idempotency_key: 'k-1',
             })
-            expect(result).toEqual({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/2026-27/000001', replay: false })
+            expect(result).toEqual({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/2026-27/000001', replay: false, gst: null })
+        })
+
+        it('returns the GST the server derived and whether it overrode the request', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, invoice_id: 'i-2', invoice_number: 'INV/2026-27/000002', gst_rate_pct: 5, reverse_charge: true, gst_overridden: true },
+                error: null,
+            })
+            const result = await agencyInvoicesApi.issueInvoice(issueInput)
+            expect(result).toMatchObject({ ok: true, gst: { ratePct: 5, reverseCharge: true, overridden: true } })
         })
 
         it('marks a replay as a typed success', async () => {
             rpcMock.mockResolvedValue({ data: { ok: true, replay: true, invoice_id: 'i-1', invoice_number: 'N' }, error: null })
-            expect(await agencyInvoicesApi.issueInvoice(issueInput)).toMatchObject({ ok: true, replay: true })
+            expect(await agencyInvoicesApi.issueInvoice(issueInput)).toMatchObject({ ok: true, replay: true, gst: null })
         })
 
         it('returns invalid_line with the server problems', async () => {

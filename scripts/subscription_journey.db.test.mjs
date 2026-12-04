@@ -279,7 +279,7 @@ async function createAgency(tag, o = {}) {
       has('state') ? o.state : 'Maharashtra', phone]
   )
   // Issue #71: issuing needs a confirmed GST treatment; the fixture agency has confirmed it (superuser write).
-  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now() WHERE id = $1`, [id])
+  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now(), gst_treatment = 'forward_18_itc' WHERE id = $1`, [id])
   return { id, owner: owner.id, ownerEmail: owner.email, gstin, phone }
 }
 
@@ -301,11 +301,12 @@ async function createDriver(tag, userId = null) {
   return id
 }
 
+// Registered consignee (GSTIN recorded): the server derives the GST rate from the agency treatment (20261206010000).
 async function seedAgreement(agencyId, clientName) {
   const id = uid()
   await su(
-    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key)
-     VALUES ($1, $2, $3, 'active', $4)`,
+    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key, client_gstin)
+     VALUES ($1, $2, $3, 'active', $4, '27ABCDE1234F1Z5')`,
     [id, agencyId, clientName, nx('jr-agr')]
   )
   return id

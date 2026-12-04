@@ -69,6 +69,7 @@ const AgencyClientsPage = React.lazy(() => import('./pages/AgencyClientsPage'))
 const AgencyOrderImportPage = React.lazy(() => import('./pages/AgencyOrderImportPage'))
 const AgencyConsignmentsPage = React.lazy(() => import('./pages/AgencyConsignmentsPage'))
 const AgencyInvoicesPage = React.lazy(() => import('./pages/AgencyInvoicesPage'))
+const AgencyTallyExportPage = React.lazy(() => import('./pages/AgencyTallyExportPage'))
 const AgencyExpensesPage = React.lazy(() => import('./pages/AgencyExpensesPage'))
 const AgencyFuelPage = React.lazy(() => import('./pages/AgencyFuelPage'))
 const AgencyTyresPage = React.lazy(() => import('./pages/AgencyTyresPage'))
@@ -91,6 +92,7 @@ const AdminUsersPage = React.lazy(() => import('./pages/AdminUsersPage'))
 const AdminSubscriptionsPage = React.lazy(() => import('./pages/AdminSubscriptionsPage'))
 const AdminBillingSettingsPage = React.lazy(() => import('./pages/AdminBillingSettingsPage'))
 const AdminBillingOpsPage = React.lazy(() => import('./pages/AdminBillingOpsPage'))
+const AdminSupportAccessPage = React.lazy(() => import('./pages/AdminSupportAccessPage'))
 const AcceptInvitePage = React.lazy(() => import('./pages/AcceptInvitePage'))
 const LandingPage = React.lazy(() => import('./pages/LandingPage'))
 const LocalSetupPage = React.lazy(() => import('./pages/LocalSetupPage'))
@@ -206,6 +208,7 @@ function AppContent() {
             <Route path="/admin/subscriptions" element={<AdminSubscriptionsPage />} />
             <Route path="/admin/billing-settings" element={<AdminBillingSettingsPage />} />
             <Route path="/admin/billing-ops" element={<AdminBillingOpsPage />} />
+            <Route path="/admin/support-access" element={<AdminSupportAccessPage />} />
           </Route>
 
           {/* Driver Portal — separate layout with driver bottom nav */}
@@ -241,6 +244,7 @@ function AppContent() {
             <Route path="/agency/orders/import" element={<AgencyOrderImportPage />} />
             <Route path="/agency/consignments" element={<AgencyConsignmentsPage />} />
             <Route path="/agency/invoices" element={<AgencyInvoicesPage />} />
+            <Route path="/agency/tally-export" element={<AgencyTallyExportPage />} />
             <Route path="/agency/expenses" element={<AgencyExpensesPage />} />
             <Route path="/agency/fuel" element={<AgencyFuelPage />} />
             <Route path="/agency/tyres" element={<AgencyTyresPage />} />

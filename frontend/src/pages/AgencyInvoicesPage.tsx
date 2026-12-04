@@ -456,7 +456,7 @@ export default function AgencyInvoicesPage() {
     try {
       const result = await agencyInvoicesApi.issueInvoice({ ...payload, idempotencyKey: key })
       if (result.ok) {
-        toast.success(result.replay ? 'Invoice already issued' : 'Invoice issued')
+        toast.success(result.replay ? 'Invoice already issued' : result.gst?.overridden ? 'Invoice issued. GST was set from your confirmed treatment.' : 'Invoice issued')
         issueIntent.current = null
         setIssued({ id: result.invoiceId, number: result.invoiceNumber, replay: result.replay })
         resetForm()
@@ -1044,7 +1044,7 @@ export default function AgencyInvoicesPage() {
             </div>
             <div>
               <dt className="text-xs text-slate-600">GST treatment</dt>
-              <dd className="text-slate-900">{selected.gst_treatment ? gstTreatmentLabel(selected.gst_treatment) : 'Not recorded for this invoice'}</dd>
+              <dd className="text-slate-900">{selected.gst_treatment ? gstTreatmentLabel(selected.gst_treatment) : 'Not recorded for this invoice'}{selected.gst_client_override ? ' (the GST on this invoice follows your confirmed treatment, not the values sent with the request)' : null}</dd>
             </div>
             <div>
               <dt className="text-xs text-slate-600">Place of supply</dt>

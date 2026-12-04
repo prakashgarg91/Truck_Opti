@@ -235,7 +235,7 @@ async function createAgencyRow(userId, tag, status = 'pending') {
     [id, userId, `${tag} Transport Pvt Ltd`, status, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   // Issue #71: issuing needs a confirmed GST treatment; the fixture agency has confirmed it (superuser write).
-  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now() WHERE id = $1`, [id])
+  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now(), gst_treatment = 'forward_18_itc' WHERE id = $1`, [id])
   return id
 }
 
@@ -265,11 +265,12 @@ let ownerS, agencyS, clientS
 let ownerN, agencyN, clientN, grN
 const gr = {}
 
+// Registered consignee (GSTIN recorded): the server derives rate 18 from forward_18_itc (20261206010000).
 async function seedClient(agencyId, name) {
   const id = uid()
   await su(
-    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key)
-     VALUES ($1, $2, $3, 'active', $4)`,
+    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key, client_gstin)
+     VALUES ($1, $2, $3, 'active', $4, '27ABCDE1234F1Z5')`,
     [id, agencyId, name, nx('seed-client')]
   )
   return id

@@ -764,6 +764,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"agency_tally_client_overrides": {
+                  Row: {
+                    "agency_id": string,"client_id": string,"party_ledger_name": string | null,"trade_name": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  Insert: {
+                    "agency_id": string,"client_id": string,"party_ledger_name"?: string | null,"trade_name"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "agency_id"?: string,"client_id"?: string,"party_ledger_name"?: string | null,"trade_name"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_tally_client_overrides_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_tally_client_overrides_client_fk"
+      columns: ["client_id", "agency_id"]
+isOneToOne: true
+      referencedRelation: "agency_client_agreements"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_tally_mappings": {
+                  Row: {
+                    "agency_id": string,"cgst_ledger": string,"create_missing_masters": boolean,"date_format": string,"igst_ledger": string,"include_narration": boolean,"income_ledger": string,"party_group": string,"party_name_source": string,"round_off_ledger": string,"sgst_ledger": string,"tally_company_name": string,"tds_ledger": string,"updated_at": string,"updated_by": string | null,"voucher_type_name": string
+                  }
+                  Insert: {
+                    "agency_id": string,"cgst_ledger"?: string,"create_missing_masters"?: boolean,"date_format"?: string,"igst_ledger"?: string,"include_narration"?: boolean,"income_ledger"?: string,"party_group"?: string,"party_name_source"?: string,"round_off_ledger"?: string,"sgst_ledger"?: string,"tally_company_name"?: string,"tds_ledger"?: string,"updated_at"?: string,"updated_by"?: string | null,"voucher_type_name"?: string
+                  }
+                  Update: {
+                    "agency_id"?: string,"cgst_ledger"?: string,"create_missing_masters"?: boolean,"date_format"?: string,"igst_ledger"?: string,"include_narration"?: boolean,"income_ledger"?: string,"party_group"?: string,"party_name_source"?: string,"round_off_ledger"?: string,"sgst_ledger"?: string,"tally_company_name"?: string,"tds_ledger"?: string,"updated_at"?: string,"updated_by"?: string | null,"voucher_type_name"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_tally_mappings_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: true
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"agency_tariff_versions": {
                   Row: {
                     "agency_id": string,"agreement_id": string,"created_at": string,"created_by": string | null,"currency": string,"destination_key": string,"destination_label": string,"destination_pincode": string | null,"effective_from": string,"effective_to": string | null,"id": string,"idempotency_key": string,"origin_key": string,"origin_label": string,"origin_pincode": string | null,"rate_amount": number,"rate_basis": string,"supersedes_version_id": string | null,"vehicle_key": string,"vehicle_type": string | null,"version_no": number
@@ -1227,13 +1271,13 @@ isOneToOne: false
                   ]
                 },"agency_invoices": {
                   Row: {
-                    "agency_id": string,"cancelled_at": string | null,"cancelled_reason": string | null,"cgst_paise": number,"client_id": string,"consignment_id": string | null,"created_at": string,"created_by": string | null,"gst_rate_pct": number,"gst_treatment": string | null,"id": string,"idempotency_key": string,"igst_paise": number,"invoice_number": string,"paid_paise": number,"place_of_supply_state_code": string,"request_hash": string | null,"reverse_charge": boolean,"round_off_paise": number,"sac_code": string | null,"sgst_paise": number,"status": string,"subtotal_paise": number,"supplier_gstin": string | null,"supplier_state_code": string,"total_paise": number,"updated_at": string,"version": number
+                    "agency_id": string,"cancelled_at": string | null,"cancelled_reason": string | null,"cgst_paise": number,"client_id": string,"consignment_id": string | null,"created_at": string,"created_by": string | null,"gst_client_override": Json | null,"gst_rate_pct": number,"gst_treatment": string | null,"id": string,"idempotency_key": string,"igst_paise": number,"invoice_number": string,"paid_paise": number,"place_of_supply_state_code": string,"request_hash": string | null,"reverse_charge": boolean,"round_off_paise": number,"sac_code": string | null,"sgst_paise": number,"status": string,"subtotal_paise": number,"supplier_gstin": string | null,"supplier_state_code": string,"total_paise": number,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id": string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_rate_pct": number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key": string,"igst_paise"?: number,"invoice_number": string,"paid_paise"?: number,"place_of_supply_state_code": string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise": number,"supplier_gstin"?: string | null,"supplier_state_code": string,"total_paise": number,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id": string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_client_override"?: Json | null,"gst_rate_pct": number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key": string,"igst_paise"?: number,"invoice_number": string,"paid_paise"?: number,"place_of_supply_state_code": string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise": number,"supplier_gstin"?: string | null,"supplier_state_code": string,"total_paise": number,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id"?: string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_rate_pct"?: number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key"?: string,"igst_paise"?: number,"invoice_number"?: string,"paid_paise"?: number,"place_of_supply_state_code"?: string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise"?: number,"supplier_gstin"?: string | null,"supplier_state_code"?: string,"total_paise"?: number,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id"?: string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_client_override"?: Json | null,"gst_rate_pct"?: number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key"?: string,"igst_paise"?: number,"invoice_number"?: string,"paid_paise"?: number,"place_of_supply_state_code"?: string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise"?: number,"supplier_gstin"?: string | null,"supplier_state_code"?: string,"total_paise"?: number,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2216,6 +2260,25 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"agency_messaging_consents": {
+                  Row: {
+                    "agency_id": string,"consent_source": string,"consented_at": string,"created_at": string,"id": string,"phone_e164": string,"purpose": string,"recorded_by": string | null,"revoked_at": string | null,"revoked_by": string | null,"subject_type": string
+                  }
+                  Insert: {
+                    "agency_id": string,"consent_source": string,"consented_at"?: string,"created_at"?: string,"id"?: string,"phone_e164": string,"purpose": string,"recorded_by"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"subject_type": string
+                  }
+                  Update: {
+                    "agency_id"?: string,"consent_source"?: string,"consented_at"?: string,"created_at"?: string,"id"?: string,"phone_e164"?: string,"purpose"?: string,"recorded_by"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"subject_type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_messaging_consents_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2334,6 +2397,9 @@ isOneToOne: false
                            },
 "agency_random_token":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"agency_tally_mapping_save":
+{ Args: { "p_mapping": Json,"p_overrides": Json }; Returns: Json
                            },
 "agency_tariff_rate_at":
 { Args: { "p_agreement_id": string,"p_as_of": string,"p_destination": string,"p_origin": string,"p_vehicle_type": string }; Returns: Database["public"]["Tables"]["agency_tariff_versions"]["Row"][]
@@ -2708,6 +2774,15 @@ isOneToOne: false
                            },
 "admin_reveal_sensitive_field":
 { Args: { "p_field": string,"p_id": string,"p_reason": string,"p_table": string }; Returns: string
+                           },
+"agency_messaging_consent_record":
+{ Args: { "p_phone": string,"p_purpose": string,"p_source": string,"p_subject_type": string }; Returns: Json
+                           },
+"agency_messaging_consent_revoke":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"agency_messaging_phone_e164":
+{ Args: { "p_phone": string }; Returns: string
                            },
 "agency_licence_mask":
 { Args: { "p_value": string }; Returns: string

@@ -58,6 +58,7 @@ const AUTHENTICATED_RPC = [
   'agency_expense_record', 'agency_expense_summary', 'agency_assignable_trucks', 'agency_employed_drivers', 'agency_fuel_fill_record', 'agency_fuel_log_record', 'agency_incident_open',
   'agency_tyre_add', 'agency_tyre_event_record', 'agency_tyre_retire',
   'agency_gst_treatment_confirm', 'agency_gst_treatment_read',
+  'agency_tally_mapping_save', // owner or finance scope: the Tally / Busy export mapping and client overrides (20261206020000)
   'agency_incident_update', 'agency_invoice_cancel', 'agency_invoice_issue', 'agency_invoice_record_payment',
   'agency_job_assign_driver', 'agency_job_set_status', 'agency_load_plan_approve', 'agency_load_plan_cancel',
   'agency_load_plan_save', 'agency_maintenance_item_upsert', 'agency_maintenance_service_done',
@@ -82,6 +83,7 @@ const AUTHENTICATED_RPC = [
   'agency_consignment_delivery_proof', // consignment readers: the proof-of-delivery snapshot, never a token or the code (#70)
   'agency_consignment_set_cartons', // dispatcher or fleet manager: carton lines on a booked or picked-up LR (#70)
   'agency_consignment_cartons_read', // consignment readers: carton lines, revision and label fields from one snapshot (#70)
+  'agency_messaging_consent_record', 'agency_messaging_consent_revoke', // dispatcher, fleet manager or owner: WhatsApp click-to-send consent (#70, 20261206030000)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)
@@ -112,7 +114,7 @@ const SERVICE_ONLY_FN = [
   'subscription_place_of_supply', 'subscription_quote_order', 'subscription_record_refund', 'subscription_row_for_user',
   'subscription_support_reopen', 'subscription_tax_checked', 'subscription_tax_split',
   'subscription_verify_webhook_signature', 'subscription_webhook_process', 'agency_caller_email',
-  'consume_login_resolver_quota', 'agency_load_plan_release_jobs', 'agency_licence_mask',
+  'consume_login_resolver_quota', 'agency_load_plan_release_jobs', 'agency_licence_mask', 'agency_messaging_phone_e164',
 ]
 
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is
@@ -134,6 +136,7 @@ const TRIGGER_FN = [
   'agency_licence_reveals_block_mutation', // licence reveal audit append-only guard (20261205020000)
   'admin_sensitive_reveals_block_mutation', // P1-5 audit table append-only guard (20261204020000)
   'driver_trip_location_consent_audit_fn', // consent audit trigger (20261205040000)
+  'agency_messaging_consents_guard', // messaging consent append-only guard (20261206030000)
 ]
 
 /** Internal, no grant to any API role at all. */

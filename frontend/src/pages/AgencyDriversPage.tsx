@@ -14,6 +14,9 @@ import {
 import { useAuthStore } from '../stores/authStore'
 import DriverInvitationsPanel from '../components/DriverInvitationsPanel'
 import SensitiveField from '../components/admin/SensitiveField'
+import { WhatsAppUpdateControl } from '../components/WhatsAppUpdateControl'
+import { messagingConsentApi, type MessagingConsentRow } from '../services/messagingConsentApi'
+import { buildDriverNoticeMessage } from '../lib/whatsappLink'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
@@ -50,6 +53,18 @@ export default function AgencyDriversPage() {
   const canPay = access.hasScope(['finance'])
   // Full licence numbers: agency owner and finance scope only (the server enforces the same rule).
   const canRevealLicence = access.hasScope(['finance'])
+  // WhatsApp click-to-send consent (#70 step 1): dispatcher, fleet manager and owner record or revoke.
+  const canManageConsent = access.hasScope(['dispatcher', 'fleet_manager'])
+  const [consents, setConsents] = useState<MessagingConsentRow[]>([])
+  const loadConsents = useCallback(async () => {
+    try {
+      setConsents(await messagingConsentApi.listConsents())
+    } catch (e) {
+      logger.error('[AgencyDriversPage] consent load failed:', e)
+      setConsents([])
+    }
+  }, [])
+  useEffect(() => { loadConsents() }, [loadConsents])
   useEffect(() => {
     document.title = 'Agency Drivers - TruckOpti'
   }, [])
@@ -490,6 +505,19 @@ export default function AgencyDriversPage() {
                   )}
                 </div>
               </div>
+            </div>
+
+            <div className="mt-3">
+              <WhatsAppUpdateControl
+                idPrefix={`driver-${driver.id}`}
+                phone={driver.phone}
+                subjectType="driver"
+                purpose="trip"
+                message={buildDriverNoticeMessage(driver.full_name)}
+                consents={consents}
+                canManage={canManageConsent}
+                onChanged={loadConsents}
+              />
             </div>
 
             <div className="flex gap-2 mt-3">

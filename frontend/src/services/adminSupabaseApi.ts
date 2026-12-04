@@ -243,6 +243,75 @@ export const adminSensitiveFieldApi = {
     },
 }
 
+// ============= SUPPORT ACCESS (time-boxed driver location grants) =============
+export interface SupportAccessGrant {
+    id: string
+    jobId: string
+    reason: string
+    grantedAt: string
+    expiresAt: string
+}
+
+export interface SupportAccessGrantResult {
+    grantId: string
+    expiresAt: string
+}
+
+// Server refusal codes from admin_location_access_grant (20261205040000) mapped to fixed, safe messages.
+const SUPPORT_GRANT_REFUSALS: Partial<Record<string, string>> = {
+    forbidden: 'Only platform admins can start support access.',
+    reason_required: 'Enter a reason of 1 to 500 characters.',
+    not_found: 'No job matches that ID. Check the ID and try again.',
+}
+
+export const adminSupportAccessApi = {
+    /**
+     * Starts a 60-minute support grant for one job. The server checks the admin role, the reason and the job,
+     * and writes the grant row. A refusal comes back as a code and is shown as a fixed message.
+     */
+    async grant(jobId: string, reason: string): Promise<SupportAccessGrantResult> {
+        const { data, error } = await supabase.rpc('admin_location_access_grant', {
+            p_job_id: jobId,
+            p_reason: reason,
+        })
+
+        if (error) {
+            reportFunctionFailure('admin_location_access_grant', error)
+            throw new UserFacingError('Support access could not be started. Please try again.')
+        }
+
+        const payload = (data ?? {}) as { ok?: unknown; grant_id?: unknown; expires_at?: unknown; error?: unknown }
+        if (payload.ok === true && typeof payload.grant_id === 'string' && typeof payload.expires_at === 'string') {
+            return { grantId: payload.grant_id, expiresAt: payload.expires_at }
+        }
+
+        const code = typeof payload.error === 'string' ? payload.error : ''
+        throw new UserFacingError(SUPPORT_GRANT_REFUSALS[code] ?? 'Support access could not be started. Please try again.')
+    },
+
+    /** The admin's own grants, newest first. RLS limits the rows to the caller's own grants for an admin. */
+    async listOwnGrants(limit = 50): Promise<SupportAccessGrant[]> {
+        const { data, error } = await supabase
+            .from('admin_location_access_grants')
+            .select('id, job_id, reason, granted_at, expires_at')
+            .order('granted_at', { ascending: false })
+            .limit(limit)
+
+        if (error) {
+            reportFunctionFailure('admin_location_access_grants', error)
+            throw new UserFacingError('Unable to load support access grants right now. Please try again.')
+        }
+
+        return (data ?? []).map((row) => ({
+            id: row.id,
+            jobId: row.job_id,
+            reason: row.reason,
+            grantedAt: row.granted_at,
+            expiresAt: row.expires_at,
+        }))
+    },
+}
+
 // ============= AGENCIES API =============
 export const adminAgenciesApi = {
     /** One page of agencies for a status. `offset` is the number of rows already loaded (default 0). */

@@ -277,7 +277,11 @@ async function createAgencyRow(userId, tag, status = 'pending') {
     [id, userId, `${tag} Transport Pvt Ltd`, status, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   // Issue #71: issuing needs a confirmed GST treatment; the fixture agency has confirmed it (superuser write).
-  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now() WHERE id = $1`, [id])
+  // forward_18_itc: the server derives rate 18 for a registered client, which is what these tests issue.
+  await su(
+    `UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now(), gst_treatment = 'forward_18_itc' WHERE id = $1`,
+    [id]
+  )
   return id
 }
 
@@ -292,13 +296,17 @@ async function seedStaff(agencyId, tag, scope, status = 'active') {
   return userId
 }
 
-/** The billed client is an agency client agreement (agency_clients does not exist). */
-async function seedClient(agencyId, clientName, status = 'active') {
+/**
+ * The billed client is an agency client agreement (agency_clients does not exist). Registered by default (a GSTIN
+ * is recorded): the server derives GST from the client's registration (20261206010000). Pass null for an
+ * unregistered consignee.
+ */
+async function seedClient(agencyId, clientName, status = 'active', clientGstin = '27ABCDE1234F1Z5') {
   const id = uid()
   await su(
-    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [id, agencyId, clientName, status, nx('seed-client')]
+    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key, client_gstin)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [id, agencyId, clientName, status, nx('seed-client'), clientGstin]
   )
   return id
 }
@@ -943,6 +951,7 @@ async function main() {
 
   await testCase('I40. intra-state CGST = SGST: 5% of 10010 -> CGST 250, SGST 250, total 10510', async () => {
     const f = await freshAgency('i40')
+    await su(`UPDATE public.transport_agencies SET gst_treatment = 'forward_5_no_itc' WHERE id = $1`, [f.agency])
     const r = await issueOk(f.owner, f.client, [invLine({ quantity: 1, rate_paise: 10010 })], { rate: 5 })
     const row = await invRow(r.invoice_id)
     expect(Number(row.cgst_paise) === 250 && Number(row.sgst_paise) === 250, `cgst ${row.cgst_paise} sgst ${row.sgst_paise}`)
@@ -951,7 +960,8 @@ async function main() {
 
   await testCase('I41. reverse charge: every tax is 0 and the total equals the subtotal', async () => {
     const f = await freshAgency('i41')
-    const r = await issueOk(f.owner, f.client, [invLine()], { rc: true })
+    await su(`UPDATE public.transport_agencies SET gst_treatment = 'rcm_5' WHERE id = $1`, [f.agency])
+    const r = await issueOk(f.owner, f.client, [invLine()], { rate: 5, rc: true })
     const row = await invRow(r.invoice_id)
     expect(Number(row.cgst_paise) === 0 && Number(row.sgst_paise) === 0 && Number(row.igst_paise) === 0, `tax ${JSON.stringify(row)}`)
     expect(row.reverse_charge === true, `reverse_charge ${row.reverse_charge}`)
@@ -960,6 +970,8 @@ async function main() {
 
   await testCase('I42. round off up at exactly 50 paise: total 10050 becomes 10100, round_off_paise 50', async () => {
     const f = await freshAgency('i42')
+    // Unregistered consignee: the server derives rate 0 whatever the treatment.
+    await su(`UPDATE public.agency_client_agreements SET client_gstin = NULL WHERE id = $1`, [f.client])
     const r = await issueOk(f.owner, f.client, [invLine({ quantity: 1, rate_paise: 10050 })], { rate: 0, roundOff: true })
     const row = await invRow(r.invoice_id)
     expect(Number(row.total_paise) === 10100, `total ${row.total_paise}`)

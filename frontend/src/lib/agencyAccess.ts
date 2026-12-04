@@ -49,6 +49,8 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/quote': { read: ALL, act: ALL },
   '/agency/consignments': { read: ALL, act: ['dispatcher'] },
   '/agency/invoices': { read: ALL, act: ['finance'] },
+  // Tally / Busy voucher export (issue #71): the mapping and the invoice amounts are finance data (20261206020000 RLS).
+  '/agency/tally-export': { read: ['finance'], act: ['finance'] },
   '/agency/expenses': { read: ALL, act: ['fleet_manager', 'finance'] },
   '/agency/tracking': { read: ALL, act: ['dispatcher', 'fleet_manager'] },
   // Fuel logs and tyres: every staff scope reads; only fleet managers and finance write (database commands refuse anyone else).

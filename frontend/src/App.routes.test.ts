@@ -103,6 +103,7 @@ vi.mock('./pages/AdminUsersPage', mockHelpers.stub('AdminUsersPage'))
 vi.mock('./pages/AdminSubscriptionsPage', mockHelpers.stub('AdminSubscriptionsPage'))
 vi.mock('./pages/AdminBillingSettingsPage', mockHelpers.stub('AdminBillingSettingsPage'))
 vi.mock('./pages/AdminBillingOpsPage', mockHelpers.stub('AdminBillingOpsPage'))
+vi.mock('./pages/AdminSupportAccessPage', mockHelpers.stub('AdminSupportAccessPage'))
 vi.mock('./pages/DriverDashboardPage', mockHelpers.stub('DriverDashboardPage'))
 vi.mock('./pages/DriverTripPage', mockHelpers.stub('DriverTripPage'))
 vi.mock('./pages/DriverEarningsPage', mockHelpers.stub('DriverEarningsPage'))
@@ -125,6 +126,7 @@ vi.mock('./pages/AgencyFuelPage', mockHelpers.stub('AgencyFuelPage'))
 vi.mock('./pages/AgencyTyresPage', mockHelpers.stub('AgencyTyresPage'))
 vi.mock('./pages/AgencyTrackingPage', mockHelpers.stub('AgencyTrackingPage'))
 vi.mock('./pages/AgencyReportsPage', mockHelpers.stub('AgencyReportsPage'))
+vi.mock('./pages/AgencyTallyExportPage', mockHelpers.stub('AgencyTallyExportPage'))
 vi.mock('./pages/AgencyAvailabilityPage', mockHelpers.stub('AgencyAvailabilityPage'))
 vi.mock('./pages/AgencyPayrollPage', mockHelpers.stub('AgencyPayrollPage'))
 vi.mock('./pages/AgencyErpPage', mockHelpers.stub('AgencyErpPage'))
@@ -186,6 +188,7 @@ const PROTECTED: ProtectedRoute[] = [
     { pattern: '/admin/subscriptions', url: '/admin/subscriptions', role: 'admin', page: 'AdminSubscriptionsPage' },
     { pattern: '/admin/billing-settings', url: '/admin/billing-settings', role: 'admin', page: 'AdminBillingSettingsPage' },
     { pattern: '/admin/billing-ops', url: '/admin/billing-ops', role: 'admin', page: 'AdminBillingOpsPage' },
+    { pattern: '/admin/support-access', url: '/admin/support-access', role: 'admin', page: 'AdminSupportAccessPage' },
 
     // Driver portal (ProtectedRoute allowedRoles=['driver']).
     { pattern: '/driver/dashboard', url: '/driver/dashboard', role: 'driver', page: 'DriverDashboardPage' },
@@ -208,6 +211,7 @@ const PROTECTED: ProtectedRoute[] = [
     { pattern: '/agency/orders/import', url: '/agency/orders/import', role: 'agency', page: 'AgencyOrderImportPage' },
     { pattern: '/agency/consignments', url: '/agency/consignments', role: 'agency', page: 'AgencyConsignmentsPage' },
     { pattern: '/agency/invoices', url: '/agency/invoices', role: 'agency', page: 'AgencyInvoicesPage' },
+    { pattern: '/agency/tally-export', url: '/agency/tally-export', role: 'agency', page: 'AgencyTallyExportPage' },
     { pattern: '/agency/expenses', url: '/agency/expenses', role: 'agency', page: 'AgencyExpensesPage' },
     { pattern: '/agency/fuel', url: '/agency/fuel', role: 'agency', page: 'AgencyFuelPage' },
     { pattern: '/agency/tyres', url: '/agency/tyres', role: 'agency', page: 'AgencyTyresPage' },

@@ -50,6 +50,8 @@ export interface InvoiceRow {
     consignment_id: string | null
     /** GST treatment stamped at issue (issue #71). Null for invoices issued before the treatment was confirmable. */
     gst_treatment: GstTreatment | null
+    /** Set when the caller asked for other GST values than the server derived; the derived values are stored. */
+    gst_client_override: { rate_pct: number; reverse_charge: boolean } | null
     /** SAC code stamped at issue. */
     sac_code: string | null
     /** The agency's GSTIN as it stood at issue. */
@@ -120,6 +122,7 @@ export interface IssueInput {
     lines: IssueLineInput[]
     supplierState: string
     placeOfSupplyState: string
+    /** The page sends the values derived from the confirmed treatment. The server derives its own and overrides any difference. */
     gstRatePct: number
     reverseCharge: boolean
     roundOff: boolean
@@ -180,8 +183,19 @@ export type CancelErrorCode =
     | 'has_payments'
     | 'unknown'
 
+/**
+ * The GST the server applied to a newly issued invoice (issue #71 follow-up). The server derives it from the agency's
+ * confirmed treatment and the client's GSTIN. `overridden` is true when the request asked for other values.
+ * Null on a replay, where the server does not restate it.
+ */
+export interface IssueGst {
+    ratePct: number
+    reverseCharge: boolean
+    overridden: boolean
+}
+
 export type IssueResult =
-    | { ok: true; invoiceId: string; invoiceNumber: string; replay: boolean }
+    | { ok: true; invoiceId: string; invoiceNumber: string; replay: boolean; gst: IssueGst | null }
     | {
           ok: false
           error: IssueErrorCode
@@ -373,7 +387,7 @@ const INVOICEABLE_STATUSES: readonly string[] = ['delivered', 'receipt_confirmed
 
 const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at,client_gstin'
 const INVOICE_COLUMNS =
-    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,created_at'
+    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,gst_client_override,created_at'
 const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
 const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
@@ -494,11 +508,16 @@ export const agencyInvoicesApi = {
         )
         if (envelope.ok === true) {
             if (typeof envelope.invoice_id === 'string' && typeof envelope.invoice_number === 'string') {
+                const gst: IssueGst | null =
+                    typeof envelope.gst_rate_pct === 'number' && typeof envelope.reverse_charge === 'boolean'
+                        ? { ratePct: envelope.gst_rate_pct, reverseCharge: envelope.reverse_charge, overridden: envelope.gst_overridden === true }
+                        : null
                 return {
                     ok: true,
                     invoiceId: envelope.invoice_id,
                     invoiceNumber: envelope.invoice_number,
                     replay: envelope.replay === true,
+                    gst,
                 }
             }
             throw new UserFacingError(fallback)
