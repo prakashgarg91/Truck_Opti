@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import supabaseApiSource from './supabaseApi.ts?raw'
 
 // Driver reads must name their columns. Bank account, IFSC, UPI, PAN, licence number and Aadhaar last 4 are
-// only selected by the owner profile read (which masks them in the UI). See
-// evidence/launch/p1-5-sensitive-fields-plan.md, step M0.2.
+// column-locked for the API roles (migration 20261204040000). The signed-in driver reads them only through
+// driver_own_sensitive_profile(). See evidence/launch/p1-5-sensitive-fields-plan.md, steps M0.2 and M2.
 
 const h = vi.hoisted(() => {
     const selects: string[] = []
+    const rpcs: string[] = []
     const builder = (): Record<string, unknown> => {
         const b: Record<string, unknown> = {}
         const settle = () => Promise.resolve({ data: { id: 'd-1' }, error: null })
@@ -18,32 +19,34 @@ const h = vi.hoisted(() => {
         b.single = settle
         return b
     }
-    return { selects, from: vi.fn(() => builder()) }
+    const rpc = vi.fn((name: string) => {
+        rpcs.push(name)
+        return Promise.resolve({
+            data: [{ driver_id: 'd-1', aadhaar_last4: '4321', pan_number: 'ABCDE1234F', license_number: 'DL01', bank_account: '5010', ifsc_code: 'HDFC0001234', upi_id: 'r@okhdfc' }],
+            error: null,
+        })
+    })
+    return { selects, rpcs, rpc, from: vi.fn(() => builder()) }
 })
 
-vi.mock('../lib/supabase', () => ({ supabase: { from: h.from } }))
+vi.mock('../lib/supabase', () => ({ supabase: { from: h.from, rpc: h.rpc } }))
 
-import { DRIVER_OWNER_PROFILE_COLUMNS, DRIVER_PUBLIC_COLUMNS, driverSupabaseApi } from './supabaseApi'
+import { DRIVER_PUBLIC_COLUMNS, driverSupabaseApi } from './supabaseApi'
 
 const SENSITIVE = ['bank_account', 'ifsc_code', 'upi_id', 'pan_number', 'license_number', 'aadhaar_last4']
 
 describe('driver column lists', () => {
     beforeEach(() => {
         h.selects.length = 0
+        h.rpcs.length = 0
         h.from.mockClear()
+        h.rpc.mockClear()
     })
 
     it('the public list excludes every sensitive driver column', () => {
         for (const column of SENSITIVE) {
             expect(DRIVER_PUBLIC_COLUMNS).not.toContain(column)
         }
-    })
-
-    it('the owner profile list adds only the payout and licence columns its screen uses', () => {
-        const extra = DRIVER_OWNER_PROFILE_COLUMNS.filter((c) => !(DRIVER_PUBLIC_COLUMNS as readonly string[]).includes(c))
-        expect(extra.sort()).toEqual(['bank_account', 'ifsc_code', 'license_number', 'upi_id'])
-        expect(DRIVER_OWNER_PROFILE_COLUMNS).not.toContain('pan_number')
-        expect(DRIVER_OWNER_PROFILE_COLUMNS).not.toContain('aadhaar_last4')
     })
 
     it('getByUserId (dashboard and trip screens) selects explicit public columns only', async () => {
@@ -66,16 +69,34 @@ describe('driver column lists', () => {
         }
     })
 
-    it('getOwnProfileByUserId selects the owner columns, without PAN or Aadhaar', async () => {
-        await driverSupabaseApi.getOwnProfileByUserId('user-1')
+    it('getOwnProfileByUserId reads public columns, then the sensitive fields from the owner RPC', async () => {
+        const profile = await driverSupabaseApi.getOwnProfileByUserId('user-1')
         const cols = h.selects[0]
         expect(cols).not.toContain('*')
-        expect(cols).toContain('bank_account')
-        expect(cols).toContain('ifsc_code')
-        expect(cols).toContain('upi_id')
-        expect(cols).toContain('license_number')
-        expect(cols).not.toContain('pan_number')
-        expect(cols).not.toContain('aadhaar_last4')
+        for (const column of SENSITIVE) expect(cols).not.toContain(column)
+        expect(h.rpcs).toEqual(['driver_own_sensitive_profile'])
+        expect(profile).toMatchObject({
+            id: 'd-1',
+            pan_number: 'ABCDE1234F',
+            aadhaar_last4: '4321',
+            license_number: 'DL01',
+            bank_account: '5010',
+            ifsc_code: 'HDFC0001234',
+            upi_id: 'r@okhdfc',
+        })
+    })
+
+    it('getOwnProfileByUserId does not call the RPC when the user has no driver row', async () => {
+        h.from.mockImplementationOnce(() => {
+            const b: Record<string, unknown> = {}
+            b.select = () => b
+            b.eq = () => b
+            b.maybeSingle = () => Promise.resolve({ data: null, error: null })
+            return b
+        })
+        const profile = await driverSupabaseApi.getOwnProfileByUserId('user-2')
+        expect(profile).toBeNull()
+        expect(h.rpcs).toEqual([])
     })
 
     it('no query on the drivers table in supabaseApi.ts uses select(\'*\')', () => {

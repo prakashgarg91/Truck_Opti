@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react'
+﻿import { useState, useEffect, useRef } from 'react'
 import { Users, Plus, Edit2, Trash2, ChevronLeft, Search, X, Save, MapPin, Phone, Mail } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
@@ -20,7 +20,8 @@ interface Customer {
   state?: string
   pincode?: string
   gst_number?: string | null
-  pan_number: string
+  /** Column-locked: not returned by list reads. The edit form fills it from getOwnPan(). */
+  pan_number?: string
   created_by?: string
 }
 
@@ -43,6 +44,8 @@ export default function CustomersPage() {
     pan_number: ''
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
+  /** The customer whose PAN is being fetched for the open edit form (guards against a stale reply). */
+  const panRequestFor = useRef<string | null>(null)
 
   useEffect(() => {
     document.title = 'Customers - TruckOpti'
@@ -127,9 +130,22 @@ export default function CustomersPage() {
         state: customer.state || '',
         pincode: customer.pincode || '',
         gst_number: customer.gst_number || '',
-        pan_number: customer.pan_number || ''
+        pan_number: ''
       })
+      // PAN is column-locked for list reads. The creator fetches it for the edit form only. The result fills the
+      // field only if the user has not typed yet and the modal still shows the same customer.
+      panRequestFor.current = customer.id
+      customersSupabaseApi
+        .getOwnPan(customer.id)
+        .then((pan) => {
+          if (panRequestFor.current !== customer.id) return
+          setFormData((prev) => (prev.pan_number ? prev : { ...prev, pan_number: pan ?? '' }))
+        })
+        .catch(() => {
+          toast.error('Could not load the PAN for this customer. Reload and try again.')
+        })
     } else {
+      panRequestFor.current = null
       resetForm()
     }
     setIsModalOpen(true)
@@ -308,10 +324,6 @@ export default function CustomersPage() {
                     {customer.email}
                   </div>
                 )}
-                <div className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-400">
-                  <Users className="w-4 h-4 text-slate-400" />
-                  PAN: {customer.pan_number}
-                </div>
                 <div className="flex items-start gap-3 text-sm text-slate-600 dark:text-slate-400">
                   <MapPin className="w-4 h-4 text-slate-400 mt-0.5" />
                   {customer.address}

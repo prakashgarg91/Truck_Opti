@@ -2644,6 +2644,19 @@ isOneToOne: false
                            },
 "driver_trip_location_consent_active":
 { Args: { "p_driver_id": string,"p_job_id": string }; Returns: boolean
+                           },
+"driver_own_sensitive_profile":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "driver_id": string,"aadhaar_last4": string,"pan_number": string,"license_number": string,"bank_account": string,"ifsc_code": string,"upi_id": string
+            }[]
+                           },
+"agency_own_sensitive_identity":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "agency_id": string,"pan_number": string,"bank_account": string,"ifsc_code": string
+            }[]
+                           },
+"customer_own_sensitive_pan":
+{ Args: { "p_customer_id": string }; Returns: string
                            }
           }
           Enums: {

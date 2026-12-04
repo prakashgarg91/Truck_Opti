@@ -66,13 +66,15 @@ export type IdentitySaveResult =
     | { ok: true; identity: AgencyIdentity }
     | { ok: false; error: IdentityErrorCode; message: string }
 
-const COLUMNS = 'id, status, company_name, gstin, contact_phone, address, state, city, pincode, pan_number, updated_at'
+// Non-sensitive columns only. transport_agencies.pan_number is column-locked for the API roles (migration
+// 20261204040000); the owner reads PAN through agency_own_sensitive_identity().
+const COLUMNS = 'id, status, company_name, gstin, contact_phone, address, state, city, pincode, updated_at'
 
 function str(value: unknown): string {
     return typeof value === 'string' ? value : ''
 }
 
-function toIdentity(row: Record<string, unknown>): AgencyIdentity {
+function toIdentity(row: Record<string, unknown>, pan: string): AgencyIdentity {
     return {
         agencyId: str(row.id),
         status: str(row.status),
@@ -83,7 +85,7 @@ function toIdentity(row: Record<string, unknown>): AgencyIdentity {
         state: str(row.state),
         city: str(row.city),
         pincode: str(row.pincode),
-        pan: str(row.pan_number),
+        pan,
         updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
     }
 }
@@ -100,7 +102,12 @@ export const agencyIdentityApi = {
             .eq('user_id', userId)
             .maybeSingle()
         if (error) throw new UserFacingError('Failed to load company details')
-        return data ? toIdentity(data as unknown as Record<string, unknown>) : null
+        if (!data) return null
+
+        const { data: sensitiveRows, error: sensitiveError } = await supabase.rpc('agency_own_sensitive_identity')
+        if (sensitiveError) throw new UserFacingError('Failed to load company details')
+        const sensitive = (Array.isArray(sensitiveRows) ? sensitiveRows[0] : sensitiveRows) as { pan_number?: unknown } | null | undefined
+        return toIdentity(data as unknown as Record<string, unknown>, str(sensitive?.pan_number))
     },
 
     async save(input: IdentityInput): Promise<IdentitySaveResult> {

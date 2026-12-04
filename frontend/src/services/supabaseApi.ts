@@ -181,7 +181,8 @@ export interface Customer {
   state?: string
   pincode?: string
   gst_number?: string | null
-  pan_number: string
+  /** Column-locked: absent from every list and detail read. Only the creator gets it, via getOwnPan(). */
+  pan_number?: string
   created_at?: string
   updated_at?: string
   created_by?: string
@@ -189,7 +190,8 @@ export interface Customer {
 
 /**
  * A driver row as the app reads it. The sensitive identity and payout fields are optional because each read
- * selects only the columns its screen needs: see DRIVER_PUBLIC_COLUMNS and DRIVER_OWNER_PROFILE_COLUMNS.
+ * selects only the columns its screen needs: see DRIVER_PUBLIC_COLUMNS. The owner profile adds the sensitive columns
+ * through driver_own_sensitive_profile() (column-locked for direct reads since migration 20261204040000).
  */
 export interface DriverProfile {
   id: string
@@ -409,34 +411,46 @@ export const cartonsSupabaseApi = {
 }
 
 // ============= CUSTOMERS API =============
+// Explicit column list. customers.pan_number is column-locked (migration 20261204040000): authenticated
+// callers cannot SELECT it, so no read here uses select('*') or RETURNING *. The creator reads one PAN
+// through customer_own_sensitive_pan() when the edit form opens.
+const CUSTOMER_PUBLIC_SELECT = 'id, name, phone, email, address, city, state, pincode, gst_number, created_by, created_at, updated_at' as const
+
 export const customersSupabaseApi = {
   async getAll(): Promise<Customer[]> {
     const { data, error } = await supabase
       .from('customers')
-      .select('*')
+      .select(CUSTOMER_PUBLIC_SELECT)
       .order('name')
     if (error) throw error
-    return (data as Customer[]) || []
+    return (data as unknown as Customer[]) || []
   },
 
   async getById(id: string): Promise<Customer | null> {
     const { data, error } = await supabase
       .from('customers')
-      .select('*')
+      .select(CUSTOMER_PUBLIC_SELECT)
       .eq('id', id)
       .single()
     if (error) throw error
-    return data as Customer
+    return data as unknown as Customer
+  },
+
+  /** The PAN of a customer the signed-in user created. Null when none is stored or the customer is not theirs. */
+  async getOwnPan(id: string): Promise<string | null> {
+    const { data, error } = await supabase.rpc('customer_own_sensitive_pan', { p_customer_id: id })
+    if (error) throw error
+    return typeof data === 'string' ? data : null
   },
 
   async create(customer: Omit<Customer, 'id' | 'created_at' | 'updated_at'>): Promise<Customer> {
     const { data, error } = await supabase
       .from('customers')
       .insert(customer)
-      .select()
+      .select(CUSTOMER_PUBLIC_SELECT)
       .single()
     if (error) throw error
-    return data as Customer
+    return data as unknown as Customer
   },
 
   async update(id: string, customer: Partial<Customer>): Promise<Customer> {
@@ -444,10 +458,10 @@ export const customersSupabaseApi = {
       .from('customers')
       .update(customer)
       .eq('id', id)
-      .select()
+      .select(CUSTOMER_PUBLIC_SELECT)
       .single()
     if (error) throw error
-    return data as Customer
+    return data as unknown as Customer
   },
 
   async delete(id: string): Promise<void> {
@@ -461,11 +475,11 @@ export const customersSupabaseApi = {
   async search(query: string): Promise<Customer[]> {
     const { data, error } = await supabase
       .from('customers')
-      .select('*')
+      .select(CUSTOMER_PUBLIC_SELECT)
       .or(`name.ilike.%${query}%,phone.ilike.%${query}%,city.ilike.%${query}%`)
       .order('name')
     if (error) throw error
-    return (data as Customer[]) || []
+    return (data as unknown as Customer[]) || []
   }
 }
 
@@ -475,10 +489,8 @@ export const customersSupabaseApi = {
 // (it masks them in the UI). See evidence/launch/p1-5-sensitive-fields-plan.md, step M0.2.
 // Literal strings (not joined at runtime) so supabase-js keeps the row type for each query.
 const DRIVER_PUBLIC_SELECT = 'id, user_id, full_name, phone, date_of_birth, vehicle_type, rc_number, vehicle_capacity, dl_url, rc_url, insurance_url, selfie_url, status, rejection_reason, approved_by, approved_at, home_city, rating, total_trips, is_online, created_at, updated_at' as const
-const DRIVER_OWNER_PROFILE_SELECT = `${DRIVER_PUBLIC_SELECT}, license_number, bank_account, ifsc_code, upi_id` as const
 
 export const DRIVER_PUBLIC_COLUMNS: readonly string[] = DRIVER_PUBLIC_SELECT.split(', ')
-export const DRIVER_OWNER_PROFILE_COLUMNS: readonly string[] = DRIVER_OWNER_PROFILE_SELECT.split(', ')
 
 export const driverSupabaseApi = {
   async getById(id: string): Promise<DriverProfile | null> {
@@ -509,19 +521,41 @@ export const driverSupabaseApi = {
     return data as DriverProfile | null
   },
 
-  /** The signed-in driver's own profile, including the payout and licence columns the profile screen masks. */
+  /**
+   * The signed-in driver's own profile, including the payout, licence and Aadhaar columns the profile screen
+   * masks. The sensitive columns are column-locked for direct reads, so they come from driver_own_sensitive_profile(),
+   * which returns only the caller's own row.
+   */
   async getOwnProfileByUserId(userId: string): Promise<DriverProfile | null> {
     const { data, error } = await supabase
       .from('drivers')
-      .select(DRIVER_OWNER_PROFILE_SELECT)
+      .select(DRIVER_PUBLIC_SELECT)
       .eq('user_id', userId)
       .maybeSingle()
 
     if (error) {
       throw new UserFacingError('Unable to load driver profile right now. Please try again.')
     }
+    if (!data) return null
 
-    return data as DriverProfile | null
+    const { data: sensitiveRows, error: sensitiveError } = await supabase.rpc('driver_own_sensitive_profile')
+    if (sensitiveError) {
+      throw new UserFacingError('Unable to load driver profile right now. Please try again.')
+    }
+    const sensitive = (Array.isArray(sensitiveRows) ? sensitiveRows[0] : sensitiveRows) as
+      | { aadhaar_last4: string | null; pan_number: string | null; license_number: string | null; bank_account: string | null; ifsc_code: string | null; upi_id: string | null }
+      | null
+      | undefined
+
+    return {
+      ...(data as unknown as DriverProfile),
+      aadhaar_last4: sensitive?.aadhaar_last4 ?? null,
+      pan_number: sensitive?.pan_number ?? null,
+      license_number: sensitive?.license_number ?? null,
+      bank_account: sensitive?.bank_account ?? null,
+      ifsc_code: sensitive?.ifsc_code ?? null,
+      upi_id: sensitive?.upi_id ?? null,
+    }
   },
 
   async register(payload: Record<string, unknown>): Promise<void> {

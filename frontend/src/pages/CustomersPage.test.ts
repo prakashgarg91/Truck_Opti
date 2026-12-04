@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({ getAll: vi.fn() }))
 
 vi.mock('../services/supabaseApi', () => ({
-    customersSupabaseApi: { getAll: api.getAll, create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    customersSupabaseApi: { getAll: api.getAll, getOwnPan: vi.fn().mockResolvedValue(null), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
 }))
 vi.mock('../stores/authStore', () => ({
     useAuthStore: () => ({ user: { id: 'user-1' } }),

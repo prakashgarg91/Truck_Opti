@@ -39,6 +39,11 @@ describe('agencyIdentityApi', () => {
     beforeEach(() => vi.clearAllMocks())
 
     describe('load', () => {
+        beforeEach(() => {
+            rpcMock.mockReset()
+            rpcMock.mockResolvedValue({ data: [{ agency_id: 'a-1', pan_number: null, bank_account: null, ifsc_code: null }], error: null })
+        })
+
         it('reads the agency row the user owns', async () => {
             const { eq } = mockLoad({
                 id: 'a-1', status: 'approved', company_name: 'Sethi', gstin: '08ABCDE1234F1Z5', contact_phone: '9829011111',
@@ -116,14 +121,27 @@ describe('agencyIdentityApi', () => {
     })
 
     describe('PAN on the agency row', () => {
-        it('reads pan_number into pan through the owner row read', async () => {
+        it('reads pan through agency_own_sensitive_identity, never through a direct column select', async () => {
             const { select } = mockLoad({
                 id: 'a-1', status: 'approved', company_name: 'Sethi', gstin: '', contact_phone: '', address: '',
-                state: '', city: '', pincode: '', pan_number: 'ABCDE1234F', updated_at: 't1',
+                state: '', city: '', pincode: '', updated_at: 't1',
             })
+            rpcMock.mockReset()
+            rpcMock.mockResolvedValue({ data: [{ agency_id: 'a-1', pan_number: 'ABCDE1234F', bank_account: '1', ifsc_code: '2' }], error: null })
             const row = await agencyIdentityApi.load('u-1')
             expect(row?.pan).toBe('ABCDE1234F')
-            expect(String(select.mock.calls[0][0])).toContain('pan_number')
+            expect(rpcMock).toHaveBeenCalledWith('agency_own_sensitive_identity')
+            expect(String(select.mock.calls[0][0])).not.toContain('pan_number')
+            expect(String(select.mock.calls[0][0])).not.toContain('bank_account')
+        })
+
+        it('throws the plain message when the owner PAN read fails', async () => {
+            mockLoad({ id: 'a-1', status: 'approved', company_name: 'Sethi', gstin: '', contact_phone: '', address: '', state: '', city: '', pincode: '', updated_at: 't1' })
+            rpcMock.mockReset()
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'permission denied' } })
+            const err = await agencyIdentityApi.load('u-1').catch((e) => e)
+            expect(err).toBeInstanceOf(UserFacingError)
+            expect(err.message).toBe('Failed to load company details')
         })
 
         it('savePan writes only pan_number on the agency row and returns the new updated_at', async () => {

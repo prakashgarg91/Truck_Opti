@@ -335,9 +335,14 @@ const regPayload = (userId, extra = {}) => ({
   ...extra,
 })
 
+// The app's register call sends no .select(), so it returns nothing. The RETURNING list here is the non-sensitive
+// set the tests read back. RETURNING * would name the PAN, bank and IFSC columns, which the P1-5 lockdown
+// (20261204040000) refuses to authenticated callers.
+const INSERT_RETURNING = 'id, user_id, status, company_name, fleet_size, rating'
+
 async function insertAs(userId, payload) {
   const cols = Object.keys(payload)
-  const sql = `INSERT INTO public.transport_agencies (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`
+  const sql = `INSERT INTO public.transport_agencies (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${INSERT_RETURNING}`
   return direct(userId, sql, cols.map((c) => payload[c]))
 }
 

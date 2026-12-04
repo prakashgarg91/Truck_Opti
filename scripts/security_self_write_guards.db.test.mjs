@@ -470,10 +470,21 @@ await testCase('P06 anon can still read the catalogue tables (cartons, trucks, s
   }
 })
 
-await testCase('P07 anon reads no driver or user rows (RLS unchanged) — 0 rows', async () => {
-  const d = await asAnon(`SELECT count(*)::int AS n FROM public.drivers`)
-  const u = await asAnon(`SELECT count(*)::int AS n FROM public.users`)
-  expect(d.rows[0].n === 0 && u.rows[0].n === 0, `anon sees drivers=${d.rows[0].n} users=${u.rows[0].n}`)
+// Anon reads are refused either by RLS (0 rows) or, for drivers since 20261204040000 (P1-5 M2), by the table
+// privilege itself (permission denied). Either way anon sees no row.
+await testCase('P07 anon reads no driver or user rows (RLS 0 rows, or permission denied on drivers after the P1-5 lockdown)', async () => {
+  const readCount = async (table) => {
+    try {
+      const r = await asAnon(`SELECT count(*)::int AS n FROM public.${table}`)
+      expect(r.rows[0].n === 0, `anon sees ${table}=${r.rows[0].n}`)
+      return `${table}=0`
+    } catch (e) {
+      expect(/permission denied/.test(e.message), `anon ${table} read failed for another reason: ${e.message}`)
+      return `${table}: permission denied`
+    }
+  }
+  await readCount('drivers')
+  await readCount('users')
 })
 
 // Summary

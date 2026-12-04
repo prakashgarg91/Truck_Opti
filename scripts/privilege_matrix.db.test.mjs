@@ -69,6 +69,9 @@ const AUTHENTICATED_RPC = [
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
+  // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,
+  // except customer_own_sensitive_pan which returns NULL unless created_by = auth.uid())
+  'driver_own_sensitive_profile', 'agency_own_sensitive_identity', 'customer_own_sensitive_pan',
   'agency_job_hold_truck', // dispatcher: hold the truck after assigning a driver (#66)
   'agency_consignment_tracking_link', // dispatcher or fleet manager: read the public tracking link token (#70)
   'public_track_consignment', // public tracking link reader: token in, GR, status and trail out (#70)
@@ -153,6 +156,17 @@ const SECRET_OR_BILLING_COLUMNS = [
   ['agency_erp_connections', 'secret_hash'],
   ['agency_webhook_endpoints', 'signing_secret'],
   ['subscriptions', 'razorpay_subscription_id'],
+  // P1-5 M2: identity and payout columns, column-locked by 20261204040000 (owner reads go through RPCs).
+  ['drivers', 'bank_account'],
+  ['drivers', 'ifsc_code'],
+  ['drivers', 'upi_id'],
+  ['drivers', 'pan_number'],
+  ['drivers', 'license_number'],
+  ['drivers', 'aadhaar_last4'],
+  ['transport_agencies', 'bank_account'],
+  ['transport_agencies', 'ifsc_code'],
+  ['transport_agencies', 'pan_number'],
+  ['customers', 'pan_number'],
 ]
 
 /** 25 RPCs for the behavioural walk. Each has a real signature. Anon must get 42501; an authenticated caller with

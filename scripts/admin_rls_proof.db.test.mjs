@@ -692,19 +692,21 @@ async function main() {
     `trucks=${anonCatalog.trucks} cartons=${anonCatalog.cartons} plans=${anonCatalog.plans}`
   )
 
-  const anonPrivate = (
-    await rows(
-      `SELECT (SELECT count(*) FROM public.users)::int AS users,
-              (SELECT count(*) FROM public.customers)::int AS customers,
-              (SELECT count(*) FROM public.shipments)::int AS shipments,
-              (SELECT count(*) FROM public.drivers)::int AS drivers,
-              (SELECT count(*) FROM public.transport_agencies)::int AS agencies,
-              (SELECT count(*) FROM public.job_offers)::int AS offers,
-              (SELECT count(*) FROM public.driver_payouts)::int AS payouts,
-              (SELECT count(*) FROM public.contact_inquiries)::int AS inquiries,
-              (SELECT count(*) FROM public.driver_kyc_documents)::int AS kyc`
-    )
-  )[0]
+  // Anonymous callers see no tenant/PII rows: either RLS returns zero rows or the table-level privilege is
+  // revoked outright (permission denied, e.g. drivers/customers/transport_agencies after the column lockdown).
+  const anonPrivate = {}
+  for (const [key, table] of [
+    ['users', 'users'], ['customers', 'customers'], ['shipments', 'shipments'], ['drivers', 'drivers'],
+    ['agencies', 'transport_agencies'], ['offers', 'job_offers'], ['payouts', 'driver_payouts'],
+    ['inquiries', 'contact_inquiries'], ['kyc', 'driver_kyc_documents'],
+  ]) {
+    try {
+      anonPrivate[key] = (await rows(`SELECT count(*)::int AS n FROM public.${table}`))[0].n
+    } catch (error) {
+      if (!/permission denied/i.test(String((error && error.message) || error))) throw error
+      anonPrivate[key] = 0
+    }
+  }
   const anonPrivateTotal = Object.values(anonPrivate).reduce((a, b) => a + b, 0)
   record(
     'B2. anonymous reads zero tenant/PII rows on every private table',
