@@ -1052,13 +1052,13 @@ isOneToOne: false
                   ]
                 },"agency_consignments": {
                   Row: {
-                    "agency_id": string,"cartons_revision": number,"consignee_name": string | null,"consignee_phone": string | null,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
+                    "agency_id": string,"cartons_revision": number,"cod_amount_paise": number,"consignee_name": string | null,"consignee_phone": string | null,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"freight_terms": string,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"cartons_revision"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"cartons_revision"?: number,"cod_amount_paise"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"freight_terms"?: string,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"cartons_revision"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"cartons_revision"?: number,"cod_amount_paise"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"freight_terms"?: string,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2404,6 +2404,81 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"agency_collection_deposits": {
+                  Row: {
+                    "agency_id": string,"created_at": string,"deposited_on": string,"deposited_paise": number,"id": string,"idempotency_key": string,"recorded_by": string | null,"reference": string | null
+                  }
+                  Insert: {
+                    "agency_id": string,"created_at"?: string,"deposited_on": string,"deposited_paise": number,"id"?: string,"idempotency_key": string,"recorded_by"?: string | null,"reference"?: string | null
+                  }
+                  Update: {
+                    "agency_id"?: string,"created_at"?: string,"deposited_on"?: string,"deposited_paise"?: number,"id"?: string,"idempotency_key"?: string,"recorded_by"?: string | null,"reference"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_collection_deposits_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agency_consignment_collections": {
+                  Row: {
+                    "agency_id": string,"amount_paise": number,"collected_by": string | null,"collected_on": string,"consignment_id": string,"created_at": string,"deposit_id": string | null,"id": string,"idempotency_key": string,"mode": string,"reference": string | null
+                  }
+                  Insert: {
+                    "agency_id": string,"amount_paise": number,"collected_by"?: string | null,"collected_on": string,"consignment_id": string,"created_at"?: string,"deposit_id"?: string | null,"id"?: string,"idempotency_key": string,"mode": string,"reference"?: string | null
+                  }
+                  Update: {
+                    "agency_id"?: string,"amount_paise"?: number,"collected_by"?: string | null,"collected_on"?: string,"consignment_id"?: string,"created_at"?: string,"deposit_id"?: string | null,"id"?: string,"idempotency_key"?: string,"mode"?: string,"reference"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_consignment_collections_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_consignment_collections_consignment_fk"
+      columns: ["consignment_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_consignments"
+      referencedColumns: ["id", "agency_id"]
+    },{
+      foreignKeyName: "agency_consignment_collections_deposit_fk"
+      columns: ["deposit_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_collection_deposits"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
+                },"agency_consignment_pod_photos": {
+                  Row: {
+                    "agency_id": string,"consignment_id": string,"content_type": string,"created_at": string,"id": string,"size_bytes": number,"storage_path": string,"uploaded_by": string | null
+                  }
+                  Insert: {
+                    "agency_id": string,"consignment_id": string,"content_type": string,"created_at"?: string,"id"?: string,"size_bytes": number,"storage_path": string,"uploaded_by"?: string | null
+                  }
+                  Update: {
+                    "agency_id"?: string,"consignment_id"?: string,"content_type"?: string,"created_at"?: string,"id"?: string,"size_bytes"?: number,"storage_path"?: string,"uploaded_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_consignment_pod_photos_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_consignment_pod_photos_consignment_fk"
+      columns: ["consignment_id", "agency_id"]
+isOneToOne: false
+      referencedRelation: "agency_consignments"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2891,6 +2966,12 @@ isOneToOne: false
 "agency_consignment_record_delivery":
 { Args: { "p_condition": string,"p_consignment_id": string,"p_delivery_code": string,"p_expected_version": number,"p_idempotency_key": string,"p_note": string,"p_received_by": string }; Returns: Json
                            },
+"agency_driver_consignment_deliver":
+{ Args: { "p_condition": string,"p_consignment_id": string,"p_delivery_code": string,"p_expected_version": number,"p_idempotency_key": string,"p_job_offer_id": string,"p_note": string,"p_received_by": string }; Returns: Json
+                           },
+"agency_driver_consignment_for_job":
+{ Args: { "p_job_offer_id": string }; Returns: Json
+                           },
 "agency_consignment_cartons_read":
 { Args: { "p_consignment_id": string }; Returns: Json
                            },
@@ -2965,6 +3046,9 @@ isOneToOne: false
 "agency_driver_advance_recover":
 { Args: { "p_advance_id": string,"p_amount_paise": number,"p_idempotency_key": string,"p_note": string,"p_recovered_on": string }; Returns: Json
                            },
+"agency_truck_profitability":
+{ Args: { "p_from": string,"p_to": string }; Returns: Json
+                           },
 "agency_vendor_bill_cancel":
 { Args: { "p_bill_id": string }; Returns: Json
                            },
@@ -2976,7 +3060,25 @@ isOneToOne: false
                            },
 "agency_vendor_save":
 { Args: { "p_expected_version": number,"p_name": string,"p_notes": string,"p_phone": string,"p_vendor_id": string }; Returns: Json
-                           }
+                           },
+"agency_collection_deposit":
+{ Args: { "p_collection_ids": string[],"p_deposited_on": string,"p_deposited_paise": number,"p_idempotency_key": string,"p_reference": string }; Returns: Json
+                           },
+"agency_collection_reconciliation":
+{ Args: { "p_from": string,"p_to": string }; Returns: Json
+                           },
+"agency_consignment_collection_record":
+{ Args: { "p_amount_paise": number,"p_collected_on": string,"p_consignment_id": string,"p_idempotency_key": string,"p_mode": string,"p_reference": string }; Returns: Json
+                           },
+"agency_consignment_set_freight_terms":
+{ Args: { "p_cod_amount_paise": number,"p_consignment_id": string,"p_expected_version": number,"p_terms": string }; Returns: Json
+                           },
+"agency_consignment_pod_photo_list":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           },
+"agency_consignment_pod_photo_register":
+{ Args: { "p_consignment_id": string,"p_content_type": string,"p_size_bytes": number,"p_storage_path": string }; Returns: Json
+                           },
           }
           Enums: {
             [_ in never]: never

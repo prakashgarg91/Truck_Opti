@@ -16,6 +16,9 @@ import {
   type VendorRow,
 } from '../services/agencyPayablesApi'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
+import { SubscriptionLimitPrompt } from '../components/billing/BillingGate'
+import type { SubscriptionErrorInfo } from '../lib/billingState'
+import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import { formatPaise, rupeesToPaise } from '../lib/rupees'
 import { PAYABLE_AGE_BUCKETS, driverAdvanceSummary, payablesReport, type PayableAgeBucket } from '../lib/reports/payablesReport'
 
@@ -151,6 +154,18 @@ export default function AgencyPayablesPage() {
   const recoveryKey = useRef<{ sig: string; key: string } | null>(null)
 
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  // Set when the database refuses a write under the subscription guard (SB002): shows the plain prompt.
+  const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
+
+  /** A subscription refusal shows the prompt (returns null); anything else returns the plain message. */
+  const commandFailed = (e: unknown, fallback: string): string | null => {
+    const limit = subscriptionInfoFromError(e)
+    if (limit) {
+      setLimitInfo(limit)
+      return null
+    }
+    return toUserFacingErrorMessage(e, fallback)
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -216,6 +231,7 @@ export default function AgencyPayablesPage() {
   const submitVendor = async () => {
     setSavingVendor(true)
     setVendorRefusal(null)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.saveVendor({
         vendorId: editingVendor?.id ?? null,
@@ -233,7 +249,7 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] vendor save failed:', e)
-      setVendorRefusal(toUserFacingErrorMessage(e, 'Failed to save vendor'))
+      setVendorRefusal(commandFailed(e, 'Failed to save vendor'))
     } finally {
       setSavingVendor(false)
     }
@@ -247,6 +263,7 @@ export default function AgencyPayablesPage() {
     const sig = JSON.stringify([bVendor, bNo, bDate, amountPaise, bNotes])
     setSavingBill(true)
     setBillRefusal(null)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.createBill({
         vendorId: bVendor,
@@ -269,7 +286,7 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] bill save failed:', e)
-      setBillRefusal(toUserFacingErrorMessage(e, 'Failed to save bill'))
+      setBillRefusal(commandFailed(e, 'Failed to save bill'))
     } finally {
       setSavingBill(false)
     }
@@ -277,6 +294,7 @@ export default function AgencyPayablesPage() {
 
   const cancelBill = async (billId: string) => {
     setBusyAction(`cancel-bill-${billId}`)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.cancelBill(billId)
       if (!result.ok) {
@@ -288,7 +306,8 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] bill cancel failed:', e)
-      toast.error(toUserFacingErrorMessage(e, 'Failed to cancel bill'))
+      const message = commandFailed(e, 'Failed to cancel bill')
+      if (message) toast.error(message)
     } finally {
       setBusyAction(null)
     }
@@ -301,6 +320,7 @@ export default function AgencyPayablesPage() {
     const sig = JSON.stringify([pBill, amountPaise, pDate, pMode, pRef])
     setSavingPayment(true)
     setPaymentRefusal(null)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.recordPayment({
         billId: pBill,
@@ -321,7 +341,7 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] payment failed:', e)
-      setPaymentRefusal(toUserFacingErrorMessage(e, 'Failed to record payment'))
+      setPaymentRefusal(commandFailed(e, 'Failed to record payment'))
     } finally {
       setSavingPayment(false)
     }
@@ -334,6 +354,7 @@ export default function AgencyPayablesPage() {
     const sig = JSON.stringify([aDriver, amountPaise, aDate, aReason])
     setSavingAdvance(true)
     setAdvanceRefusal(null)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.giveAdvance({
         driverId: aDriver,
@@ -353,7 +374,7 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] advance failed:', e)
-      setAdvanceRefusal(toUserFacingErrorMessage(e, 'Failed to record advance'))
+      setAdvanceRefusal(commandFailed(e, 'Failed to record advance'))
     } finally {
       setSavingAdvance(false)
     }
@@ -366,6 +387,7 @@ export default function AgencyPayablesPage() {
     const sig = JSON.stringify([rAdvance, amountPaise, rDate, rNote])
     setSavingRecovery(true)
     setRecoveryRefusal(null)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.recoverAdvance({
         advanceId: rAdvance,
@@ -385,7 +407,7 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] recovery failed:', e)
-      setRecoveryRefusal(toUserFacingErrorMessage(e, 'Failed to record recovery'))
+      setRecoveryRefusal(commandFailed(e, 'Failed to record recovery'))
     } finally {
       setSavingRecovery(false)
     }
@@ -393,6 +415,7 @@ export default function AgencyPayablesPage() {
 
   const cancelAdvance = async (advanceId: string) => {
     setBusyAction(`cancel-advance-${advanceId}`)
+    setLimitInfo(null)
     try {
       const result = await agencyPayablesApi.cancelAdvance(advanceId)
       if (!result.ok) {
@@ -403,7 +426,8 @@ export default function AgencyPayablesPage() {
       await load()
     } catch (e) {
       logger.error('[AgencyPayablesPage] advance cancel failed:', e)
-      toast.error(toUserFacingErrorMessage(e, 'Failed to cancel advance'))
+      const message = commandFailed(e, 'Failed to cancel advance')
+      if (message) toast.error(message)
     } finally {
       setBusyAction(null)
     }
@@ -460,6 +484,8 @@ export default function AgencyPayablesPage() {
           </p>
         </div>
       </header>
+
+      {limitInfo && <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />}
 
       {loadError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200" role="alert">

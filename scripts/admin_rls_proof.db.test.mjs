@@ -570,12 +570,13 @@ async function main() {
   inventory.buckets = buckets
   record(
     'A7. storage bucket configuration matches the migrated privacy contract (all document buckets private)',
-    buckets.length === 3 &&
+    buckets.length === 4 &&
       avatarsBucket?.public === true &&
       avatarsBucket?.file_size_limit === 2097152 &&
       buckets.find((b) => b.id === 'driver-docs')?.public === false &&
       buckets.find((b) => b.id === 'trip-photos')?.public === false &&
-      buckets.find((b) => b.id === 'billing-documents')?.public === false,
+      buckets.find((b) => b.id === 'billing-documents')?.public === false &&
+      buckets.find((b) => b.id === 'consignment-pod')?.public === false,
     buckets.map((b) => `${b.id}:public=${b.public}`).join(', ')
   )
 

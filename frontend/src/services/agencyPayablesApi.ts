@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { formatPaise } from '../lib/rupees'
+import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 
 /**
@@ -10,6 +11,11 @@ import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
  * Result contract (same as agencyExpensesApi): a business refusal is a typed RESULT, never an
  * exception; controlled database exceptions surface an approved plain message; anything else collapses
  * to the caller's fallback. supabase.rpc / supabase.from are always called as client methods.
+ *
+ * Subscription guard (20261208010000_payables_subscription_guard.sql): every command below is guarded
+ * server-side. A SB002 (read-only) raised by the database becomes a SubscriptionLimitError so the page
+ * shows the plain-language prompt, exactly as expenses do. These commands have no plan limit, so SB001,
+ * SB003 and SB004 are not expected from them.
  */
 
 export const PAYMENT_MODES = ['cash', 'bank', 'upi'] as const
@@ -181,11 +187,23 @@ type RpcClient = {
   rpc: (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: unknown } | null }>
 }
 
+/** The seven commands guarded by agency_subscription_assert (20261208010000). Other commands never map SB00x. */
+const SUBSCRIPTION_GUARDED: ReadonlySet<string> = new Set([
+  'agency_vendor_save',
+  'agency_vendor_bill_create',
+  'agency_vendor_bill_cancel',
+  'agency_vendor_payment_record',
+  'agency_driver_advance_give',
+  'agency_driver_advance_recover',
+  'agency_driver_advance_cancel',
+])
+
 async function callRpc(name: string, args: Record<string, unknown>, fallback: string): Promise<Envelope> {
   // Call as a method: the client's rpc() relies on `this`; a detached call crashes.
   const client = supabase as unknown as RpcClient
   const { data, error } = await client.rpc(name, args)
   if (error) {
+    if (SUBSCRIPTION_GUARDED.has(name)) throwIfSubscriptionError(error)
     const message = error.message
     throw new UserFacingError(typeof message === 'string' && CONTROLLED_EXCEPTIONS.has(message) ? message : fallback)
   }

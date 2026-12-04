@@ -25,6 +25,7 @@ import { agencyExpensesApi } from './agencyExpensesApi'
 import { agencyFleetCareApi } from './agencyFleetCareApi'
 import { agencyPayrollApi } from './agencyPayrollApi'
 import { agencyErpApi } from './agencyErpApi'
+import { agencyPayablesApi } from './agencyPayablesApi'
 import { SubscriptionLimitError } from '../lib/subscriptionGuard'
 import { UserFacingError } from '../utils/userFacingError'
 
@@ -78,6 +79,13 @@ const calls: ReadonlyArray<[string, () => Promise<unknown>]> = [
     ['agency_erp_connection_rotate_secret', () => agencyErpApi.rotateSecret('c-1', 1)],
     ['agency_load_plan_approve', () => agencyLoadPlansApi.approvePlan('p-1', 1)],
     ['agency_job_assign_driver', () => agencyJobsApi.assignDriver('j-1', 'd-1')],
+    ['agency_vendor_save', () => agencyPayablesApi.saveVendor({ vendorId: null, name: 'Ravi Transport', phone: '', notes: '', expectedVersion: null })],
+    ['agency_vendor_bill_create', () => agencyPayablesApi.createBill({ vendorId: 'v-1', jobId: null, billNo: 'B-1', billDate: '2026-11-10', amountPaise: 100, notes: '', idempotencyKey: 'k16' })],
+    ['agency_vendor_bill_cancel', () => agencyPayablesApi.cancelBill('b-1')],
+    ['agency_vendor_payment_record', () => agencyPayablesApi.recordPayment({ billId: 'b-1', amountPaise: 100, paidOn: '2026-11-10', mode: 'bank', reference: '', idempotencyKey: 'k17' })],
+    ['agency_driver_advance_give', () => agencyPayablesApi.giveAdvance({ driverId: 'd-1', amountPaise: 100, givenOn: '2026-11-10', reason: '', idempotencyKey: 'k18' })],
+    ['agency_driver_advance_recover', () => agencyPayablesApi.recoverAdvance({ advanceId: 'a-1', amountPaise: 100, recoveredOn: '2026-11-10', note: '', idempotencyKey: 'k19' })],
+    ['agency_driver_advance_cancel', () => agencyPayablesApi.cancelAdvance('a-1')],
 ]
 
 describe('guarded commands surface SB001/SB002/SB003', () => {

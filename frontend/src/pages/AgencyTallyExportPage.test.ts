@@ -217,13 +217,34 @@ describe('AgencyTallyExportPage states', () => {
         const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
         expect(input?.value).toBe('23.60')
         expect(input?.readOnly).toBe(true)
-        expect(c.textContent).toContain('Stored on the invoice')
+        expect(c.textContent).toContain('As recorded on payments')
         await act(async () => {
             ;(byTestId('tally-download-xml') as HTMLButtonElement).click()
         })
         const file = h.download.mock.calls[0][0] as { content: string }
         expect(file.content).toContain('1156.40')
         expect(file.content).toContain('TDS Receivable')
+    })
+
+    it('the stored TDS wins over any entry and cannot be edited: a typed value is ignored in the field and in the export', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ tds_paise: 2360 })])
+        const c = await mountPage()
+        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
+        expect(input?.readOnly).toBe(true)
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        await act(async () => {
+            setValue.call(input, '99.99')
+            input!.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        // The field keeps showing the stored total, whatever was typed.
+        expect(input?.value).toBe('23.60')
+        await act(async () => {
+            ;(byTestId('tally-download-xml') as HTMLButtonElement).click()
+        })
+        const file = h.download.mock.calls[0][0] as { content: string }
+        // The stored 23.60 is deducted (1180.00 - 23.60 = 1156.40); the typed 99.99 never reaches the export.
+        expect(file.content).toContain('1156.40')
+        expect(file.content).not.toContain('1080.01')
     })
 
     it('with no stored TDS, the per-export entry still sets the TDS for this export only', async () => {

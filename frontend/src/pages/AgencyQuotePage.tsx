@@ -9,6 +9,7 @@ import { loadPincodeTable, locatePlace, type PincodeTable } from '../lib/routeOp
 import { ROAD_FACTOR, type GeoPoint } from '../lib/routeOptimizer/distance'
 import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
 import { rupees, todayInIndia, type FreightTariff } from '../lib/loadFreight'
+import type { NoActiveLaneReason } from '../lib/pinServiceability'
 import {
   PINCODE_HINT,
   estimateDistanceKm,
@@ -18,6 +19,7 @@ import {
   serviceability,
   type QuoteFreight,
 } from '../lib/agencyQuote'
+import { clientPinCoverage, pinServiceability, type ClientPinCoverage, type PinServiceability } from '../lib/pinServiceability'
 
 // Rate quote (roadmap #70 item 4). Agency-side only: no public prices exist, so nothing here is published.
 // Read-only: the page writes nothing. Freight comes from the load planner's own pricing (lib/loadFreight).
@@ -50,6 +52,8 @@ interface Result {
   distanceKm: number | null
   freight: QuoteFreight | null
   vehicleLabel: string
+  pin: PinServiceability
+  coverage: ClientPinCoverage[]
 }
 
 const EMPTY_FORM: Form = { pickupPin: '', dropPin: '', pickupName: '', dropName: '', vehicleType: '', agreementId: '', weight: '' }
@@ -143,7 +147,20 @@ export default function AgencyQuotePage() {
             asOf,
           })
         : null
-    setResult({ pickup, drop, serviceable, distanceKm, freight, vehicleLabel })
+    // Staff-only PIN check: an active lane carrying both PIN codes, for this client and vehicle.
+    const pin = pinServiceability({
+      pickupPin,
+      dropPin,
+      pickupLocated: pickup !== null,
+      dropLocated: drop !== null,
+      tariffs: data.tariffs,
+      agreementId,
+      clientName: data.clients.find((c) => c.id === agreementId)?.client_name ?? '',
+      vehicleType: form.vehicleType,
+      asOf,
+    })
+    const coverage = clientPinCoverage({ clients: data.clients, tariffs: data.tariffs, pickupPin, dropPin, asOf })
+    setResult({ pickup, drop, serviceable, distanceKm, freight, vehicleLabel, pin, coverage })
   }
 
   if (loading) {
@@ -317,12 +334,12 @@ export default function AgencyQuotePage() {
 }
 
 function QuoteResult({ result }: { result: Result }) {
-  const { serviceable, distanceKm, freight, vehicleLabel } = result
+  const { serviceable, distanceKm, freight, vehicleLabel, pin, coverage } = result
   return (
     <section aria-labelledby="quote-result-title" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900" data-testid="quote-result">
       <h2 id="quote-result-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">Quote for {vehicleLabel}</h2>
       {serviceable.ok ? (
-        <p role="status" className="text-sm font-medium text-emerald-800 dark:text-emerald-300">This route can be served.</p>
+        <p role="status" className="text-sm font-medium text-emerald-800 dark:text-emerald-300">A rate exists for this route.</p>
       ) : (
         <p role="status" className="text-sm font-medium text-amber-900 dark:text-amber-300">Not serviceable: {serviceable.reason}</p>
       )}
@@ -332,7 +349,75 @@ function QuoteResult({ result }: { result: Result }) {
         </p>
       )}
       {serviceable.ok && freight && <FreightLine freight={freight} />}
+      <ServiceabilityBlock pin={pin} vehicleLabel={vehicleLabel} />
+      <CoverageList coverage={coverage} />
     </section>
+  )
+}
+
+function ServiceabilityBlock({ pin, vehicleLabel }: { pin: PinServiceability; vehicleLabel: string }) {
+  let message: string
+  let tone: string
+  switch (pin.kind) {
+    case 'serviceable':
+      tone = 'text-emerald-800 dark:text-emerald-300'
+      message = `Serviceable by an active lane for ${vehicleLabel} on ${pin.clientName}, valid from ${pin.lane.effectiveFrom}${pin.lane.effectiveTo ? ` to ${pin.lane.effectiveTo}` : ''}.`
+      break
+    case 'pins_unknown':
+      tone = 'text-amber-900 dark:text-amber-300'
+      message = pin.missing.length === 2
+        ? 'PINs unknown: both PIN codes are missing from the PIN code table, so serviceability cannot be confirmed.'
+        : `PINs unknown: the ${pin.missing[0]} PIN code is not in the PIN code table, so serviceability cannot be confirmed.`
+      break
+    case 'no_active_lane':
+      tone = 'text-amber-900 dark:text-amber-300'
+      message = `PIN codes are known, but there is no active lane for ${vehicleLabel} on ${pin.clientName}. ${NO_LANE_REASON[pin.reason]}`
+      break
+  }
+  return (
+    <div className="space-y-1 border-t border-slate-200 pt-3 dark:border-slate-700" data-testid="quote-serviceability">
+      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Serviceability</h3>
+      <p className={`break-words text-sm font-medium ${tone}`} role="status">{message}</p>
+      <p className="text-xs text-slate-600 dark:text-slate-400">Counts only lanes that carry both PIN codes. Lanes written with place names do not count here.</p>
+    </div>
+  )
+}
+
+const NO_LANE_REASON: Record<NoActiveLaneReason, string> = {
+  no_lane: "No lane on this client's rate card carries both PIN codes.",
+  other_vehicle: 'This client has a lane for these PIN codes, but for a different vehicle.',
+  expired: 'The lane for these PIN codes has ended.',
+  not_started: 'The lane for these PIN codes starts after today.',
+}
+
+function CoverageList({ coverage }: { coverage: ClientPinCoverage[] }) {
+  return (
+    <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700" data-testid="quote-coverage">
+      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Check coverage for all clients</h3>
+      {coverage.length === 0 ? (
+        <p className="text-sm text-slate-700 dark:text-slate-300">No clients to check.</p>
+      ) : (
+        <ul className="space-y-2">
+          {coverage.map((row) => (
+            <li key={row.agreementId} className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+              <p className="font-medium text-slate-900 dark:text-slate-100 break-words">
+                {row.clientName}
+                {row.clientStatus !== 'active' && <span className="ml-2 text-xs font-normal text-slate-600 dark:text-slate-400">(client {row.clientStatus})</span>}
+              </p>
+              {row.status === 'active' ? (
+                <p className="text-emerald-800 dark:text-emerald-300">
+                  Active lane from {row.activeFrom}, for {row.activeVehicleTypes.map((v) => (v === null ? 'any vehicle' : vehicleTypeLabel(v))).join(', ')}.
+                </p>
+              ) : row.status === 'inactive_lane' ? (
+                <p className="text-amber-900 dark:text-amber-300">Has a lane for these PIN codes, but none is active today.</p>
+              ) : (
+                <p className="text-slate-700 dark:text-slate-300">No lane for these PIN codes.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 

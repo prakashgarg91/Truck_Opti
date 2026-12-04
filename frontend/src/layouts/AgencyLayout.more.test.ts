@@ -22,7 +22,7 @@ let container: HTMLDivElement
 let root: Root
 
 // Every MORE_NAV page, in sheet order.
-const ALL_MORE = ['Team', 'Clients', 'Order import', 'Load plan', 'Rate quote', 'Consignments', 'Invoices', 'Tally export', 'Expenses', 'Fuel logs', 'Tyres', 'Tracking', 'Route planner', 'Truck availability', 'Reports', 'Payroll', 'Payables', 'ERP', 'Subscription']
+const ALL_MORE = ['Team', 'Clients', 'Order import', 'Load plan', 'Rate quote', 'Consignments', 'Invoices', 'Tally export', 'Expenses', 'Fuel logs', 'Tyres', 'Tracking', 'Route planner', 'Truck availability', 'Reports', 'Payroll', 'Payables', 'Profitability', 'Collections', 'ERP', 'Subscription']
 
 function setAuth(role: string, isAgencyOwner: boolean, agencyScopes: string[]) {
   useAuthStore.setState({

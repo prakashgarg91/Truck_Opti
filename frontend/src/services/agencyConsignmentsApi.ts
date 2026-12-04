@@ -37,6 +37,9 @@ export interface ConsignmentRow {
     version: number
     created_at: string
     updated_at: string
+    /** Freight terms and COD (20261208030000). Optional so older fixtures still type-check. */
+    freight_terms?: string
+    cod_amount_paise?: number
 }
 
 export interface ConsignmentEventRow {
@@ -293,7 +296,7 @@ const eq = (column: string, value: string) => (q: unknown) =>
 
 // qr_token is deliberately not selectable by clients; it is read only via agency_consignment_qr.
 const ORDER_COLUMNS = 'id,agreement_id,client_order_ref,status,version,created_at'
-const CONSIGNMENT_COLUMNS = 'id,order_id,gr_number,status,version,created_at,updated_at'
+const CONSIGNMENT_COLUMNS = 'id,order_id,gr_number,status,version,created_at,updated_at,freight_terms,cod_amount_paise'
 const EVENT_COLUMNS = 'id,consignment_id,event,from_status,to_status,note,version_after,created_at'
 const GOODS_REVISION_COLUMNS = 'id,goods_revision'
 const GOODS_INVOICE_COLUMNS = 'consignment_id,position,invoice_number,invoice_date,invoice_value,eway_bill_number,packages'

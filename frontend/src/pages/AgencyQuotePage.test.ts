@@ -182,7 +182,7 @@ describe('AgencyQuotePage', () => {
         await fillQuote()
         await submit()
         const result = el.querySelector('[data-testid="quote-result"]')
-        expect(result?.textContent).toContain('This route can be served.')
+        expect(result?.textContent).toContain('A rate exists for this route.')
         expect(result?.textContent).toContain('Estimated distance: about')
         expect(result?.textContent).toContain('not a road route')
         expect(result?.textContent).toContain('Estimated freight: ₹42,000 (per trip)')
@@ -203,7 +203,7 @@ describe('AgencyQuotePage', () => {
         await setField('quote-drop-pin', DELHI_PIN)
         await setField('quote-vehicle', 'eicher_14ft')
         await submit()
-        expect(el.textContent).toContain('This route can be served.')
+        expect(el.textContent).toContain('A rate exists for this route.')
         expect(el.textContent).toContain("No rate on the client's rate card for this route and vehicle.")
         expect(el.textContent).not.toContain('Estimated freight: ₹')
     })
@@ -232,5 +232,64 @@ describe('AgencyQuotePage', () => {
         await fillQuote()
         await submit()
         expect(el.textContent).toMatch(/Estimated freight: about ₹[\d,.]+ \(₹55 per km times the estimated distance\)/)
+    })
+
+    it('states serviceable by an active PIN lane, with its client, vehicle and valid-from date', async () => {
+        h.listTariffs.mockResolvedValue([tariff({ origin_pincode: PUNE_PIN, destination_pincode: DELHI_PIN })])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        const block = el.querySelector('[data-testid="quote-serviceability"]')
+        expect(block?.textContent).toContain('Serviceable by an active lane for Eicher 14 ft on Acme Logistics, valid from 2026-11-01.')
+    })
+
+    it('says PIN codes are known but no active lane exists, and why, when the lane carries no PIN codes', async () => {
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        const block = el.querySelector('[data-testid="quote-serviceability"]')
+        expect(block?.textContent).toContain('PIN codes are known, but there is no active lane for Eicher 14 ft on Acme Logistics.')
+        expect(block?.textContent).toContain('carries both PIN codes')
+    })
+
+    it('says a lane exists only for another vehicle', async () => {
+        h.listTariffs.mockResolvedValue([tariff({ origin_pincode: PUNE_PIN, destination_pincode: DELHI_PIN, vehicle_type: 'tata_407' })])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        expect(el.querySelector('[data-testid="quote-serviceability"]')?.textContent).toContain('for a different vehicle')
+    })
+
+    it('says PINs unknown when a PIN is not in the table', async () => {
+        const el = await mountPage()
+        await fillQuote({ drop: '999999' })
+        await submit()
+        expect(el.querySelector('[data-testid="quote-serviceability"]')?.textContent).toContain('PINs unknown: the drop PIN code is not in the PIN code table')
+    })
+
+    it('lists every client for the two PINs: active lane, inactive client with an ended lane, and no lane', async () => {
+        h.listAgreements.mockResolvedValue([
+            agreement('A1', 'Acme Logistics'),
+            agreement('A2', 'Beta Freight'),
+            agreement('A3', 'Gamma Cargo', 'inactive'),
+        ])
+        h.listTariffs.mockResolvedValue([
+            tariff({ origin_pincode: PUNE_PIN, destination_pincode: DELHI_PIN }),
+            tariff({ id: 'tv-3', agreement_id: 'A3', origin_pincode: PUNE_PIN, destination_pincode: DELHI_PIN, effective_from: '2026-01-01', effective_to: '2026-06-01' }),
+        ])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        const coverage = el.querySelector('[data-testid="quote-coverage"]')
+        expect(coverage?.querySelector('h3')?.textContent).toBe('Check coverage for all clients')
+        const items = Array.from(coverage!.querySelectorAll('li')).map((li) => li.textContent ?? '')
+        expect(items).toHaveLength(3)
+        expect(items[0]).toContain('Acme Logistics')
+        expect(items[0]).toContain('Active lane from 2026-11-01, for Eicher 14 ft.')
+        expect(items[1]).toContain('Beta Freight')
+        expect(items[1]).toContain('No lane for these PIN codes.')
+        expect(items[2]).toContain('Gamma Cargo')
+        expect(items[2]).toContain('(client inactive)')
+        expect(items[2]).toContain('none is active today')
     })
 })

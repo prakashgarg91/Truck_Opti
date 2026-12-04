@@ -24,6 +24,8 @@ import RecordDeliveryPanel from '../components/consignments/RecordDeliveryPanel'
 import { downloadProofPdf } from '../lib/deliveryProof'
 import { checkConsigneeDraft } from '../lib/consignee'
 import ConsigneePanel from '../components/consignments/ConsigneePanel'
+import FreightTermsPanel from '../components/consignments/FreightTermsPanel'
+import PodPhotoPanel from '../components/consignments/PodPhotoPanel'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 import { messagingConsentApi, type MessagingConsentRow } from '../services/messagingConsentApi'
 
@@ -113,6 +115,10 @@ export default function AgencyConsignmentsPage() {
   const access = useAgencyAccess()
   const canManageConsignee = access.hasScope(['dispatcher', 'fleet_manager'])
   const canReadConsignee = access.hasScope(['dispatcher', 'fleet_manager', 'finance'])
+  // Freight terms and COD (#70): the staff who handle the money may record a collection once delivered.
+  const canRecordCollection = access.hasScope(['dispatcher', 'fleet_manager', 'finance'])
+  // Delivery photos (#70, 20261208040000): the same three scopes may add and view them (viewers never).
+  const canUsePodPhotos = access.hasScope(['dispatcher', 'fleet_manager', 'finance'])
   const [consents, setConsents] = useState<MessagingConsentRow[]>([])
   const [consigneeDrafts, setConsigneeDrafts] = useState<Record<string, { name: string; phone: string }>>({})
   const setConsigneeDraft = (orderId: string, field: 'name' | 'phone', value: string) =>
@@ -718,6 +724,20 @@ export default function AgencyConsignmentsPage() {
                     onConsentChanged={loadConsents}
                     onSaved={fetchAll}
                   />
+
+                  <FreightTermsPanel
+                    consignmentId={c.id}
+                    grNumber={c.gr_number}
+                    status={c.status}
+                    version={c.version}
+                    freightTerms={c.freight_terms}
+                    codAmountPaise={c.cod_amount_paise}
+                    canManage={canManageConsignee}
+                    canRecord={canRecordCollection}
+                    onSaved={fetchAll}
+                  />
+
+                  <PodPhotoPanel consignmentId={c.id} grNumber={c.gr_number} canUse={canUsePodPhotos} />
 
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <button

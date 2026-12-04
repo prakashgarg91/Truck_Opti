@@ -632,7 +632,7 @@ export default function AgencyTallyExportPage() {
                                                     aria-invalid={bad || undefined}
                                                     onChange={(e) => setTdsDraft({ ...tdsDraft, [inv.id]: e.target.value })}
                                                 />
-                                                {stored && <span className="block text-xs text-slate-600 dark:text-slate-400">Stored on the invoice</span>}
+                                                {stored && <span className="block text-xs text-slate-600 dark:text-slate-400">As recorded on payments</span>}
                                                 {bad && <span className="block text-xs text-red-700 dark:text-red-300">Enter rupees and paise.</span>}
                                             </td>
                                             <td className="px-3 py-2 text-right text-slate-900 dark:text-slate-100">

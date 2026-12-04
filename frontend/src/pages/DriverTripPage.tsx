@@ -28,6 +28,7 @@ import { getDeviceGeolocation, type DevicePosition, type DevicePositionError } f
 import { isTripActiveForSharing } from '../lib/tripLocationSharing'
 import { reconfirmTripConsent, startJourneyWithConsent, type TripConsentChoice } from '../lib/tripLocationConsent'
 import LocationConsentDialog from '../components/driver/LocationConsentDialog'
+import ConsignmentDeliveryPanel from '../components/driver/ConsignmentDeliveryPanel'
 
 interface ShipmentInfo {
   shipment_id: string
@@ -1106,6 +1107,8 @@ export default function DriverTripPage() {
                 Navigate to Destination
               </button>
             )}
+            {/* #70: delivery proof for an LR on this trip. Renders nothing when the trip carries no LR. */}
+            <ConsignmentDeliveryPanel jobOfferId={job.id} />
             <button
               disabled={submitting}
               onClick={handleArrivedAtDestination}
@@ -1128,6 +1131,8 @@ export default function DriverTripPage() {
         {/* ====== STEP: Destination OTP ====== */}
         {step === 'destination_otp' && (
           <div className="space-y-3">
+            {/* #70: the LR delivery is recorded here at the destination, before the recipient OTP. */}
+            <ConsignmentDeliveryPanel jobOfferId={job.id} />
             <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl p-4 border border-amber-200 dark:border-amber-800/40">
               <div className="flex items-center gap-2 mb-2">
                 <KeyRound size={18} className="text-amber-600" aria-hidden="true" />

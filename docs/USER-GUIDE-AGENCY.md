@@ -99,6 +99,8 @@ TruckOpti never holds or moves freight money. Clients pay your own account. This
 6. For a UPI link, enter your UPI ID and payee name, then **Copy pay link** or **Open in UPI app**.
 7. **Cancel invoice** works only while no payment is recorded. Enter a reason, then press **Confirm cancel invoice**.
 
+**TDS on payments (note):** a payment can carry the TDS the client deducted, recorded with the cash it arrived with. The stored TDS then shows as "As recorded on payments" on the Tally export. A settlement of TDS alone, with zero cash, cannot be recorded yet. To correct a payment entry, record a new payment row; the original stays in the ledger.
+
 **GST treatment (confirm once, owner or finance):** choose how GST applies to your goods transport services. SAC 9965 is the default code.
 - **5% under reverse charge** (pre-selected): your client pays the GST. The invoice shows no GST and states that the tax is payable by the recipient.
 - **5% charged by you, no input tax credit.**

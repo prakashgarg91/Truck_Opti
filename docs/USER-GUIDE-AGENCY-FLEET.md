@@ -342,6 +342,7 @@ Open **Payables** from the **More** menu. Finance staff and the owner use it. It
 
 - **Vendors and bills.** Add a vendor with a name, phone and note only. Do not enter PAN, bank or account numbers here. Record each bill with its vendor, bill number, bill date and amount. A bill number must be unique for that vendor. A bill with no payments can be cancelled. Once it has a payment, it cannot be cancelled.
 - **Payments.** Record each payment against an open bill, with the amount, the date, the mode (cash, bank or UPI) and an optional reference. A payment more than the balance due is refused. Payments are kept permanently and cannot be edited or removed, so enter them carefully.
+- **TDS and corrections (note).** A TDS settlement with zero cash cannot be recorded yet: a payment must carry cash. To fix a wrong payment, record a new payment row with the correction; the original stays in the ledger.
 - **Driver advances.** Give an advance only to a driver who is employed by this agency. Record each recovery by hand. Nothing is deducted from payroll automatically. An advance with a recovery cannot be cancelled.
 - **The totals** show what is owed to vendors, split into 0 to 30, 31 to 60, 61 to 90 and over 90 days from the bill date, and the advances still outstanding.
 

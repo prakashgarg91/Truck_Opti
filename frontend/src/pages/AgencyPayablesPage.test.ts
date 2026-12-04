@@ -45,6 +45,8 @@ vi.mock('../services/agencyPayablesApi', async () => {
 })
 
 import AgencyPayablesPage from './AgencyPayablesPage'
+import { parseSubscriptionError } from '../lib/billingState'
+import { SubscriptionLimitError } from '../lib/subscriptionGuard'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -182,5 +184,23 @@ describe('AgencyPayablesPage', () => {
     expect(alert?.textContent).toContain('more than the balance due')
     expect(h.toastSuccess).not.toHaveBeenCalled()
     expect(h.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ billId: 'b-1', amountPaise: 600000, mode: 'bank' }))
+  })
+
+  it('a subscription refusal on a payment shows the plain prompt above the form, not an inline refusal, and reports no success', async () => {
+    const info = parseSubscriptionError({
+      code: 'SB002',
+      message: 'SB002 SUBSCRIPTION',
+      details: JSON.stringify({ code: 'SB002', resource: 'settlement', limit: null, used: null, plan: 'starter', status: 'expired' }),
+    })
+    expect(info).not.toBeNull()
+    h.recordPayment.mockRejectedValue(new SubscriptionLimitError(info!))
+    await mount()
+    await click((container as HTMLElement).querySelectorAll('[role="tab"]')[1])
+    await setValue(q('#pay-bill'), 'b-1')
+    await setValue(q('#pay-amount'), '1000')
+    await click(button(/record payment/i))
+    expect(text()).toContain(info!.message)
+    expect(q('#payables-panel-payments [role="alert"]')).toBeNull()
+    expect(h.toastSuccess).not.toHaveBeenCalled()
   })
 })

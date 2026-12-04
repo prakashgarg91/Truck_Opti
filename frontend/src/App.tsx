@@ -72,6 +72,8 @@ const AgencyInvoicesPage = React.lazy(() => import('./pages/AgencyInvoicesPage')
 const AgencyTallyExportPage = React.lazy(() => import('./pages/AgencyTallyExportPage'))
 const AgencyExpensesPage = React.lazy(() => import('./pages/AgencyExpensesPage'))
 const AgencyPayablesPage = React.lazy(() => import('./pages/AgencyPayablesPage'))
+const AgencyProfitabilityPage = React.lazy(() => import('./pages/AgencyProfitabilityPage'))
+const AgencyCollectionsPage = React.lazy(() => import('./pages/AgencyCollectionsPage'))
 const AgencyFuelPage = React.lazy(() => import('./pages/AgencyFuelPage'))
 const AgencyTyresPage = React.lazy(() => import('./pages/AgencyTyresPage'))
 const AgencyTrackingPage = React.lazy(() => import('./pages/AgencyTrackingPage'))
@@ -248,6 +250,8 @@ function AppContent() {
             <Route path="/agency/tally-export" element={<AgencyTallyExportPage />} />
             <Route path="/agency/expenses" element={<AgencyExpensesPage />} />
             <Route path="/agency/payables" element={<AgencyPayablesPage />} />
+            <Route path="/agency/profitability" element={<AgencyProfitabilityPage />} />
+            <Route path="/agency/collections" element={<AgencyCollectionsPage />} />
             <Route path="/agency/fuel" element={<AgencyFuelPage />} />
             <Route path="/agency/tyres" element={<AgencyTyresPage />} />
             <Route path="/agency/tracking" element={<AgencyTrackingPage />} />

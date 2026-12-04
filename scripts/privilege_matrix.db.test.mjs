@@ -61,6 +61,7 @@ const AUTHENTICATED_RPC = [
   'agency_tally_mapping_save', // owner or finance scope: the Tally / Busy export mapping and client overrides (20261206020000)
   'agency_vendor_save', 'agency_vendor_bill_create', 'agency_vendor_bill_cancel', 'agency_vendor_payment_record', // finance scope: payables (20261207020000)
   'agency_driver_advance_give', 'agency_driver_advance_recover', 'agency_driver_advance_cancel', // finance scope: driver advances (20261207020000)
+  'agency_truck_profitability', // finance scope, read-only truck profitability report (20261208020000)
   'agency_incident_update', 'agency_invoice_cancel', 'agency_invoice_issue', 'agency_invoice_record_payment',
   'agency_job_assign_driver', 'agency_job_set_status', 'agency_load_plan_approve', 'agency_load_plan_cancel',
   'agency_load_plan_save', 'agency_maintenance_item_upsert', 'agency_maintenance_service_done',
@@ -73,6 +74,8 @@ const AUTHENTICATED_RPC = [
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
+  // driver app: the delivery proof of an assigned trip, caller-bound (drivers.user_id = auth.uid()); never the code (20261208050000)
+  'agency_driver_consignment_for_job', 'agency_driver_consignment_deliver',
   // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,
   // except customer_own_sensitive_pan which returns NULL unless created_by = auth.uid())
   'driver_own_sensitive_profile', 'agency_own_sensitive_identity', 'customer_own_sensitive_pan',
@@ -88,6 +91,12 @@ const AUTHENTICATED_RPC = [
   'agency_messaging_consent_record', 'agency_messaging_consent_revoke', // dispatcher, fleet manager or owner: WhatsApp click-to-send consent (#70, 20261206030000)
   'agency_consignment_set_consignee', // dispatcher or fleet manager: edit the consignee of an LR before delivery (20261207030000)
   'agency_consignment_consignee_read', // dispatcher, fleet manager or finance: the consignee phone for WhatsApp (never viewer) (20261207030000)
+  'agency_consignment_set_freight_terms', // dispatcher or fleet manager: terms and COD on an LR until pickup (20261208030000)
+  'agency_consignment_collection_record', // dispatcher, fleet manager or finance: a COD receipt after delivery (20261208030000)
+  'agency_collection_deposit', // finance only: hand over collections to the company, exact match (20261208030000)
+  'agency_collection_reconciliation', // finance only: expected, collected, deposited and variance per LR (20261208030000)
+  'agency_consignment_pod_photo_register', // dispatcher, fleet manager or finance: register an uploaded POD photo, max 3 (20261208040000)
+  'agency_consignment_pod_photo_list', // dispatcher, fleet manager or finance: POD photo metadata for one LR (20261208040000)
   // caller-bound usage / plan RPCs (each raises 42501 unless p_user_id = auth.uid())
   'check_usage_limit', 'get_user_plan', 'has_active_subscription', 'increment_usage', 'subscription_usage_visible',
   // RLS and caller-resolution helpers (policies evaluate them as the caller)
@@ -124,6 +133,8 @@ const SERVICE_ONLY_FN = [
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is
  *  not intended (least privilege), so they are listed here for classification but get no anon/PUBLIC exemption. */
 const TRIGGER_FN = [
+  'agency_collections_append_only', 'agency_collection_deposits_append_only', // 20261208030000
+  'agency_consignment_pod_photos_append_only', 'agency_consignment_pod_photos_limit', // 20261208040000
   'agency_fleet_append_only_guard', 'agency_fuel_log_odometer_guard', 'agency_tyre_command_guard', 'agency_tyre_event_guard',
   'agency_consignment_events_append_only', 'agency_consignment_deliveries_append_only', 'agency_webhook_enqueue_consignment_event','agency_consignments_freeze_identity', 'agency_expense_append_only_guard',
   'agency_payables_command_guard', 'agency_payables_ledger_guard',
@@ -156,6 +167,7 @@ const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered', 'public_track
  *  hold no INSERT/UPDATE/DELETE on them. */
 const LEDGER_EXEMPT_TABLES = [
   'agency_gr_sequences', 'agency_invoice_sequences', 'agency_consignment_events', 'agency_erp_events',
+  'agency_consignment_pod_photos', // append-only POD photo metadata (20261208040000): authenticated SELECT only
   'agency_invoice_payments', 'expiry_sweep_runs', 'subscription_invoice_counters', 'subscription_invoices',
   'subscription_credit_notes', 'subscription_sweep_runs', 'subscription_reminders', 'subscription_trial_claims',
   'subscription_backfill_conflicts', 'subscription_refund_exceptions', 'subscription_coupons',

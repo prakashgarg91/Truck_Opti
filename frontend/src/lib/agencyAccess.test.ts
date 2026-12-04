@@ -72,6 +72,16 @@ describe('agency staff route access (mirrors the SQL scope lists)', () => {
     expect(canReadRoute('/agency/erp', s)).toBe(false)
   })
 
+  it('truck profitability: finance (and the owner) only; dispatcher, fleet manager and viewer cannot read it', () => {
+    expect(canReadRoute('/agency/profitability', staff('finance'))).toBe(true)
+    expect(canActOnRoute('/agency/profitability', staff('finance'))).toBe(true)
+    for (const scope of ['dispatcher', 'fleet_manager', 'viewer']) {
+      expect(canReadRoute('/agency/profitability', staff(scope))).toBe(false)
+      expect(canActOnRoute('/agency/profitability', staff(scope))).toBe(false)
+    }
+    expect(canReadRoute('/agency/profitability', owner)).toBe(true)
+  })
+
   it('viewer: reads shared pages, acts nowhere, cannot read finance-only or ERP pages', () => {
     const s = staff('viewer')
     for (const p of Object.keys(ROUTE_ACCESS).filter((k) => ROUTE_ACCESS[k].act !== 'all')) expect(canActOnRoute(p, s)).toBe(false)

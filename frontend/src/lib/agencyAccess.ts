@@ -63,6 +63,10 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/payroll': { read: ['finance'], act: ['finance'] },
   // Vendor payables and driver advances (issue #71): finance writes; the payables commands refuse every other scope.
   '/agency/payables': { read: ['finance'], act: ['finance'] },
+  // Truck profitability (issue #71): agency_truck_profitability is finance-scoped; the owner always passes.
+  '/agency/profitability': { read: ['finance'], act: ['finance'] },
+  // COD collections and deposits (#70): finance reads and writes; the database refuses every other scope.
+  '/agency/collections': { read: ['finance'], act: ['finance'] },
   '/agency/erp': { read: ['dispatcher'], act: ['dispatcher'] },
   // Outgoing webhooks: the agency_webhook_endpoint_* commands resolve the dispatcher scope.
   '/agency/webhooks': { read: ['dispatcher'], act: ['dispatcher'] },
