@@ -419,6 +419,19 @@ async function seedJob(agencyId, status, driverId, tag) {
      VALUES ($1, $2, $3, 15000, $4, $5)`,
     [jobId, agencyId, shipmentId, status, driverId]
   )
+  if (driverId) {
+    // Opt-in per trip (issue #53): the assigned driver's accepted offer carries an active consent.
+    const offerId = uid()
+    await su(
+      `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status)
+       VALUES ($1, $2, $3, NOW() + interval '1 hour', 'accepted')`,
+      [offerId, shipmentId, driverId]
+    )
+    await su(
+      `INSERT INTO public.driver_trip_location_consents (job_id, driver_id) VALUES ($1, $2)`,
+      [offerId, driverId]
+    )
+  }
   return jobId
 }
 

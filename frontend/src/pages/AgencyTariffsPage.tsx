@@ -14,6 +14,7 @@ import {
   type TariffRow,
 } from '../services/agencyOrganizationApi'
 import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
+import { isValidPincode } from '../lib/agencyQuote'
 
 // TO-144-D2 Tariff Versions (Stitch screen 20944736a6414) for one client
 // agreement. The server (RLS + agency_tariff_version_publish) is the
@@ -127,6 +128,9 @@ export default function AgencyTariffsPage() {
   const [reviseOf, setReviseOf] = useState<{ laneTitle: string; supersedesVersionId: string | null } | null>(null)
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
+  // Optional PIN codes. A rate is matched to a PIN quote only when both are set.
+  const [originPin, setOriginPin] = useState('')
+  const [destinationPin, setDestinationPin] = useState('')
   const [vehicle, setVehicle] = useState('')
   const [rateBasis, setRateBasis] = useState<RateBasis>('per_trip')
   const [amount, setAmount] = useState('')
@@ -185,6 +189,8 @@ export default function AgencyTariffsPage() {
   const resetForm = () => {
     setOrigin('')
     setDestination('')
+    setOriginPin('')
+    setDestinationPin('')
     setVehicle('')
     setRateBasis('per_trip')
     setAmount('')
@@ -202,6 +208,8 @@ export default function AgencyTariffsPage() {
   const openRevise = (lane: Lane, row: TariffRow) => {
     setOrigin(lane.origin)
     setDestination(lane.destination)
+    setOriginPin(row.origin_pincode ?? '')
+    setDestinationPin(row.destination_pincode ?? '')
     setVehicle(lane.vehicleType ?? '')
     setRateBasis(row.rate_basis)
     setAmount(String(row.rate_amount))
@@ -236,6 +244,8 @@ export default function AgencyTariffsPage() {
   // Plain input checks with the server's own wording; the database stays the authority.
   const validate = (): string | null => {
     if (!origin.trim() || !destination.trim()) return 'Lane origin and destination are required.'
+    if (originPin.trim() && !isValidPincode(originPin)) return 'Origin PIN code must be 6 digits.'
+    if (destinationPin.trim() && !isValidPincode(destinationPin)) return 'Destination PIN code must be 6 digits.'
     const value = amount.trim()
     if (!/^\d+(\.\d+)?$/.test(value)) return 'Enter the rate amount as a number.'
     if (Number(value) <= 0) return 'Rate amount must be greater than zero.'
@@ -266,6 +276,8 @@ export default function AgencyTariffsPage() {
         effectiveFrom,
         effectiveTo: effectiveTo || null,
         supersedesVersionId: reviseOf?.supersedesVersionId ?? null,
+        originPincode: originPin.trim() || undefined,
+        destinationPincode: destinationPin.trim() || undefined,
         idempotencyKey: publishKey.current,
       })
       if (!result.ok) {
@@ -568,6 +580,41 @@ export default function AgencyTariffsPage() {
                   className={`mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
                 />
               </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="tariff-origin-pin" className="block text-sm font-medium text-slate-800">Origin PIN code (optional)</label>
+                <input
+                  id="tariff-origin-pin"
+                  name="tariff-origin-pin"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={originPin}
+                  onChange={(e) => setOriginPin(e.target.value)}
+                  aria-describedby="tariff-pin-hint"
+                  className={`mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
+                />
+              </div>
+              <div>
+                <label htmlFor="tariff-destination-pin" className="block text-sm font-medium text-slate-800">Destination PIN code (optional)</label>
+                <input
+                  id="tariff-destination-pin"
+                  name="tariff-destination-pin"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={destinationPin}
+                  onChange={(e) => setDestinationPin(e.target.value)}
+                  aria-describedby="tariff-pin-hint"
+                  className={`mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
+                />
+              </div>
+              <p id="tariff-pin-hint" className="text-xs text-slate-600 sm:col-span-2">
+                Six digits each. A PIN quote matches this rate only when both PIN codes are set; otherwise the place names are used.
+              </p>
             </div>
             <div>
               <label htmlFor="tariff-vehicle" className="block text-sm font-medium text-slate-800">Vehicle type</label>

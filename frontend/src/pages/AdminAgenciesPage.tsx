@@ -10,6 +10,7 @@ import { useAuthStore } from '../stores/authStore'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import AdminLoadError from './AdminLoadError'
+import SensitiveField from '../components/admin/SensitiveField'
 
 type Tab = 'pending' | 'approved' | 'rejected' | 'suspended'
 
@@ -347,7 +348,21 @@ export default function AdminAgenciesPage() {
               {agency.pan_number && (
                 <div className="bg-slate-50 dark:bg-slate-700/30 rounded-xl px-3 py-2 mb-3">
                   <p className="text-xs text-slate-500 dark:text-slate-400">PAN</p>
-                  <p className="text-sm font-mono text-slate-700 dark:text-slate-300">{agency.pan_number}</p>
+                  <SensitiveField label="PAN" table="transport_agencies" subjectId={agency.id} field="pan_number" maskedValue={agency.pan_number} />
+                </div>
+              )}
+
+              {agency.bank_account && (
+                <div className="bg-slate-50 dark:bg-slate-700/30 rounded-xl px-3 py-2 mb-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Bank account</p>
+                  <SensitiveField label="Bank account" table="transport_agencies" subjectId={agency.id} field="bank_account" maskedValue={agency.bank_account} />
+                </div>
+              )}
+
+              {agency.ifsc_code && (
+                <div className="bg-slate-50 dark:bg-slate-700/30 rounded-xl px-3 py-2 mb-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">IFSC</p>
+                  <SensitiveField label="IFSC" table="transport_agencies" subjectId={agency.id} field="ifsc_code" maskedValue={agency.ifsc_code} />
                 </div>
               )}
 

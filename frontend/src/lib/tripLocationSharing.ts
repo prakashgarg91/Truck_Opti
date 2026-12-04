@@ -33,6 +33,7 @@ export const MAX_TRANSIENT_BACKOFF_MS = 5 * 60_000
 
 /** Error codes that end sharing for the rest of the trip. */
 export const PERMANENT_STOP_CODES: ReadonlySet<string> = new Set([
+    'location_consent_required',
     'job_not_active',
     'not_assigned',
     'not_found',
@@ -63,7 +64,7 @@ export type PingOutcome =
     | { kind: 'refused'; code: string }
     | { kind: 'error' }
 
-export type StopReason = 'job_not_active' | 'not_assigned' | 'unavailable'
+export type StopReason = 'job_not_active' | 'not_assigned' | 'unavailable' | 'consent_ended'
 
 export interface SchedulerState {
     /** Newest unsent position, or null. Never more than one. */
@@ -151,6 +152,7 @@ export function applyOutcome(state: SchedulerState, outcome: PingOutcome, now: n
     if (outcome.kind === 'refused') {
         const code = outcome.code
         if (code === 'job_not_active') return { ...settled, latest: null, stopped: 'job_not_active' }
+        if (code === 'location_consent_required') return { ...settled, latest: null, stopped: 'consent_ended' }
         if (code === 'not_assigned' || code === 'not_found' || code === 'agency_not_operational' || code === 'ping_cap_reached') {
             return { ...settled, latest: null, stopped: code === 'not_assigned' || code === 'not_found' ? 'not_assigned' : 'unavailable' }
         }
@@ -192,10 +194,12 @@ export const SHARING_MESSAGES = {
     tripEnded: 'This trip is no longer active, so location sharing has stopped.',
     notAssigned: 'You are not the assigned driver for this job, so location sharing has stopped.',
     agencyUnavailable: 'Your agency cannot receive location updates right now, so sharing has stopped.',
+    consentEnded: 'Location sharing for this trip has ended, so nothing more is being shared.',
 } as const
 
 export function messageForStop(reason: StopReason): string {
     if (reason === 'job_not_active') return SHARING_MESSAGES.tripEnded
     if (reason === 'not_assigned') return SHARING_MESSAGES.notAssigned
+    if (reason === 'consent_ended') return SHARING_MESSAGES.consentEnded
     return SHARING_MESSAGES.agencyUnavailable
 }

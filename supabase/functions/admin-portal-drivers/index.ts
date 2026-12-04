@@ -7,6 +7,7 @@ import {
   RequestError,
   requireAdminContext,
 } from '../_shared/portal-auth.ts'
+import { maskDriverRow } from '../_shared/sensitive-mask.ts'
 
 type DriverStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
 
@@ -121,7 +122,10 @@ serve(async (req) => {
       // One row beyond the page size means another page exists; that extra row is not returned.
       const rows = data ?? []
 
-      return jsonResponse({ drivers: rows.slice(0, LIST_ROW_CAP), has_more: rows.length > LIST_ROW_CAP })
+      return jsonResponse({
+        drivers: rows.slice(0, LIST_ROW_CAP).map(maskDriverRow),
+        has_more: rows.length > LIST_ROW_CAP,
+      })
     }
 
     if (body.action === 'get') {
@@ -136,7 +140,7 @@ serve(async (req) => {
         throw new RequestError('Unable to load driver details.', 500, false)
       }
 
-      return jsonResponse({ driver: data ?? null })
+      return jsonResponse({ driver: data ? maskDriverRow(data) : null })
     }
 
     if (body.action === 'approve') {
@@ -161,7 +165,7 @@ serve(async (req) => {
         throw new RequestError('Driver not found.', 404)
       }
 
-      return jsonResponse({ driver: data })
+      return jsonResponse({ driver: maskDriverRow(data) })
     }
 
     if (body.action === 'reject') {
@@ -184,7 +188,7 @@ serve(async (req) => {
         throw new RequestError('Driver not found.', 404)
       }
 
-      return jsonResponse({ driver: data })
+      return jsonResponse({ driver: maskDriverRow(data) })
     }
 
     const { data, error } = await serviceClient
@@ -203,7 +207,7 @@ serve(async (req) => {
       throw new RequestError('Driver not found.', 404)
     }
 
-    return jsonResponse({ driver: data })
+    return jsonResponse({ driver: maskDriverRow(data) })
   } catch (error) {
     return handleRequestError('admin-portal-drivers', error)
   }

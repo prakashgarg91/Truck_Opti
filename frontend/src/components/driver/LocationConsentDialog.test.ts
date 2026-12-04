@@ -38,13 +38,16 @@ describe('LocationConsentDialog', () => {
     expect(dialog).not.toBeNull()
     expect(dialog.getAttribute('aria-modal')).toBe('true')
     const labelledBy = dialog.getAttribute('aria-labelledby')!
-    expect(document.getElementById(labelledBy)?.textContent).toBe('Share your live location during trips?')
+    expect(document.getElementById(labelledBy)?.textContent).toBe('Share your live location for this trip?')
     const text = view.textContent || ''
+    expect(text).toContain('What is shared:')
+    expect(text).toContain('position and speed, about once a minute')
     expect(text).toContain('your agency')
-    expect(text).toContain('the customer who booked the shipment')
-    expect(text).toContain('TruckOpti platform admins')
-    expect(text).toContain('stops when the trip ends')
-    expect(text).toContain('turn this off at any time from the trip page')
+    expect(text).toContain('the customer who booked this shipment')
+    expect(text).toContain('TruckOpti platform admins can also see it')
+    expect(text).toContain('only for this trip')
+    expect(text).toContain('Sharing stops when the trip ends or when you tap Stop')
+    expect(text).toContain('the trip still starts, but nothing is shared')
   })
 
   it('offers Allow and Not now buttons at least 44px tall', async () => {

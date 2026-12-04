@@ -186,3 +186,11 @@ describe('isTripActiveForSharing', () => {
         for (const s of ['delivered', 'declined', 'expired', 'cancelled', 'pending', '', null, undefined]) expect(isTripActiveForSharing(s)).toBe(false)
     })
 })
+
+describe('consent refusal (issue #53)', () => {
+    it('a location_consent_required refusal ends sharing for the trip with a plain message', () => {
+        const state = applyOutcome(createSchedulerState(), { kind: 'refused', code: 'location_consent_required' }, T0)
+        expect(state.stopped).toBe('consent_ended')
+        expect(messageForStop(state.stopped!)).toContain('has ended')
+    })
+})

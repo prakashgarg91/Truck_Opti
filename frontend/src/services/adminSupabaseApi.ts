@@ -6,7 +6,12 @@ export interface Agency {
     id: string
     company_name: string
     gstin: string | null
+    /** Masked by the admin-portal-agencies function (last 4 characters). Reveal through adminSensitiveFieldApi. */
     pan_number: string | null
+    /** Masked by the admin-portal-agencies function. Reveal through adminSensitiveFieldApi. */
+    bank_account?: string | null
+    /** Masked by the admin-portal-agencies function. Reveal through adminSensitiveFieldApi. */
+    ifsc_code?: string | null
     transport_license: string
     contact_name: string | null
     contact_phone: string | null
@@ -207,6 +212,35 @@ async function invokeAdminFunction<T>(functionName: string, body: Record<string,
 async function readAdminUsersPage(offset: number): Promise<{ users: AdminUser[]; hasMore: boolean }> {
     const data = await invokeAdminFunction<{ users: AdminUser[]; has_more?: boolean }>('admin-portal-users', { action: 'list', offset }, 'Unable to load users right now. Please try again.')
     return { users: data?.users ?? [], hasMore: data?.has_more === true }
+}
+
+// ============= SENSITIVE FIELD REVEAL (P1-5) =============
+export type SensitiveRevealTable = 'drivers' | 'transport_agencies'
+
+export const adminSensitiveFieldApi = {
+    /**
+     * Audited reveal of one masked field. The server refuses non-admins, requires a reason,
+     * writes an audit row first, and only then returns the full value.
+     */
+    async reveal(table: SensitiveRevealTable, subjectId: string, field: string, reason: string): Promise<string> {
+        const { data, error } = await supabase.rpc('admin_reveal_sensitive_field', {
+            p_table: table,
+            p_id: subjectId,
+            p_field: field,
+            p_reason: reason,
+        })
+
+        if (error) {
+            reportFunctionFailure('admin_reveal_sensitive_field', error)
+            throw new UserFacingError('The value could not be revealed. Check the reason and try again.')
+        }
+
+        if (typeof data !== 'string' || data.length === 0) {
+            throw new UserFacingError('The value could not be revealed. Please try again.')
+        }
+
+        return data
+    },
 }
 
 // ============= AGENCIES API =============

@@ -11,6 +11,7 @@ import AdminLoadError from './AdminLoadError'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
 import { useTruckCatalog } from '../lib/truckCatalog'
+import SensitiveField from '../components/admin/SensitiveField'
 
 interface Driver {
   id: string
@@ -333,7 +334,9 @@ export default function AdminDriversPage() {
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">📍 {driver.home_city}</p>
                   )}
                   {driver.pan_number && (
-                    <p className="text-xs text-slate-600 dark:text-slate-400">PAN: {driver.pan_number}</p>
+                    <div className="text-xs text-slate-600 dark:text-slate-400">
+                      PAN: <SensitiveField label="PAN" table="drivers" subjectId={driver.id} field="pan_number" maskedValue={driver.pan_number} />
+                    </div>
                   )}
                   {driver.rc_number && (
                     <p className="text-xs text-slate-600 dark:text-slate-400">RC: {driver.rc_number}</p>

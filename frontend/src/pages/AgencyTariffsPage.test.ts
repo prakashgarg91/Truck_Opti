@@ -369,6 +369,53 @@ describe('AgencyTariffsPage', () => {
         expect(q('[role="dialog"]')).toBeNull()
     })
 
+    it('a PIN code that is not six digits is refused inline before any call', async () => {
+        await mountPage()
+        await click(buttons(/Publish rate/)[0])
+        await fillPublishForm()
+        await type(q('input[name="tariff-origin-pin"]') as HTMLInputElement, '4110')
+        await click(dialogButton(/Publish rate/) as HTMLButtonElement)
+
+        expect(h.publish).not.toHaveBeenCalled()
+        expect(q('[data-testid="tariff-form-error"]')?.textContent).toBe('Origin PIN code must be 6 digits.')
+    })
+
+    it('a destination PIN code that is not six digits is refused with the destination message', async () => {
+        await mountPage()
+        await click(buttons(/Publish rate/)[0])
+        await fillPublishForm()
+        await type(q('input[name="tariff-destination-pin"]') as HTMLInputElement, '42A001')
+        await click(dialogButton(/Publish rate/) as HTMLButtonElement)
+
+        expect(h.publish).not.toHaveBeenCalled()
+        expect(q('[data-testid="tariff-form-error"]')?.textContent).toBe('Destination PIN code must be 6 digits.')
+    })
+
+    it('valid PIN codes are sent with the publish; blank PIN codes are not sent', async () => {
+        h.publish.mockResolvedValue(PUBLISHED)
+        await mountPage()
+        await click(buttons(/Publish rate/)[0])
+        await fillPublishForm()
+        await type(q('input[name="tariff-origin-pin"]') as HTMLInputElement, '422001')
+        await type(q('input[name="tariff-destination-pin"]') as HTMLInputElement, '110001')
+        await click(dialogButton(/Publish rate/) as HTMLButtonElement)
+
+        expect(h.publish).toHaveBeenCalledTimes(1)
+        expect(h.publish.mock.calls[0][0]).toMatchObject({ originPincode: '422001', destinationPincode: '110001' })
+    })
+
+    it('blank PIN fields leave the publish payload without PIN codes', async () => {
+        h.publish.mockResolvedValue(PUBLISHED)
+        await mountPage()
+        await click(buttons(/Publish rate/)[0])
+        await fillPublishForm()
+        await click(dialogButton(/Publish rate/) as HTMLButtonElement)
+
+        expect(h.publish).toHaveBeenCalledTimes(1)
+        expect(h.publish.mock.calls[0][0].originPincode).toBeUndefined()
+        expect(h.publish.mock.calls[0][0].destinationPincode).toBeUndefined()
+    })
+
     it('a tariff overlap surfaces the server message without closing the form', async () => {
         h.publish.mockResolvedValue({
             ok: false,

@@ -25,6 +25,8 @@ export function freightTariffFromRow(t: TariffVersionRow): FreightTariff {
     agreementId: t.agreement_id,
     originLabel: t.origin_label,
     destinationLabel: t.destination_label,
+    originPincode: t.origin_pincode,
+    destinationPincode: t.destination_pincode,
     vehicleType: t.vehicle_type,
     rateBasis: t.rate_basis,
     rateAmount: t.rate_amount,
@@ -89,7 +91,7 @@ export interface QuoteFreightInput {
   agreementId: string
   pickupPin: string
   dropPin: string
-  /** The place name as written on the rate card, optional. Rates match by city or label. */
+  /** The place name as written on the rate card, optional. Used only when no rate matches by PIN code. */
   pickupName?: string
   dropName?: string
   vehicleType: string
@@ -99,9 +101,11 @@ export interface QuoteFreightInput {
   asOf: string
 }
 
+// The PIN code is the site's identity for a PIN match; the optional place name is the fallback match.
 const site = (pin: string, name: string | undefined): FreightSite => ({
   label: pin,
   city: name?.trim() ? name.trim() : null,
+  pincode: pin.trim(),
 })
 
 const roundRupees = (value: number) => Math.round(value * 100) / 100

@@ -26,12 +26,7 @@ import { driverTrackingApi } from '../services/driverTrackingApi'
 import { useTripLocationSharing } from '../lib/useTripLocationSharing'
 import { getDeviceGeolocation, type DevicePosition, type DevicePositionError } from '../lib/deviceLocation'
 import { isTripActiveForSharing } from '../lib/tripLocationSharing'
-import {
-  getLocationConsent,
-  setLocationConsent as saveLocationConsent,
-  type LocationConsentDecision,
-  type LocationConsentValue,
-} from '../lib/locationConsent'
+import { startJourneyWithConsent, type TripConsentChoice } from '../lib/tripLocationConsent'
 import LocationConsentDialog from '../components/driver/LocationConsentDialog'
 
 interface ShipmentInfo {
@@ -127,19 +122,20 @@ export default function DriverTripPage() {
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'starting' | 'active' | 'error'>('idle')
   const [gpsMessage, setGpsMessage] = useState('GPS tracking will start when the journey begins.')
   const [lastLocationUpdateAt, setLastLocationUpdateAt] = useState<string | null>(null)
-  // Per-device consent for automatic in-transit sharing; the ref lets pending GPS callbacks see a Stop at once.
-  const [locationConsent, setLocationConsentState] = useState<LocationConsentValue>(() => getLocationConsent())
-  const locationConsentRef = useRef<LocationConsentValue>(locationConsent)
-  const [consentDialogOpen, setConsentDialogOpen] = useState(false)
+  // Opt-in per trip (issue #53). Sharing is on only after Allow for this job; the server consent row is the record.
+  // The ref lets pending GPS callbacks see a Stop at once.
+  const [sharingOn, setSharingOn] = useState(false)
+  const sharingOnRef = useRef(false)
+  // Which question the consent dialog is asking: at trip start (before the job moves) or to share mid-trip.
+  const [consentDialog, setConsentDialog] = useState<'start' | 'share' | null>(null)
 
   // GPS tracking refs
   const watchIdRef = useRef<number | null>(null)
   const photoInputRef = useRef<HTMLInputElement | null>(null)
 
-  const applyLocationConsent = (value: LocationConsentDecision) => {
-    locationConsentRef.current = value
-    saveLocationConsent(value)
-    setLocationConsentState(value)
+  const setTripSharing = (on: boolean) => {
+    sharingOnRef.current = on
+    setSharingOn(on)
   }
 
   const fetchTrip = useCallback(async () => {
@@ -168,6 +164,12 @@ export default function DriverTripPage() {
         }
         setJob(safeJob as TripJob)
         setStep(statusToStep(String((jobData as Record<string, unknown>).status ?? 'accepted')))
+        // Consent given earlier for this same trip is still open on the server: resume sharing for it.
+        const tripStatus = String((jobData as Record<string, unknown>).status ?? '')
+        const underway = tripStatus === 'in_transit' || tripStatus === 'delivery_arrived'
+        if (underway && isTripActiveForSharing(tripStatus) && (await driverTrackingApi.hasActiveTripConsent(jobId))) {
+          setTripSharing(true)
+        }
       }
     } catch (error) {
       logger.error('[DriverTripPage] trip load failed', error)
@@ -222,6 +224,8 @@ export default function DriverTripPage() {
       heading: position.coords.heading ?? null,
       speed_kmh: position.coords.speed != null ? position.coords.speed * 3.6 : null,
       accuracy_m: position.coords.accuracy,
+      // Ties the position to this trip; the server refuses it unless this trip's consent is active.
+      consent_job_id: jobId ?? null,
       updated_at: new Date().toISOString(),
     }
 
@@ -235,9 +239,9 @@ export default function DriverTripPage() {
     }
 
     setGpsStatus('active')
-    setGpsMessage('Live location is being shared with the customer, your agency and platform admins.')
+    setGpsMessage('Live location is being shared for this trip.')
     setLastLocationUpdateAt(payload.updated_at)
-  }, [driver?.id])
+  }, [driver?.id, jobId])
 
   const handleGeolocationError = useCallback((error: DevicePositionError) => {
     logger.error('[DriverTripPage] geolocation failed', error)
@@ -259,7 +263,8 @@ export default function DriverTripPage() {
     }
   }, [])
 
-  // GPS tracking when in_transit
+  // Customer and agency position sharing runs only while the driver has allowed sharing for this trip
+  // (issue #53). Nothing is read from the device before that.
   useEffect(() => {
     if (step !== 'in_transit' || !driver?.id) {
       if (step !== 'in_transit') {
@@ -269,14 +274,7 @@ export default function DriverTripPage() {
       return
     }
 
-    // No geolocation call until the driver has answered the consent question.
-    if (locationConsent === 'unknown') {
-      setConsentDialogOpen(true)
-      setGpsStatus('idle')
-      setGpsMessage('Live location sharing starts only after you answer the question on screen.')
-      return
-    }
-    if (locationConsent === 'declined') {
+    if (!sharingOn) {
       setGpsStatus('idle')
       setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
       return
@@ -295,7 +293,7 @@ export default function DriverTripPage() {
 
     geo.getCurrentPosition(
       (position) => {
-        if (locationConsentRef.current === 'granted') void upsertDriverLocation(position)
+        if (sharingOnRef.current) void upsertDriverLocation(position)
       },
       handleGeolocationError,
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
@@ -303,7 +301,7 @@ export default function DriverTripPage() {
 
     watchIdRef.current = geo.watchPosition(
       (position) => {
-        if (locationConsentRef.current === 'granted') void upsertDriverLocation(position)
+        if (sharingOnRef.current) void upsertDriverLocation(position)
       },
       handleGeolocationError,
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
@@ -315,21 +313,86 @@ export default function DriverTripPage() {
         watchIdRef.current = null
       }
     }
-  }, [driver?.id, handleGeolocationError, locationConsent, step, upsertDriverLocation])
+  }, [driver?.id, handleGeolocationError, sharingOn, step, upsertDriverLocation])
 
-  const stopLiveLocationSharing = () => {
-    applyLocationConsent('declined')
+  // Sharing for this trip ends by itself when the trip is over (terminal status or the complete step), or when the
+  // agency loop stops (permission blocked, job no longer active, agency unavailable). The consent is closed; Allow again to resume.
+  useEffect(() => {
+    if (!sharingOn) return
+    const tripOver = !isTripActiveForSharing(job?.status) || step === 'complete'
+    const agencyLoopStopped = ['stopped', 'denied', 'not_available', 'unsupported'].includes(sharing.status)
+    if (!tripOver && !agencyLoopStopped) return
+    sharingOnRef.current = false
+    setSharingOn(false)
+    if (job?.id && driver?.id) void driverTrackingApi.endTripConsent(job.id, driver.id)
+  }, [driver?.id, job?.id, job?.status, sharing.status, sharingOn, step])
+
+  // The driver stops sharing for this trip: the open consent is ended so the server refuses further positions.
+  const stopTripSharing = async () => {
+    setTripSharing(false)
+    sharing.stop()
     if (watchIdRef.current !== null) {
       getDeviceGeolocation()?.clearWatch(watchIdRef.current)
       watchIdRef.current = null
     }
     setGpsStatus('idle')
     setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
+    if (job?.id && driver?.id) await driverTrackingApi.endTripConsent(job.id, driver.id)
   }
 
-  const answerLocationConsent = (value: LocationConsentDecision) => {
-    applyLocationConsent(value)
-    setConsentDialogOpen(false)
+  const recordTripConsent = async (): Promise<boolean> => {
+    if (!job?.id || !driver?.id) return false
+    return driverTrackingApi.grantTripConsent(job.id, driver.id)
+  }
+
+  // Only called after the driver has tapped Allow for this trip. Starts the agency ping loop and the GPS loop.
+  const beginTripSharing = () => {
+    setTripSharing(true)
+    void sharing.start()
+  }
+
+  const startTripJourney = async (): Promise<boolean> => {
+    const result = await persistJobProgress('in_transit', { pickup_otp: verifiedPickupOtp })
+    if (isJobProgressOk(result)) {
+      setStep('in_transit')
+      toast.success('Journey started')
+      return true
+    }
+    handleProgressRejection(result, 'pickup_otp')
+    return false
+  }
+
+  // Answers the consent dialog.
+  //  - 'start' (trip start): Allow and Not now both start the trip. Only Allow records consent and starts sharing.
+  //  - 'share' (mid-trip opt-in): Allow records consent and starts sharing. Not now changes nothing.
+  const answerConsentDialog = async (choice: TripConsentChoice) => {
+    const mode = consentDialog
+    if (!mode || submitting) return
+    setConsentDialog(null)
+
+    if (mode === 'share') {
+      if (choice === 'declined') return
+      if (await recordTripConsent()) {
+        beginTripSharing()
+      } else {
+        toast.error('Live location could not be turned on. Try again.')
+      }
+      return
+    }
+
+    const outcome = await startJourneyWithConsent(choice, {
+      startJourney: startTripJourney,
+      recordGrant: recordTripConsent,
+      beginSharing: beginTripSharing,
+      markNotSharing: () => {
+        setTripSharing(false)
+        setGpsStatus('idle')
+        setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
+      },
+    })
+    if (choice === 'granted' && outcome === 'not_sharing') {
+      toast.error('The trip has started, but live location could not be turned on. Use Share live location to try again.')
+    }
   }
 
   const persistJobProgress = async (newStatus?: string | null, extra: Record<string, unknown> = {}) => {
@@ -418,21 +481,15 @@ export default function DriverTripPage() {
     toast.success('OTP entered — continue with loading photo')
   }
 
-  const handleStartJourney = async () => {
+  // Trip start: the driver answers the consent question first. The job moves to in_transit in answerConsentDialog.
+  const handleStartJourney = () => {
     if (!verifiedPickupOtp) {
       toast.error('Pickup OTP is required before starting the journey.')
       setStep('pickup_otp')
       return
     }
-    const result = await persistJobProgress('in_transit', {
-      pickup_otp: verifiedPickupOtp,
-    })
-    if (isJobProgressOk(result)) {
-      setStep('in_transit')
-      toast.success('Journey started')
-    } else {
-      handleProgressRejection(result, 'pickup_otp')
-    }
+    if (submitting) return
+    setConsentDialog('start')
   }
 
   const handleArrivedAtDestination = async () => {
@@ -692,7 +749,7 @@ export default function DriverTripPage() {
         </div>
 
         {/* ====== Agency location sharing (opt-in, active trip only) ====== */}
-        {step !== 'complete' && (
+        {(step === 'in_transit' || step === 'destination_otp' || step === 'delivery_photo') && (
           <section
             aria-labelledby="share-location-heading"
             className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700"
@@ -703,32 +760,31 @@ export default function DriverTripPage() {
                   Share live location with your agency
                 </h2>
                 <p id="share-location-help" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Shares your position and speed with your agency, only during this trip.
-                  Separately, your live position is shared with the customer, your agency and platform admins while a journey is in progress and you have allowed live location, whether or not this is on.
-                  It stops when the trip ends or you close this page. Nothing is stored on your phone.
+                  Shares your position and speed with your agency for this trip only, after you tap Allow.
+                  It stops when the trip ends or when you tap Stop. Nothing is stored on your phone.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={sharing.isSharing}
+                aria-checked={sharingOn}
                 aria-labelledby="share-location-heading"
                 aria-describedby="share-location-help"
                 disabled={sharing.status === 'starting'}
-                onClick={() => (sharing.isSharing ? sharing.stop() : void sharing.start())}
+                onClick={() => (sharingOn ? void stopTripSharing() : setConsentDialog('share'))}
                 className={`relative flex-shrink-0 min-h-[44px] min-w-[56px] rounded-full px-1 disabled:opacity-60 ${FOCUS_RING}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`block h-7 w-12 rounded-full transition-colors ${sharing.isSharing ? 'bg-green-600' : 'bg-slate-300 dark:bg-slate-600'}`}
+                  className={`block h-7 w-12 rounded-full transition-colors ${sharingOn ? 'bg-green-600' : 'bg-slate-300 dark:bg-slate-600'}`}
                 />
                 <span
                   aria-hidden="true"
-                  className={`absolute top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-white shadow transition-all ${sharing.isSharing ? 'left-7' : 'left-2'}`}
+                  className={`absolute top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-white shadow transition-all ${sharingOn ? 'left-7' : 'left-2'}`}
                 />
               </button>
             </div>
-            {sharing.isSharing && (
+            {sharingOn && (
               <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-green-50 dark:bg-green-900/20 px-3 py-2">
                 <p className="flex items-center gap-2 text-sm font-semibold text-green-800 dark:text-green-300">
                   <span className="h-2 w-2 rounded-full bg-green-600 animate-pulse" aria-hidden="true" />
@@ -736,7 +792,7 @@ export default function DriverTripPage() {
                 </p>
                 <button
                   type="button"
-                  onClick={sharing.stop}
+                  onClick={() => void stopTripSharing()}
                   className={`min-h-[44px] px-4 rounded-xl bg-white dark:bg-slate-800 border border-green-300 dark:border-green-700 text-sm font-semibold text-green-800 dark:text-green-300 ${FOCUS_RING}`}
                 >
                   Stop
@@ -916,9 +972,9 @@ export default function DriverTripPage() {
               </div>
               <h3 className="text-lg font-bold text-green-800 dark:text-green-300 mb-1">Journey in Progress</h3>
               <p className="text-sm text-green-700 dark:text-green-400">
-                {locationConsent === 'granted'
-                  ? 'Your location is shared with the customer, your agency and platform admins while the journey is in progress.'
-                  : 'Your live location is not being shared right now.'}
+                {sharingOn
+                  ? 'Your live location is being shared for this trip. It stops when the trip ends or when you tap Stop.'
+                  : 'Your live location is not being shared for this trip.'}
               </p>
             </div>
             <div className={`rounded-2xl border p-4 ${gpsStatus === 'error'
@@ -948,22 +1004,22 @@ export default function DriverTripPage() {
                   Last location sync: {new Date(lastLocationUpdateAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </p>
               )}
-              {locationConsent === 'granted' && (
+              {sharingOn && (
                 <button
                   type="button"
-                  onClick={stopLiveLocationSharing}
+                  onClick={() => void stopTripSharing()}
                   className={`mt-2 min-h-[44px] px-1 text-sm font-semibold text-blue-700 underline dark:text-blue-400 ${FOCUS_RING}`}
                 >
                   Stop sharing live location
                 </button>
               )}
-              {locationConsent === 'declined' && (
+              {!sharingOn && (
                 <button
                   type="button"
-                  onClick={() => setConsentDialogOpen(true)}
+                  onClick={() => setConsentDialog('share')}
                   className={`mt-2 min-h-[44px] px-1 text-sm font-semibold text-blue-700 underline dark:text-blue-400 ${FOCUS_RING}`}
                 >
-                  Turn on live location sharing
+                  Share live location for this trip
                 </button>
               )}
             </div>
@@ -987,10 +1043,10 @@ export default function DriverTripPage() {
           </div>
         )}
 
-        {step === 'in_transit' && consentDialogOpen && (
+        {consentDialog && (
           <LocationConsentDialog
-            onAllow={() => answerLocationConsent('granted')}
-            onNotNow={() => answerLocationConsent('declined')}
+            onAllow={() => void answerConsentDialog('granted')}
+            onNotNow={() => void answerConsentDialog('declined')}
           />
         )}
 

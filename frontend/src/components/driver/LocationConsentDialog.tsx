@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
 
-// Asks the driver once per device before automatic in-transit location sharing.
-// Escape is the same as 'Not now'. Focus moves into the dialog and returns to the
+// Asks the driver for opt-in location sharing for one trip (issue #53). Shown when the trip starts.
+// Allow starts sharing for that job only; Not now starts the trip without sharing. Escape is the same as 'Not now'. Focus moves into the dialog and returns to the
 // previously focused control when it closes.
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
@@ -63,16 +63,24 @@ export default function LocationConsentDialog({ onAllow, onNotNow }: LocationCon
         className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-800 p-5 shadow-xl focus:outline-none"
       >
         <h2 id={headingId} className="text-lg font-bold text-slate-800 dark:text-slate-100">
-          Share your live location during trips?
+          Share your live location for this trip?
         </h2>
         <div id={bodyId} className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-300">
           <p>
-            While a trip is in transit, your phone&apos;s location is sent at most once a minute to your agency,
-            the customer who booked the shipment, and TruckOpti platform admins, so they can see where the delivery is.
+            <span className="font-semibold text-slate-700 dark:text-slate-200">What is shared:</span> your phone&apos;s
+            position and speed, about once a minute.
           </p>
           <p>
-            It is sent only while the trip is in transit and stops when the trip ends.
-            You can turn this off at any time from the trip page.
+            <span className="font-semibold text-slate-700 dark:text-slate-200">Who sees it:</span> your agency, and the
+            customer who booked this shipment through its tracking link if it has one. TruckOpti platform admins can
+            also see it.
+          </p>
+          <p>
+            <span className="font-semibold text-slate-700 dark:text-slate-200">For how long:</span> only for this trip.
+            Sharing stops when the trip ends or when you tap Stop.
+          </p>
+          <p>
+            Tap <strong>Not now</strong> and the trip still starts, but nothing is shared.
           </p>
         </div>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-end">

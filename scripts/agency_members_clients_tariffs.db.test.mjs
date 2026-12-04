@@ -351,7 +351,7 @@ async function main() {
       agency_client_site_update: ['p_site_id', 'p_expected_version', 'p_patch'],
       agency_client_contact_create: ['p_agreement_id', 'p_full_name', 'p_phone', 'p_email', 'p_site_id', 'p_idempotency_key'],
       agency_client_contact_update: ['p_contact_id', 'p_expected_version', 'p_patch'],
-      agency_tariff_version_publish: ['p_agreement_id', 'p_origin', 'p_destination', 'p_rate_basis', 'p_rate_amount', 'p_effective_from', 'p_vehicle_type', 'p_effective_to', 'p_supersedes_version_id', 'p_idempotency_key'],
+      agency_tariff_version_publish: ['p_agreement_id', 'p_origin', 'p_destination', 'p_rate_basis', 'p_rate_amount', 'p_effective_from', 'p_vehicle_type', 'p_effective_to', 'p_supersedes_version_id', 'p_idempotency_key', 'p_origin_pincode', 'p_destination_pincode'],
       agency_driver_invitation_create: ['p_invited_phone', 'p_expires_in_days', 'p_idempotency_key'],
       agency_driver_invitation_revoke: ['p_invitation_id', 'p_expected_version'],
       agency_driver_invitation_accept: ['p_token'],

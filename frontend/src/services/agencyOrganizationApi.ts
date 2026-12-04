@@ -98,6 +98,9 @@ export interface TariffRow {
     agreement_id: string
     origin_label: string
     destination_label: string
+    /** Six-digit PIN codes of the rate, null when the rate matches by place name only. */
+    origin_pincode: string | null
+    destination_pincode: string | null
     vehicle_type: string | null
     rate_basis: RateBasis
     rate_amount: number
@@ -270,7 +273,7 @@ const AGREEMENT_COLUMNS = 'id,client_name,client_gstin,payment_terms_days,status
 const SITE_COLUMNS = 'id,agreement_id,site_kind,label,address_line,city,state,pincode,status,version,created_at'
 const CONTACT_COLUMNS = 'id,agreement_id,site_id,full_name,phone,email,status,version,created_at'
 const TARIFF_COLUMNS =
-    'id,agreement_id,origin_label,destination_label,vehicle_type,rate_basis,rate_amount,currency,effective_from,effective_to,version_no,supersedes_version_id,created_at'
+    'id,agreement_id,origin_label,destination_label,origin_pincode,destination_pincode,vehicle_type,rate_basis,rate_amount,currency,effective_from,effective_to,version_no,supersedes_version_id,created_at'
 
 const pickInvitation = (e: Envelope) => ({ invitation: e.invitation as InvitationRow | undefined })
 const pickMembership = (e: Envelope) => ({ membership: e.membership as MembershipRow | undefined })
@@ -443,6 +446,9 @@ export const agencyTariffApi = {
         effectiveFrom: string
         effectiveTo: string | null
         supersedesVersionId?: string | null
+        /** Optional six-digit PIN codes. Omitted when blank, so the call matches the pre-PIN signature. */
+        originPincode?: string | null
+        destinationPincode?: string | null
         idempotencyKey: string
     }) {
         // Fail fast with the server's own wording; the database remains the authority.
@@ -461,6 +467,8 @@ export const agencyTariffApi = {
                 p_effective_from: input.effectiveFrom,
                 ...(input.effectiveTo ? { p_effective_to: input.effectiveTo } : {}),
                 ...(input.supersedesVersionId ? { p_supersedes_version_id: input.supersedesVersionId } : {}),
+                ...(input.originPincode ? { p_origin_pincode: input.originPincode } : {}),
+                ...(input.destinationPincode ? { p_destination_pincode: input.destinationPincode } : {}),
                 p_idempotency_key: input.idempotencyKey,
             },
             'Failed to publish rate',

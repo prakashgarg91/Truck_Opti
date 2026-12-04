@@ -766,13 +766,13 @@ isOneToOne: false
                   ]
                 },"agency_tariff_versions": {
                   Row: {
-                    "agency_id": string,"agreement_id": string,"created_at": string,"created_by": string | null,"currency": string,"destination_key": string,"destination_label": string,"effective_from": string,"effective_to": string | null,"id": string,"idempotency_key": string,"origin_key": string,"origin_label": string,"rate_amount": number,"rate_basis": string,"supersedes_version_id": string | null,"vehicle_key": string,"vehicle_type": string | null,"version_no": number
+                    "agency_id": string,"agreement_id": string,"created_at": string,"created_by": string | null,"currency": string,"destination_key": string,"destination_label": string,"destination_pincode": string | null,"effective_from": string,"effective_to": string | null,"id": string,"idempotency_key": string,"origin_key": string,"origin_label": string,"origin_pincode": string | null,"rate_amount": number,"rate_basis": string,"supersedes_version_id": string | null,"vehicle_key": string,"vehicle_type": string | null,"version_no": number
                   }
                   Insert: {
-                    "agency_id": string,"agreement_id": string,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"destination_key": string,"destination_label": string,"effective_from": string,"effective_to"?: string | null,"id"?: string,"idempotency_key": string,"origin_key": string,"origin_label": string,"rate_amount": number,"rate_basis": string,"supersedes_version_id"?: string | null,"vehicle_key": string,"vehicle_type"?: string | null,"version_no": number
+                    "agency_id": string,"agreement_id": string,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"destination_key": string,"destination_label": string,"destination_pincode"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"idempotency_key": string,"origin_key": string,"origin_label": string,"origin_pincode"?: string | null,"rate_amount": number,"rate_basis": string,"supersedes_version_id"?: string | null,"vehicle_key": string,"vehicle_type"?: string | null,"version_no": number
                   }
                   Update: {
-                    "agency_id"?: string,"agreement_id"?: string,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"destination_key"?: string,"destination_label"?: string,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"idempotency_key"?: string,"origin_key"?: string,"origin_label"?: string,"rate_amount"?: number,"rate_basis"?: string,"supersedes_version_id"?: string | null,"vehicle_key"?: string,"vehicle_type"?: string | null,"version_no"?: number
+                    "agency_id"?: string,"agreement_id"?: string,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"destination_key"?: string,"destination_label"?: string,"destination_pincode"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"idempotency_key"?: string,"origin_key"?: string,"origin_label"?: string,"origin_pincode"?: string | null,"rate_amount"?: number,"rate_basis"?: string,"supersedes_version_id"?: string | null,"vehicle_key"?: string,"vehicle_type"?: string | null,"version_no"?: number
                   }
                   Relationships: [
                     {
@@ -2114,6 +2114,44 @@ isOneToOne: false
       referencedColumns: ["id", "agency_id"]
     }
                   ]
+                },"admin_sensitive_reveals": {
+                  Row: {
+                    "admin_id": string,"field": string,"id": string,"reason": string,"revealed_at": string,"subject_id": string,"subject_table": string
+                  }
+                  Insert: {
+                    "admin_id": string,"field": string,"id"?: string,"reason": string,"revealed_at"?: string,"subject_id": string,"subject_table": string
+                  }
+                  Update: {
+                    "admin_id"?: string,"field"?: string,"id"?: string,"reason"?: string,"revealed_at"?: string,"subject_id"?: string,"subject_table"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"driver_trip_location_consents": {
+                  Row: {
+                    "driver_id": string,"ended_at": string | null,"granted_at": string,"id": string,"job_id": string
+                  }
+                  Insert: {
+                    "driver_id": string,"ended_at"?: string | null,"granted_at"?: string,"id"?: string,"job_id": string
+                  }
+                  Update: {
+                    "driver_id"?: string,"ended_at"?: string | null,"granted_at"?: string,"id"?: string,"job_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "driver_trip_location_consents_driver_id_fkey"
+      columns: ["driver_id"]
+isOneToOne: false
+      referencedRelation: "drivers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "driver_trip_location_consents_job_id_fkey"
+      columns: ["job_id"]
+isOneToOne: false
+      referencedRelation: "job_offers"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2237,7 +2275,7 @@ isOneToOne: false
 { Args: { "p_agreement_id": string,"p_as_of": string,"p_destination": string,"p_origin": string,"p_vehicle_type": string }; Returns: Database["public"]["Tables"]["agency_tariff_versions"]["Row"][]
                            },
 "agency_tariff_version_publish":
-{ Args: { "p_agreement_id": string,"p_destination": string,"p_effective_from": string,"p_effective_to"?: string,"p_idempotency_key"?: string,"p_origin": string,"p_rate_amount": number,"p_rate_basis": string,"p_supersedes_version_id"?: string,"p_vehicle_type"?: string }; Returns: Json
+{ Args: { "p_agreement_id": string,"p_destination": string,"p_destination_pincode"?: string,"p_effective_from": string,"p_effective_to"?: string,"p_idempotency_key"?: string,"p_origin": string,"p_origin_pincode"?: string,"p_rate_amount": number,"p_rate_basis": string,"p_supersedes_version_id"?: string,"p_vehicle_type"?: string }; Returns: Json
                            },
 "agency_token_hash":
 { Args: { "p_token": string }; Returns: string
@@ -2597,6 +2635,15 @@ isOneToOne: false
                            },
 "agency_consignment_set_cartons":
 { Args: { "p_cartons": Json,"p_consignment_id": string,"p_expected_revision": number }; Returns: Json
+                           },
+"admin_reveal_sensitive_field":
+{ Args: { "p_field": string,"p_id": string,"p_reason": string,"p_table": string }; Returns: string
+                           },
+"driver_trip_location_agency_visible":
+{ Args: { "p_job_id": string }; Returns: boolean
+                           },
+"driver_trip_location_consent_active":
+{ Args: { "p_driver_id": string,"p_job_id": string }; Returns: boolean
                            }
           }
           Enums: {

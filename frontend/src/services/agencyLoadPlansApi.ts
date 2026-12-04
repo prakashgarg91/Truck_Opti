@@ -73,6 +73,9 @@ export interface TariffVersionRow {
     agreement_id: string
     origin_label: string
     destination_label: string
+    /** Six-digit PIN codes of the rate, null when the rate matches by place name only. */
+    origin_pincode: string | null
+    destination_pincode: string | null
     vehicle_type: string | null
     rate_basis: 'per_trip' | 'per_tonne' | 'per_km'
     rate_amount: number
@@ -408,7 +411,8 @@ async function readAll<T>(table: string, columns: string, fallback: string, orde
 
 const ORDER_COLUMNS = 'id,agreement_id,client_order_ref,status,version,created_at'
 const SITE_COLUMNS = 'id,agreement_id,label,city'
-const TARIFF_COLUMNS = 'id,agreement_id,origin_label,destination_label,vehicle_type,rate_basis,rate_amount,effective_from,effective_to'
+const TARIFF_COLUMNS =
+    'id,agreement_id,origin_label,destination_label,origin_pincode,destination_pincode,vehicle_type,rate_basis,rate_amount,effective_from,effective_to'
 const LINE_COLUMNS =
     'id,order_id,line_no,sku,description,quantity,unit,weight_per_unit_kg,length_m,width_m,height_m,pickup_site_id,drop_site_id,pickup_to,stackable,fragile'
 const TRUCK_COLUMNS =

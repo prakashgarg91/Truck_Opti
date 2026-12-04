@@ -55,6 +55,7 @@ export interface TripLive {
 
 export type TrackingErrorCode =
     | 'not_assigned'
+    | 'location_consent_required'
     | 'not_found'
     | 'agency_not_operational'
     | 'job_not_active'
@@ -88,6 +89,7 @@ export type TripLiveResult = ({ ok: true } & TripLive) | Refusal
 
 const ERROR_MESSAGES: Readonly<Record<Exclude<TrackingErrorCode, 'unknown'>, string>> = Object.freeze({
     not_assigned: 'You are not the driver assigned to this job.',
+    location_consent_required: 'Location sharing is not on for this trip. Allow it on the trip page to share.',
     not_found: 'This trip or incident could not be found. Reload to continue.',
     agency_not_operational: 'Your agency is not active right now, so this cannot be saved.',
     job_not_active: 'This job is no longer active, so location updates are closed.',

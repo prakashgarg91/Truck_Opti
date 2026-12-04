@@ -567,6 +567,8 @@ async function main() {
 
   await gatedCase('T31. the id handed back is accepted by tracking_ping_record (same caller)', async () => {
     const s = await scenario({ jobDriver: dA, offerDriver: dA, jobStatus: 'in_transit' })
+    // Opt-in per trip (issue #53): the driver has allowed sharing for this trip.
+    await su(`INSERT INTO public.driver_trip_location_consents (job_id, driver_id) VALUES ($1, $2)`, [s.offer, dA])
     const r = await callAs(uA, s.offer)
     const ping = await asActor(uA, async () =>
       parseJson((await db.query(`SELECT public.tracking_ping_record($1::uuid, 19.07, 72.87, 30, now()) AS r`, [r.job_id])).rows[0].r)

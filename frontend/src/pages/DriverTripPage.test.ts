@@ -23,6 +23,9 @@ const h = vi.hoisted(() => ({
     resolveAgencyJobId: vi.fn(),
     sendPing: vi.fn(),
     upsertLocation: vi.fn(),
+    hasActiveTripConsent: vi.fn(),
+    grantTripConsent: vi.fn(),
+    endTripConsent: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({
@@ -60,6 +63,9 @@ vi.mock('../services/driverTrackingApi', () => ({
     driverTrackingApi: {
         resolveAgencyJobId: h.resolveAgencyJobId,
         sendPing: h.sendPing,
+        hasActiveTripConsent: h.hasActiveTripConsent,
+        grantTripConsent: h.grantTripConsent,
+        endTripConsent: h.endTripConsent,
     },
 }))
 
@@ -72,7 +78,6 @@ vi.mock('../stores/authStore', () => ({
 }))
 
 import DriverTripPage from './DriverTripPage'
-import { clearLocationConsent, getLocationConsent, setLocationConsent } from '../lib/locationConsent'
 
 const DRIVER = {
     id: 'driver-1',
@@ -164,8 +169,8 @@ async function clickButton(matcher: RegExp): Promise<void> {
 describe('DriverTripPage refresh states and a11y', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        // Fixture: the driver has already allowed in-transit sharing, so these geolocation-path tests keep their meaning.
-        setLocationConsent('granted')
+        // Fixture: this trip already has an open consent, so the geolocation-path tests keep their meaning.
+        h.hasActiveTripConsent.mockResolvedValue(true)
         h.getByUserId.mockResolvedValue(DRIVER)
         h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
         h.persistRpc.mockResolvedValue({ data: null, error: null })
@@ -274,6 +279,9 @@ describe('DriverTripPage refresh states and a11y', () => {
         await waitFor(() => (view.textContent || '').includes('Start Journey'), 'loading photo step')
         await clickButton(/Start Journey/)
 
+        // Start Journey asks the consent question first; Not now still attempts the trip start.
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent question')
+        await clickButton(/^Not now$/)
         await waitFor(() => (view.textContent || '').includes('Incorrect OTP. 2 attempts remaining.'), 'inline OTP rejection')
         expect(h.toastError).toHaveBeenCalledWith('Incorrect OTP. 2 attempts remaining.')
         // Back on the pickup OTP step, input cleared, marked invalid.
@@ -293,14 +301,13 @@ describe('DriverTripPage refresh states and a11y', () => {
         expect(view.textContent || '').toContain('Attention needed')
     })
 
-    it('in-transit names the customer, agency and platform admins as the live-location audience', async () => {
+    it('in-transit says the live location is shared for this trip only', async () => {
         h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
         const view = await mountPage()
 
         await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
         const text = view.textContent || ''
-        expect(text).toContain('Your location is shared with the customer, your agency and platform admins while the journey is in progress.')
-        expect(text).not.toContain('Your location is shared with the customer while the journey is in progress.')
+        expect(text).toContain('Your live location is being shared for this trip. It stops when the trip ends or when you tap Stop.')
     })
 
     it('the delivery OTP step labels its own 4-digit input', async () => {
@@ -479,8 +486,10 @@ describe('DriverTripPage load error state', () => {
     })
 })
 
-// Automatic in-transit sharing needs the driver's own answer first (per device).
-describe('DriverTripPage in-transit location consent', () => {
+// Opt-in per trip (issue #53): the consent question comes when the trip starts. Allow records consent for that
+// job and only then starts sharing; Not now starts the trip without sharing. No location permission is requested
+// before Allow.
+describe('DriverTripPage per-trip location consent', () => {
     const OFF_MESSAGE = 'Live location sharing is off. Your customer will not see where you are. You can turn it on below.'
     type PositionCb = (p: unknown) => void
     const getCurrentPosition = vi.fn()
@@ -490,15 +499,29 @@ describe('DriverTripPage in-transit location consent', () => {
         coords: { latitude: 19.07, longitude: 72.87, speed: 10, accuracy: 5, heading: null },
         timestamp: Date.UTC(2026, 10, 30, 6, 0, 0),
     }
+    const LOADED_PHOTO = 'https://localhost.invalid/storage/v1/object/sign/trip-photos/l.jpg'
+    const IN_TRANSIT_RESULT = {
+        data: {
+            job_offer_id: 'job-1', status: 'in_transit',
+            pickup_arrived_at: null, journey_started_at: '2026-11-30T06:00:00Z', delivery_arrived_at: null,
+            delivered_at: null, photo_loading_url: LOADED_PHOTO, photo_delivery_url: null,
+            total_trips: 3, result_code: 'OK', otp_attempts_remaining: null,
+        },
+        error: null,
+    }
 
     beforeEach(() => {
         vi.clearAllMocks()
-        clearLocationConsent()
         Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition, watchPosition, clearWatch } })
         h.getByUserId.mockResolvedValue(DRIVER)
-        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
         h.persistRpc.mockResolvedValue({ data: null, error: null })
         h.upsertLocation.mockResolvedValue(undefined)
+        h.hasActiveTripConsent.mockResolvedValue(false)
+        h.grantTripConsent.mockResolvedValue(true)
+        h.endTripConsent.mockResolvedValue(true)
+        h.resolveAgencyJobId.mockResolvedValue('agency-job-1')
+        h.sendPing.mockResolvedValue({ kind: 'ok' })
     })
 
     afterEach(async () => {
@@ -508,91 +531,175 @@ describe('DriverTripPage in-transit location consent', () => {
         }
         container?.remove()
         container = null
-        clearLocationConsent()
         delete (navigator as unknown as Record<string, unknown>).geolocation
     })
 
-    it('unknown consent shows the dialog on entering transit and never calls geolocation', async () => {
+    /** Drives the journey to the Start Journey button: pickup OTP entered, loading photo already on file. */
+    async function reachStartJourney(): Promise<HTMLElement> {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('pickup_arrived', { photo_loading_url: LOADED_PHOTO }))
+        h.persistRpc.mockResolvedValue(IN_TRANSIT_RESULT)
         const view = await mountPage()
+        await waitFor(() => !!view.querySelector('#pickup-otp-input'), 'pickup otp step')
+        await act(async () => {
+            setInputValue(view.querySelector('#pickup-otp-input') as HTMLInputElement, '1234')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await clickButton(/Verify OTP/)
+        await waitFor(() => (view.textContent || '').includes('Start Journey'), 'start journey button')
+        return view
+    }
+
+    function dialogText(view: HTMLElement): string {
+        return (view.querySelector('[role="dialog"]') as HTMLElement | null)?.textContent || ''
+    }
+
+    it('Start Journey asks the consent question first; the trip does not move and no location is read', async () => {
+        const view = await reachStartJourney()
+        await clickButton(/Start Journey/)
         await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
-        expect(view.textContent || '').toContain('Share your live location during trips?')
+
+        expect(dialogText(view)).toContain('Share your live location for this trip?')
+        expect(dialogText(view)).toContain('only for this trip')
+        expect(h.persistRpc).not.toHaveBeenCalled()
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
         expect(getCurrentPosition).not.toHaveBeenCalled()
         expect(watchPosition).not.toHaveBeenCalled()
-        expect(h.upsertLocation).not.toHaveBeenCalled()
-        expect(getLocationConsent()).toBe('unknown')
+        expect(h.resolveAgencyJobId).not.toHaveBeenCalled()
     })
 
-    it('Allow stores granted, starts geolocation and upserts the driver position', async () => {
-        const view = await mountPage()
+    it('Allow starts the trip, records consent for this job after the trip started, then starts sharing', async () => {
+        const view = await reachStartJourney()
+        await clickButton(/Start Journey/)
         await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
         await clickButton(/^Allow$/)
-        await waitFor(() => !view.querySelector('[role="dialog"]'), 'dialog closed')
+        await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
 
-        expect(getLocationConsent()).toBe('granted')
+        expect(h.persistRpc).toHaveBeenCalledTimes(1)
+        expect(h.grantTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(h.persistRpc.mock.invocationCallOrder[0]).toBeLessThan(h.grantTripConsent.mock.invocationCallOrder[0])
         expect(getCurrentPosition).toHaveBeenCalledTimes(1)
-        expect(watchPosition).toHaveBeenCalledTimes(1)
+        expect(watchPosition).toHaveBeenCalled()
+        expect(h.resolveAgencyJobId).toHaveBeenCalledWith('job-1')
+
         const onSuccess = getCurrentPosition.mock.calls[0][0] as PositionCb
         await act(async () => {
             onSuccess(position)
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
-        expect(h.upsertLocation).toHaveBeenCalledWith(expect.objectContaining({ driver_id: 'driver-1', lat: 19.07, lng: 72.87 }))
-        expect(view.textContent || '').toContain('Live location is being shared with the customer, your agency and platform admins.')
+        expect(h.upsertLocation).toHaveBeenCalledWith(
+            expect.objectContaining({ driver_id: 'driver-1', consent_job_id: 'job-1', lat: 19.07, lng: 72.87 })
+        )
+        expect(view.textContent || '').toContain('Live location is being shared for this trip.')
     })
 
-    it('Not now stores declined, never starts geolocation and shows the off message', async () => {
-        const view = await mountPage()
+    it('Not now starts the trip without recording consent or touching location', async () => {
+        const view = await reachStartJourney()
+        await clickButton(/Start Journey/)
         await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
         await clickButton(/^Not now$/)
+        await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
         await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
 
-        expect(getLocationConsent()).toBe('declined')
+        expect(h.persistRpc).toHaveBeenCalledTimes(1)
         expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
         expect(getCurrentPosition).not.toHaveBeenCalled()
         expect(watchPosition).not.toHaveBeenCalled()
         expect(h.upsertLocation).not.toHaveBeenCalled()
+        expect(h.resolveAgencyJobId).not.toHaveBeenCalled()
     })
 
-    it('declined stays declined on remount, and the turn-on control re-opens the dialog', async () => {
-        setLocationConsent('declined')
+    it('a trip that does not start records nothing and shares nothing', async () => {
+        const view = await reachStartJourney()
+        // Set after the journey is reached, so this refusal is the one the start attempt sees.
+        h.persistRpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+        await clickButton(/Start Journey/)
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Allow$/)
+        await waitFor(() => !view.querySelector('[role="dialog"]'), 'dialog closed')
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+
+        expect(h.persistRpc).toHaveBeenCalledTimes(1)
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+    })
+
+    it('when the consent cannot be saved the trip keeps running with sharing off and says so', async () => {
+        h.grantTripConsent.mockResolvedValue(false)
+        const view = await reachStartJourney()
+        await clickButton(/Start Journey/)
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Allow$/)
+        await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
+
+        expect(h.grantTripConsent).toHaveBeenCalledTimes(1)
+        expect(h.toastError).toHaveBeenCalledWith(expect.stringContaining('could not be turned on'))
+        expect(watchPosition).not.toHaveBeenCalled()
+        expect(view.textContent || '').toContain('Your live location is not being shared for this trip.')
+    })
+
+    it('mid-trip: Share live location for this trip asks first and only Allow starts sharing', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
         const view = await mountPage()
-        await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
-        expect(view.querySelector('[role="dialog"]')).toBeNull()
-        expect(getCurrentPosition).not.toHaveBeenCalled()
+        await clickButton(/^Share live location for this trip$/)
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
 
-        await act(async () => root!.unmount())
-        root = null
-        container?.remove()
-        container = null
-
-        const again = await mountPage()
-        await waitFor(() => (again.textContent || '').includes(OFF_MESSAGE), 'off message after remount')
-        expect(again.querySelector('[role="dialog"]')).toBeNull()
-        expect(getCurrentPosition).not.toHaveBeenCalled()
-
-        await clickButton(/^Turn on live location sharing$/)
-        await waitFor(() => !!again.querySelector('[role="dialog"]'), 'dialog re-opened')
+        await clickButton(/^Allow$/)
+        await waitFor(() => watchPosition.mock.calls.length > 0, 'watch started')
+        expect(h.grantTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(h.persistRpc).not.toHaveBeenCalled()
     })
 
-    it('Stop sharing stores declined, clears the watch and shows the off message', async () => {
-        setLocationConsent('granted')
+    it('mid-trip Not now changes nothing: no consent, no watch', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        const view = await mountPage()
+        await clickButton(/^Share live location for this trip$/)
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Not now$/)
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
+    })
+
+    it('a consent still open for this trip resumes sharing after a reload, without asking again', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        h.hasActiveTripConsent.mockResolvedValue(true)
+        const view = await mountPage()
+        await waitFor(() => watchPosition.mock.calls.length > 0, 'watch resumed')
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
+        expect(h.hasActiveTripConsent).toHaveBeenCalledWith('job-1')
+    })
+
+    it('Stop ends the consent for this trip, clears the watch and shows the off message', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        h.hasActiveTripConsent.mockResolvedValue(true)
         const view = await mountPage()
         await waitFor(() => watchPosition.mock.calls.length > 0, 'watch started')
         await clickButton(/^Stop sharing live location$/)
 
         expect(clearWatch).toHaveBeenCalledWith(7)
-        expect(getLocationConsent()).toBe('declined')
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
         await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
         expect(view.querySelector('[role="dialog"]')).toBeNull()
     })
 })
 
-// Opt-in agency location sharing with a mocked Geolocation.
+// Opt-in agency location sharing with a mocked Geolocation. The switch is offered only once the trip is underway,
+// and turning it on asks the consent question first.
 describe('DriverTripPage agency location sharing', () => {
     type PositionCb = (p: unknown) => void
     type ErrorCb = (e: { code: number }) => void
-    let onPosition: PositionCb | null = null
-    let onError: ErrorCb | null = null
+    // Both the page GPS loop and the agency loop register watchers; emit to every registered callback.
+    let successCbs: PositionCb[] = []
+    let errorCbs: ErrorCb[] = []
+    const emitPosition = (p: unknown) => successCbs.forEach((cb) => cb(p))
+    const emitError = (e: { code: number }) => errorCbs.forEach((cb) => cb(e))
     const watchPosition = vi.fn()
     const clearWatch = vi.fn()
 
@@ -603,12 +710,16 @@ describe('DriverTripPage agency location sharing', () => {
 
     const toggle = () => (container as HTMLElement).querySelector('[role="switch"]') as HTMLButtonElement
 
+    /** Switch on, the consent dialog asks, Allow starts sharing for this trip. */
     async function turnOn(view: HTMLElement): Promise<void> {
         await waitFor(() => !!view.querySelector('[role="switch"]'), 'sharing toggle')
         await act(async () => {
             toggle().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Allow$/)
+        await waitFor(() => watchPosition.mock.calls.length > 0, 'sharing started')
     }
 
     function setGeolocation(value: unknown) {
@@ -617,17 +728,20 @@ describe('DriverTripPage agency location sharing', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
-        onPosition = null
-        onError = null
+        successCbs = []
+        errorCbs = []
         watchPosition.mockImplementation((ok: PositionCb, err: ErrorCb) => {
-            onPosition = ok
-            onError = err
+            successCbs.push(ok)
+            errorCbs.push(err)
             return 7
         })
         setGeolocation({ watchPosition, clearWatch, getCurrentPosition: vi.fn() })
         h.getByUserId.mockResolvedValue(DRIVER)
-        h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
         h.persistRpc.mockResolvedValue({ data: null, error: null })
+        h.hasActiveTripConsent.mockResolvedValue(false)
+        h.grantTripConsent.mockResolvedValue(true)
+        h.endTripConsent.mockResolvedValue(true)
         h.resolveAgencyJobId.mockResolvedValue('agency-job-1')
         h.sendPing.mockResolvedValue({ kind: 'ok' })
     })
@@ -650,30 +764,34 @@ describe('DriverTripPage agency location sharing', () => {
         expect(toggle().getAttribute('aria-checked')).toBe('false')
         expect(toggle().className).toContain('min-h-[44px]')
         const text = view.textContent || ''
-        expect(text).toContain('position and speed')
-        expect(text).toContain('only during this trip')
-        expect(text).toContain('Shares your position and speed with your agency')
-        expect(text).toContain('Separately, your live position is shared with the customer, your agency and platform admins')
-        expect(text).not.toContain('only your agency can see it')
+        expect(text).toContain('Shares your position and speed with your agency for this trip only, after you tap Allow.')
+        expect(text).toContain('It stops when the trip ends or when you tap Stop.')
         expect(text).not.toContain('Sharing location')
         expect(watchPosition).not.toHaveBeenCalled()
         expect(h.resolveAgencyJobId).not.toHaveBeenCalled()
         expect(h.sendPing).not.toHaveBeenCalled()
     })
 
-    it('turning it on asks for location, shows the indicator and Stop, and sends the position with its own timestamp', async () => {
+    it('the sharing card is not offered before the trip starts', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('Navigate to Pickup'), 'navigate step')
+        expect(toggle()).toBeNull()
+    })
+
+    it('turning it on asks first, then shows the indicator and Stop, and sends the position with its own timestamp', async () => {
         const view = await mountPage()
         await turnOn(view)
 
+        expect(h.grantTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
         expect(h.resolveAgencyJobId).toHaveBeenCalledWith('job-1')
-        expect(watchPosition).toHaveBeenCalledTimes(1)
         expect(toggle().getAttribute('aria-checked')).toBe('true')
         expect(view.textContent || '').toContain('Sharing location')
         expect(Array.from(view.querySelectorAll('button')).some((b) => /^Stop$/.test(b.textContent || ''))).toBe(true)
 
         const ts = Date.UTC(2026, 10, 18, 6, 30, 0)
         await act(async () => {
-            onPosition!(position(ts, 10))
+            emitPosition(position(ts, 10))
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(h.sendPing).toHaveBeenCalledTimes(1)
@@ -691,19 +809,20 @@ describe('DriverTripPage agency location sharing', () => {
         const base = Date.UTC(2026, 10, 18, 6, 30, 0)
         for (let i = 0; i < 5; i++) {
             await act(async () => {
-                onPosition!(position(base + i * 3000))
+                emitPosition(position(base + i * 3000))
                 await new Promise((resolve) => setTimeout(resolve, 0))
             })
         }
         expect(h.sendPing).toHaveBeenCalledTimes(1)
     })
 
-    it('Stop ends sharing, clears the watch and hides the indicator', async () => {
+    it('Stop ends sharing, ends the consent, clears the watch and hides the indicator', async () => {
         const view = await mountPage()
         await turnOn(view)
         await clickButton(/^Stop$/)
 
         expect(clearWatch).toHaveBeenCalledWith(7)
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
         expect(toggle().getAttribute('aria-checked')).toBe('false')
         expect(view.textContent || '').not.toContain('Sharing location')
     })
@@ -717,15 +836,16 @@ describe('DriverTripPage agency location sharing', () => {
         expect(clearWatch).toHaveBeenCalledWith(7)
     })
 
-    it('a blocked permission ends sharing calmly with a plain message', async () => {
+    it('a blocked permission ends sharing calmly, closes the consent and says so', async () => {
         const view = await mountPage()
         await turnOn(view)
         await act(async () => {
-            onError!({ code: 1 })
+            emitError({ code: 1 })
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(view.textContent || '').toContain('Location permission is blocked')
         expect(toggle().getAttribute('aria-checked')).toBe('false')
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
         expect(h.sendPing).not.toHaveBeenCalled()
         expect(clearWatch).toHaveBeenCalled()
     })
@@ -734,33 +854,39 @@ describe('DriverTripPage agency location sharing', () => {
         const view = await mountPage()
         await turnOn(view)
         await act(async () => {
-            onError!({ code: 3 })
+            emitError({ code: 3 })
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(view.textContent || '').toContain('Still waiting for a GPS signal')
         expect(toggle().getAttribute('aria-checked')).toBe('true')
         await act(async () => {
-            onError!({ code: 2 })
+            emitError({ code: 2 })
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(view.textContent || '').toContain('Your location is not available right now')
         expect(toggle().getAttribute('aria-checked')).toBe('true')
     })
 
-    it('when the agency job cannot be resolved the driver is never prompted for location', async () => {
+    it('when the agency job cannot be resolved sharing for this trip is turned off and the consent closes', async () => {
         h.resolveAgencyJobId.mockResolvedValue(null)
         const view = await mountPage()
         await turnOn(view)
         await waitFor(() => (view.textContent || '').includes('not available for this trip'), 'unavailable message')
-        expect(watchPosition).not.toHaveBeenCalled()
-        expect(toggle().getAttribute('aria-checked')).toBe('false')
+        await waitFor(() => toggle().getAttribute('aria-checked') === 'false', 'switch off')
+        expect(h.sendPing).not.toHaveBeenCalled()
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
     })
 
-    it('a browser without geolocation says so and does not start', async () => {
+    it('a browser without geolocation says so and does not start the agency loop', async () => {
         setGeolocation(undefined)
         const view = await mountPage()
-        await turnOn(view)
-        expect(view.textContent || '').toContain('cannot share location')
+        await waitFor(() => !!view.querySelector('[role="switch"]'), 'sharing toggle')
+        await act(async () => {
+            toggle().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await clickButton(/^Allow$/)
+        await waitFor(() => (view.textContent || '').includes('cannot share location'), 'unsupported message')
         expect(h.resolveAgencyJobId).not.toHaveBeenCalled()
     })
 
@@ -769,7 +895,7 @@ describe('DriverTripPage agency location sharing', () => {
         const view = await mountPage()
         await turnOn(view)
         await act(async () => {
-            onPosition!(position(Date.UTC(2026, 10, 18, 6, 30, 0)))
+            emitPosition(position(Date.UTC(2026, 10, 18, 6, 30, 0)))
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(view.textContent || '').toContain('no longer active')
@@ -803,5 +929,6 @@ describe('DriverTripPage agency location sharing', () => {
 
         await waitFor(() => (container as HTMLElement).querySelector('[data-testid="dashboard-probe"]') !== null, 'navigation after delivery')
         expect(clearWatch).toHaveBeenCalledWith(7)
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
     })
 })

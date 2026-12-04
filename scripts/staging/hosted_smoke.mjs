@@ -555,7 +555,7 @@ async function run() {
     S.employed = true
   })
   await check('job-fixture-read', 'owner can read the seeded job fixture', async () => {
-    const j = await get(tok('OWNER'), `agency_jobs?id=eq.${U.SMOKE_JOB_ID}&select=id,status,driver_id`)
+    const j = await get(tok('OWNER'), `agency_jobs?id=eq.${U.SMOKE_JOB_ID}&select=id,status,driver_id,shipment_id`)
     must(j.status === 200, describe(j))
     if (!j.json?.length) return { skip: 'job fixture not seeded (seed step 7 failed)' }
     S.job = j.json[0]
@@ -571,9 +571,24 @@ async function run() {
   await check('tracking-ping', 'driver tracking_ping_record (real ping on the assigned job)', async () => {
     need(S.job, 'no job fixture')
     need(S.employed, 'driver not employed')
+    // Opt-in per trip (#53): a ping needs an open consent on the driver's trip offer for this shipment.
+    const offers = await get(tok('DRIVER'), `job_offers?shipment_id=eq.${S.job.shipment_id}&select=id,driver_id,status`)
+    const offer = Array.isArray(offers.json) ? offers.json.find((o) => ['accepted', 'pickup_arrived', 'in_transit', 'delivery_arrived'].includes(o.status)) : null
+    if (offer) {
+      const open = await get(tok('DRIVER'), `driver_trip_location_consents?job_id=eq.${offer.id}&ended_at=is.null&select=id`)
+      if (!(open.status === 200 && open.json?.length)) {
+        const g = await http('POST', '/rest/v1/driver_trip_location_consents', { token: tok('DRIVER'), body: { job_id: offer.id, driver_id: offer.driver_id } })
+        must(g.status >= 200 && g.status < 300, 'consent grant: ' + describe(g))
+      }
+    }
     const r = await rpc(tok('DRIVER'), 'tracking_ping_record', {
       p_job_id: U.SMOKE_JOB_ID, p_lat: 18.52, p_lng: 73.8567, p_speed_kmph: 42, p_recorded_at: new Date().toISOString(),
     })
+    if (!offer) {
+      // Legacy fixture: assigned before trip offers existed, so there is no trip to consent on. The gate must refuse.
+      must(r.status === 200 && r.json?.ok === false && r.json?.error === 'location_consent_required', 'legacy job without offer was not refused: ' + describe(r))
+      return { skip: 'job has no trip offer (assigned before #75); consent gate refused the ping as designed' }
+    }
     must(okEnv(r) && r.json?.ok === true, describe(r))
     return describe(r)
   })

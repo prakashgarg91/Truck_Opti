@@ -292,8 +292,8 @@ export default function AgencyQuotePage() {
         </div>
 
         <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold text-slate-800 dark:text-slate-200">Place names as written on the rate card (optional)</legend>
-          <p className="text-xs text-slate-600 dark:text-slate-400">Rates match a city or label. Add the name if the rate card uses one instead of the PIN code.</p>
+          <legend className="text-sm font-semibold text-slate-800 dark:text-slate-200">Fallback place names (optional)</legend>
+          <p className="text-xs text-slate-600 dark:text-slate-400">Used only when no rate matches by PIN code. Enter the place name as the rate card writes it.</p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="quote-pickup-name" className="block text-sm font-medium text-slate-800 dark:text-slate-200">Pickup place name</label>

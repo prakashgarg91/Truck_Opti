@@ -18,6 +18,7 @@ import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
 import { useTruckCatalog } from '../lib/truckCatalog'
+import SensitiveField from '../components/admin/SensitiveField'
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
@@ -50,10 +51,20 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between items-start gap-4 py-2.5 border-b border-slate-100 dark:border-slate-700/50 last:border-0">
       <p className="text-sm text-slate-500 dark:text-slate-400 flex-shrink-0">{label}</p>
-      <p className="text-sm font-medium text-slate-800 dark:text-slate-200 text-right break-all">
+      <div className="text-sm font-medium text-slate-800 dark:text-slate-200 text-right break-all">
         {value || <span className="text-slate-300 dark:text-slate-600 italic">Not provided</span>}
-      </p>
+      </div>
     </div>
+  )
+}
+
+/** Sensitive driver field: masked by the server, with an audited Reveal when a value exists. */
+function SensitiveRow({ label, field, value, driverId }: { label: string; field: string; value: string | null; driverId: string }) {
+  return (
+    <InfoRow
+      label={label}
+      value={value ? <SensitiveField label={label} table="drivers" subjectId={driverId} field={field} maskedValue={value} /> : null}
+    />
   )
 }
 
@@ -734,7 +745,7 @@ export default function DriverDetailPage() {
           <InfoRow label="Full Name" value={driver.full_name} />
           <InfoRow label="Phone" value={driver.phone} />
           <InfoRow label="Aadhaar (last 4)" value={driver.aadhaar_last4 ? `****${driver.aadhaar_last4}` : null} />
-          <InfoRow label="PAN" value={driver.pan_number} />
+          <SensitiveRow label="PAN" field="pan_number" value={driver.pan_number} driverId={driver.id} />
           <InfoRow label="Date of Birth" value={driver.date_of_birth ? new Date(driver.date_of_birth).toLocaleDateString('en-IN') : null} />
           <InfoRow label="Home City" value={driver.home_city} />
           <InfoRow label="Registered" value={<><Calendar size={12} className="inline mr-1" />{new Date(driver.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</>} />
@@ -749,7 +760,7 @@ export default function DriverDetailPage() {
           <InfoRow label="Vehicle Type" value={vehicleTypeLabel(driver.vehicle_type)} />
           <InfoRow label="Capacity" value={driver.vehicle_capacity ? `${driver.vehicle_capacity} tonnes` : null} />
           <InfoRow label="RC Number" value={driver.rc_number} />
-          <InfoRow label="License Number" value={driver.license_number} />
+          <SensitiveRow label="License Number" field="license_number" value={driver.license_number} driverId={driver.id} />
         </div>
 
         {/* Documents */}
@@ -790,9 +801,9 @@ export default function DriverDetailPage() {
             <CreditCard size={16} className="text-blue-500" />
             Payment Details
           </h3>
-          <InfoRow label="Bank Account" value={driver.bank_account} />
-          <InfoRow label="IFSC Code" value={driver.ifsc_code} />
-          <InfoRow label="UPI ID" value={driver.upi_id} />
+          <SensitiveRow label="Bank Account" field="bank_account" value={driver.bank_account} driverId={driver.id} />
+          <SensitiveRow label="IFSC Code" field="ifsc_code" value={driver.ifsc_code} driverId={driver.id} />
+          <SensitiveRow label="UPI ID" field="upi_id" value={driver.upi_id} driverId={driver.id} />
         </div>
 
         {/* Admin info */}

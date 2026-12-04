@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 // Device GPS for the driver trip page. On the Android app the Capacitor
 // Geolocation plugin is used (it runs the native runtime permission prompt);
 // on the web the browser's navigator.geolocation is used unchanged. Callers
-// stay gated by the driver's location consent (lib/locationConsent).
+// stay gated by the driver's per-trip location consent (lib/tripLocationConsent).
 
 export const LOCATION_PERMISSION_CODE_DENIED = 1
 export const LOCATION_PERMISSION_CODE_UNAVAILABLE = 2

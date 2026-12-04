@@ -7,6 +7,7 @@ import {
   RequestError,
   requireAdminContext,
 } from '../_shared/portal-auth.ts'
+import { maskAgencyRow } from '../_shared/sensitive-mask.ts'
 
 type AgencyStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
 
@@ -195,7 +196,7 @@ serve(async (req) => {
       const fetched = agenciesRes.data ?? []
 
       return jsonResponse({
-        agencies: fetched.slice(0, LIST_ROW_CAP),
+        agencies: fetched.slice(0, LIST_ROW_CAP).map(maskAgencyRow),
         counts,
         has_more: fetched.length > LIST_ROW_CAP,
       })
@@ -217,7 +218,7 @@ serve(async (req) => {
         }),
       )
 
-      return jsonResponse({ agency })
+      return jsonResponse({ agency: maskAgencyRow(agency) })
     }
 
     if (body.action === 'reject') {
@@ -233,7 +234,7 @@ serve(async (req) => {
         }),
       )
 
-      return jsonResponse({ agency })
+      return jsonResponse({ agency: maskAgencyRow(agency) })
     }
 
     const agency = await transitionAgency(
@@ -245,7 +246,7 @@ serve(async (req) => {
       () => ({ status: 'suspended' }),
     )
 
-    return jsonResponse({ agency })
+    return jsonResponse({ agency: maskAgencyRow(agency) })
   } catch (error) {
     return handleRequestError('admin-portal-agencies', error)
   }

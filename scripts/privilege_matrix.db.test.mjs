@@ -85,6 +85,10 @@ const AUTHENTICATED_RPC = [
   'agency_member_has_scope', 'agency_payroll_caller_driver_ids', 'agency_vehicle_allocation_eligible',
   'driver_is_assigned_to_agency', 'resolve_caller_agency_for_scopes', 'resolve_caller_agency_id',
   'shipment_accepts_agency_jobs', 'tracking_caller_driver_ids',
+  // driver trip location consent (issue #53): gate and agency-visibility helpers used by policies (20261204030000)
+  'driver_trip_location_consent_active', 'driver_trip_location_agency_visible',
+  // P1-5 admin sensitive-field reveal (20261204020000): admin-only via is_admin_user(auth.uid()), reason required, audited
+  'admin_reveal_sensitive_field',
 ]
 
 /** Non-trigger functions that must NOT be executable by anon, authenticated or PUBLIC (service_role only). */
@@ -118,6 +122,7 @@ const TRIGGER_FN = [
   'subscription_invoice_counters_guard', 'subscription_ledger_append_only', 'subscription_ledger_number_guard',
   'subscriptions_guard_update', 'tracking_pings_immutable', 'guard_transport_agency_rows',
   'set_shipment_document_numbers', 'guard_driver_protected_columns', 'guard_user_self_writes',
+  'admin_sensitive_reveals_block_mutation', // P1-5 audit table append-only guard (20261204020000)
 ]
 
 /** Internal, no grant to any API role at all. */

@@ -14,6 +14,23 @@ import { logger } from '../utils/logger'
  * "sharing not available for this trip" and never guesses.
  */
 
+type ConsentResult = { data: unknown; error: { message?: string } | null }
+
+/** Loose query builder for driver_trip_location_consents (not in the generated database types). */
+type ConsentBuilder = PromiseLike<ConsentResult> & {
+    select: (columns: string) => ConsentBuilder
+    insert: (row: Record<string, unknown>) => ConsentBuilder
+    update: (row: Record<string, unknown>) => ConsentBuilder
+    eq: (column: string, value: string) => ConsentBuilder
+    is: (column: string, value: null) => ConsentBuilder
+    limit: (count: number) => ConsentBuilder
+}
+
+function consentTable(): ConsentBuilder {
+    // Called as a client method (the client relies on `this`).
+    return (supabase as unknown as { from: (table: string) => ConsentBuilder }).from('driver_trip_location_consents')
+}
+
 type RpcClient = {
     rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>
 }
@@ -39,6 +56,48 @@ export const driverTrackingApi = {
         } catch (error) {
             logger.error('[driverTrackingApi] agency job lookup failed', error)
             return null
+        }
+    },
+
+    /**
+     * True when this trip has an open consent row. RLS limits rows to the signed-in driver's own trips.
+     * Any failure reads as false: the page then shows sharing as off.
+     */
+    async hasActiveTripConsent(offerId: string): Promise<boolean> {
+        try {
+            const { data, error } = await consentTable().select('id').eq('job_id', offerId).is('ended_at', null).limit(1)
+            return !error && Array.isArray(data) && data.length > 0
+        } catch (error) {
+            logger.error('[driverTrackingApi] consent lookup failed', error)
+            return false
+        }
+    },
+
+    /** Stores the driver's Allow for this trip. Returns false when it could not be saved. */
+    async grantTripConsent(offerId: string, driverId: string): Promise<boolean> {
+        try {
+            const { error } = await consentTable().insert({ job_id: offerId, driver_id: driverId })
+            if (error) logger.error('[driverTrackingApi] consent grant refused', error)
+            return !error
+        } catch (error) {
+            logger.error('[driverTrackingApi] consent grant failed', error)
+            return false
+        }
+    },
+
+    /** Ends the open consent for this trip (Stop, or the trip reached a terminal status). Never throws. */
+    async endTripConsent(offerId: string, driverId: string): Promise<boolean> {
+        try {
+            const { error } = await consentTable()
+                .update({ ended_at: new Date().toISOString() })
+                .eq('job_id', offerId)
+                .eq('driver_id', driverId)
+                .is('ended_at', null)
+            if (error) logger.error('[driverTrackingApi] consent end refused', error)
+            return !error
+        } catch (error) {
+            logger.error('[driverTrackingApi] consent end failed', error)
+            return false
         }
     },
 
