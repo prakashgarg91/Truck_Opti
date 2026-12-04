@@ -23,7 +23,9 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const FORBIDDEN_REFS = ['ydkhgclfjdksicpwqzmw', 'jbxncejtcbpcronndqlx']
-const NO_JWT_FUNCTIONS = ['razorpay-webhook', 'erp-ingest']
+// resolve-login-identifier is public by design (called before sign-in, rate limited); webhook-dispatch is
+// intentionally not deployed for the pilot (docs/WEBHOOKS.md, 'Pilot status').
+const NO_JWT_FUNCTIONS = ['razorpay-webhook', 'erp-ingest', 'resolve-login-identifier', 'webhook-dispatch']
 
 const url = (process.env.PROD_SUPABASE_URL || '').replace(/\/+$/, '')
 const anonKey = process.env.PROD_SUPABASE_ANON_KEY || ''
