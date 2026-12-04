@@ -278,6 +278,8 @@ async function createAgency(tag, o = {}) {
     [id, owner.id, `${tag} Transport Pvt Ltd`, o.status ?? 'approved', gstin, `ABCDE${String(1000 + (seq % 9000))}Q`,
       has('state') ? o.state : 'Maharashtra', phone]
   )
+  // Issue #71: issuing needs a confirmed GST treatment; the fixture agency has confirmed it (superuser write).
+  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now() WHERE id = $1`, [id])
   return { id, owner: owner.id, ownerEmail: owner.email, gstin, phone }
 }
 

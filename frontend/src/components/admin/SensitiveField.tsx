@@ -10,11 +10,17 @@ export const REVEAL_REASON_MAX = 500
 type Props = {
   /** Visible label of the field. It is part of the accessible names of the controls. */
   label: string
-  table: SensitiveRevealTable
-  subjectId: string
-  /** Allow-listed field name on the server, for example "bank_account". */
-  field: string
-  /** Masked value from the admin edge function (last 4 characters). Shown until a reveal succeeds. */
+  /** Admin path: the allow-listed table for admin_reveal_sensitive_field. Not used when `reveal` is given. */
+  table?: SensitiveRevealTable
+  subjectId?: string
+  /** Admin path: allow-listed field name on the server, for example "bank_account". */
+  field?: string
+  /**
+   * Non-admin path (for example the agency licence reveal). Receives the reason and resolves with the full
+   * value; the server audits the reveal. When given, it is used instead of the admin RPC.
+   */
+  reveal?: (reason: string) => Promise<string>
+  /** Masked value from the server (last 4 characters). Shown until a reveal succeeds. */
   maskedValue: string
 }
 
@@ -31,7 +37,7 @@ const inputClass =
  * Revealing asks for a short reason, calls the server RPC, shows the full value for
  * REVEAL_VISIBLE_SECONDS, then masks it again. The full value is kept in component state only.
  */
-export default function SensitiveField({ label, table, subjectId, field, maskedValue }: Props) {
+export default function SensitiveField({ label, table, subjectId, field, reveal, maskedValue }: Props) {
   const [state, setState] = useState<State>({ mode: 'masked' })
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -102,7 +108,14 @@ export default function SensitiveField({ label, table, subjectId, field, maskedV
     setBusy(true)
     setError(null)
     try {
-      const value = await adminSensitiveFieldApi.reveal(table, subjectId, field, trimmed)
+      let value: string
+      if (reveal) {
+        value = await reveal(trimmed)
+      } else if (table && subjectId && field) {
+        value = await adminSensitiveFieldApi.reveal(table, subjectId, field, trimmed)
+      } else {
+        throw new Error('This value cannot be revealed here.')
+      }
       setSecondsLeft(REVEAL_VISIBLE_SECONDS)
       setReason('')
       setState({ mode: 'revealed', value, expiresAt: Date.now() + REVEAL_VISIBLE_SECONDS * 1000 })

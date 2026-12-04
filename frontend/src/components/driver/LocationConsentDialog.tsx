@@ -10,9 +10,11 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 interface LocationConsentDialogProps {
   onAllow: () => void
   onNotNow: () => void
+  /** Optional line shown first, e.g. why the question is asked again for a reopened trip. */
+  notice?: string
 }
 
-export default function LocationConsentDialog({ onAllow, onNotNow }: LocationConsentDialogProps) {
+export default function LocationConsentDialog({ onAllow, onNotNow, notice }: LocationConsentDialogProps) {
   const headingId = useId()
   const bodyId = useId()
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -66,14 +68,15 @@ export default function LocationConsentDialog({ onAllow, onNotNow }: LocationCon
           Share your live location for this trip?
         </h2>
         <div id={bodyId} className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+          {notice && <p className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">{notice}</p>}
           <p>
             <span className="font-semibold text-slate-700 dark:text-slate-200">What is shared:</span> your phone&apos;s
             position and speed, about once a minute.
           </p>
           <p>
             <span className="font-semibold text-slate-700 dark:text-slate-200">Who sees it:</span> your agency, and the
-            customer who booked this shipment through its tracking link if it has one. TruckOpti platform admins can
-            also see it.
+            customer who booked this shipment through its tracking link if it has one. TruckOpti platform
+            administrators can view your position only with a logged support grant, and only for this trip.
           </p>
           <p>
             <span className="font-semibold text-slate-700 dark:text-slate-200">For how long:</span> only for this trip.

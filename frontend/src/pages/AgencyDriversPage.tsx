@@ -13,6 +13,7 @@ import {
 } from '../services/agencyPortalApi'
 import { useAuthStore } from '../stores/authStore'
 import DriverInvitationsPanel from '../components/DriverInvitationsPanel'
+import SensitiveField from '../components/admin/SensitiveField'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
@@ -47,6 +48,8 @@ export default function AgencyDriversPage() {
   const access = useAgencyAccess()
   const canManageFleet = access.hasScope(['fleet_manager'])
   const canPay = access.hasScope(['finance'])
+  // Full licence numbers: agency owner and finance scope only (the server enforces the same rule).
+  const canRevealLicence = access.hasScope(['finance'])
   useEffect(() => {
     document.title = 'Agency Drivers - TruckOpti'
   }, [])
@@ -66,6 +69,7 @@ export default function AgencyDriversPage() {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<DriverStatusFilter>('all')
   const [selectedTruckId, setSelectedTruckId] = useState('')
+  const driverNameFor = (driverId: string) => drivers.find(d => d.id === driverId)?.full_name ?? 'this driver'
   const needle = query.trim().toLowerCase()
   const visibleDrivers = drivers.filter(driver =>
     (statusFilter === 'all'
@@ -578,9 +582,19 @@ export default function AgencyDriversPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
-                      <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm truncate">
-                        {emp.licence_number || 'Employment record'}
-                      </p>
+                      {canRevealLicence && emp.licence_masked ? (
+                        <div className="min-w-0 flex-1 font-semibold text-slate-800 dark:text-slate-100 text-sm">
+                          <SensitiveField
+                            label={`licence number for ${driverNameFor(emp.driver_id)}`}
+                            maskedValue={emp.licence_masked}
+                            reveal={(reason) => agencyDriversApi.revealEmploymentLicence(emp.id, reason)}
+                          />
+                        </div>
+                      ) : (
+                        <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm truncate">
+                          {emp.licence_masked || 'Employment record'}
+                        </p>
+                      )}
                       <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ml-2 ${licenceStatus === 'expired'
                         ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                         : licenceStatus === 'soon'
@@ -603,7 +617,7 @@ export default function AgencyDriversPage() {
                   onClick={() => handleEndEmployment(emp)}
                   disabled={endingId === emp.id || !canManageFleet}
                   title={canManageFleet ? undefined : access.deniedTitle}
-                  aria-label={emp.licence_number ? `End employment record ${emp.licence_number}` : 'End employment record'}
+                  aria-label={emp.licence_masked ? `End employment record ${emp.licence_masked}` : 'End employment record'}
                   className="mt-3 w-full flex items-center justify-center gap-1.5 py-2 border border-red-200 dark:border-red-800/40 text-red-600 dark:text-red-400 rounded-xl text-xs font-medium disabled:opacity-60"
                 >
                   <XCircle size={12} />

@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
     isAgencyDenial: vi.fn(() => false),
     hasScope: vi.fn<(scopes: readonly string[]) => boolean>(() => true),
     assignTruckToDriver: vi.fn(),
+    revealEmploymentLicence: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
@@ -25,6 +26,7 @@ vi.mock('../services/agencyPortalApi', () => ({
         listEmployments: h.listEmployments,
         listEmployedDrivers: h.listEmployedDrivers,
         endEmployment: vi.fn(),
+        revealEmploymentLicence: h.revealEmploymentLicence,
         assignTruckToDriver: h.assignTruckToDriver,
         unassignTruck: vi.fn(),
     },
@@ -211,7 +213,7 @@ describe('AgencyDriversPage roster labels, search and status filter', () => {
     it('an employment card action is named by the licence number, never by a record id', async () => {
         h.listEmployments.mockResolvedValue([
             {
-                id: 'emp-uuid-1234567890', status: 'active', version: 1, licence_number: null,
+                id: 'emp-uuid-1234567890', driver_id: 'd1', status: 'active', version: 1, licence_masked: null,
                 licence_expiry: null, licence_class: null, contact_phone: null,
             },
         ])
@@ -220,6 +222,71 @@ describe('AgencyDriversPage roster labels, search and status filter', () => {
         const button = container?.querySelector('[data-testid="employment-card"] button') as HTMLButtonElement
         expect(button.getAttribute('aria-label')).toBe('End employment record')
         expect(container?.innerHTML || '').not.toContain('emp-uuid')
+    })
+})
+
+describe('AgencyDriversPage licence masking: masked for staff, reveal for owner and finance only', () => {
+    const EMPLOYMENT = {
+        id: 'emp-1', driver_id: 'd1', agency_id: 'ag-1', status: 'active', version: 1,
+        licence_masked: 'XXXXXXXXXXX1234', licence_class: 'LMV-TR', licence_expiry: '2030-01-01',
+        contact_phone: null, created_at: null, updated_at: null,
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getSnapshot.mockResolvedValue({ trucks: TRUCKS, drivers: DRIVERS })
+        h.listEmployedDrivers.mockResolvedValue(DRIVERS.map(employedRow))
+        h.listEmployments.mockResolvedValue([EMPLOYMENT])
+        h.isAgencyDenial.mockReturnValue(false)
+        h.assignTruckToDriver.mockResolvedValue(undefined)
+        h.revealEmploymentLicence.mockResolvedValue('DL-0420191234')
+    })
+
+    afterEach(() => {
+        act(() => { root?.unmount() })
+        container?.remove()
+        container = null
+        root = null
+    })
+
+    it('a fleet manager sees only the masked licence and no Reveal control', async () => {
+        h.hasScope.mockImplementation((scopes: readonly string[]) => scopes.includes('fleet_manager'))
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="employment-card"]') !== null, 'employment card')
+        const card = queryOne('[data-testid="employment-card"]') as HTMLElement
+        expect(card.textContent).toContain('XXXXXXXXXXX1234')
+        expect(card.textContent).not.toContain('Reveal')
+        expect(card.querySelector('button[aria-label^="Reveal"]')).toBeNull()
+        expect((card.querySelector('button') as HTMLButtonElement).getAttribute('aria-label'))
+            .toBe('End employment record XXXXXXXXXXX1234')
+    })
+
+    it('finance sees a Reveal control, reveals with a reason through the agency API, and never before', async () => {
+        h.hasScope.mockImplementation((scopes: readonly string[]) => scopes.includes('finance'))
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="employment-card"]') !== null, 'employment card')
+        const card = queryOne('[data-testid="employment-card"]') as HTMLElement
+        expect(h.revealEmploymentLicence).not.toHaveBeenCalled()
+
+        const reveal = Array.from(card.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Reveal') as HTMLButtonElement
+        expect(reveal).toBeTruthy()
+        await act(async () => { reveal.click() })
+
+        const input = card.querySelector('input') as HTMLInputElement
+        setInput(input, 'Payroll licence check')
+        await act(async () => {
+            card.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+        })
+
+        expect(h.revealEmploymentLicence).toHaveBeenCalledWith('emp-1', 'Payroll licence check')
+        await waitFor(() => (queryOne('[data-testid="employment-card"]')?.textContent ?? '').includes('DL-0420191234'), 'revealed value')
+    })
+
+    it('the masked licence is never shown as the full value on the page before a reveal', async () => {
+        h.hasScope.mockImplementation((scopes: readonly string[]) => scopes.includes('finance'))
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="employment-card"]') !== null, 'employment card')
+        expect(container?.innerHTML || '').not.toContain('DL-0420191234')
     })
 })
 

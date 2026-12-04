@@ -81,12 +81,16 @@ Location is shared **only when you tap Allow, and only for the trip you are on**
 
 **When a trip starts.** When you tap **Start Journey**, the app asks: **Share your live location for this trip?**
 
-- Tap **Allow** to start the trip and share your position and speed for this trip, about once a minute. It goes to your agency and to the customer who booked the shipment (through its tracking link, if it has one). TruckOpti platform admins can also see it.
+- Tap **Allow** to start the trip and share your position and speed for this trip, about once a minute. It goes to your agency and to the customer who booked the shipment (through its tracking link, if it has one). TruckOpti platform administrators can view your position only with a logged support grant, and only for this trip.
 - Tap **Not now** to start the trip without sharing. Nothing is shared and the trip works as normal.
 
 **During the trip.** Tap **Stop sharing live location** (or the **Share live location with your agency** switch) to stop. If you stopped it or did not allow it, **Share live location for this trip** asks you again. Sharing stops by itself when the trip ends.
 
-**Permission and devices.** Your phone asks for location permission only after you tap Allow. Keep GPS on. If you leave the trip page, sharing pauses; it resumes when you open the same trip again, because you already allowed it for that trip. Nothing is stored on your phone.
+**Time limit.** Each Allow lasts **24 hours at most**. After 24 hours the app stops sharing, shows that it has stopped, and you can allow it again.
+
+**Reopening a trip.** Sharing does **not** carry over when you close and reopen the trip page, or when you come back to a trip later. If the trip is in progress and a sharing consent from before is still open, the app asks **Share your live location for this trip?** again. Tap **Allow** to share again, or **Not now** to share nothing. A trip that has not started, or that has ended, never shares just because it was reopened.
+
+**Permission and devices.** Your phone asks for location permission only after you tap Allow. Keep GPS on. If you leave the trip page, sharing pauses and does not restart by itself when you come back; you will be asked again. Nothing is stored on your phone.
 
 ---
 

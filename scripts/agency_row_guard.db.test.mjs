@@ -252,7 +252,11 @@ let agencyA, agencyP, agencyR, agencyS, agencyB
 const APPROVER = { id: null }
 
 /** Columns the OWNER must never change directly (value must stay as the server set it). */
-const PROTECTED = ['id', 'user_id', 'status', 'rejection_reason', 'approved_by', 'approved_at', 'rating', 'total_jobs', 'created_at']
+// Issue #71: the GST treatment and its confirmation are written only by agency_gst_treatment_confirm.
+const PROTECTED = [
+  'id', 'user_id', 'status', 'rejection_reason', 'approved_by', 'approved_at', 'rating', 'total_jobs', 'created_at',
+  'gst_treatment', 'sac_code', 'gst_treatment_confirmed_at', 'gst_treatment_confirmed_by',
+]
 /** Columns the owner legitimately edits (registration form + profile fields). */
 const EDITABLE = [
   'company_name', 'gstin', 'transport_license', 'pan_number', 'contact_name', 'contact_phone', 'contact_email',

@@ -731,6 +731,10 @@ async function run() {
   }
 
   // ---- invoice, payment ----------------------------------------------------------------------------------------------
+  await check('gst-treatment-confirm', 'owner agency_gst_treatment_confirm (forward_18_itc, SAC 9965) so invoices can be issued', async () => {
+    const r = await rpc(tok('OWNER'), 'agency_gst_treatment_confirm', { p_treatment: 'forward_18_itc', p_sac_code: '9965' })
+    return mustOk(r)
+  })
   await check('invoice-issue', 'owner agency_invoice_issue (1 line Rs 10,000, GST 18%, linked to the consignment)', async () => {
     need(S.agreementId, 'no agreement')
     const r = await rpc(tok('OWNER'), 'agency_invoice_issue', {

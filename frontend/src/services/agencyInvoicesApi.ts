@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
+import type { GstTreatment } from '../lib/gstFreight'
 
 /**
  * Agency freight invoices (TO-148, RECORD-ONLY): reads over RLS and the three
@@ -23,6 +24,8 @@ export interface InvoiceClient {
     status: string
     /** Net payment terms in days; null when the client has none recorded. */
     payment_terms_days: number | null
+    /** The client's GSTIN. Null when the consignee is not GST-registered: no GST goes on its lines. */
+    client_gstin: string | null
 }
 
 export interface InvoiceRow {
@@ -45,7 +48,40 @@ export interface InvoiceRow {
     cancelled_reason: string | null
     /** The consignment (GR) this invoice bills; null for a free-form invoice. */
     consignment_id: string | null
+    /** GST treatment stamped at issue (issue #71). Null for invoices issued before the treatment was confirmable. */
+    gst_treatment: GstTreatment | null
+    /** SAC code stamped at issue. */
+    sac_code: string | null
+    /** The agency's GSTIN as it stood at issue. */
+    supplier_gstin: string | null
     created_at: string
+}
+
+export interface ConsignmentNumber {
+    consignmentId: string
+    grNumber: string
+}
+
+/** The agency's GST treatment and identity, read by the owner or finance scope (issue #71). */
+export interface GstSettings {
+    legalName: string
+    gstin: string | null
+    state: string | null
+    treatment: GstTreatment
+    sacCode: string
+    confirmed: boolean
+    confirmedAt: string | null
+}
+
+export interface GstConfirmInput {
+    treatment: GstTreatment
+    sacCode: string
+}
+
+export interface GstConfirmed {
+    treatment: GstTreatment
+    sacCode: string
+    confirmedAt: string
 }
 
 export interface InvoiceLineRow {
@@ -108,6 +144,7 @@ export interface LineProblem {
 }
 
 export type IssueErrorCode =
+    | 'gst_treatment_not_confirmed'
     | 'idempotency_key_required'
     | 'idempotency_key_reused'
     | 'no_lines'
@@ -164,6 +201,8 @@ export type CancelResult =
     | { ok: false; error: CancelErrorCode; message: string; currentVersion?: number }
 
 export const ISSUE_ERROR_MESSAGES: Readonly<Record<Exclude<IssueErrorCode, 'unknown'>, string>> = Object.freeze({
+    gst_treatment_not_confirmed:
+        'Confirm your GST treatment before issuing an invoice. Nothing was saved. Your entries are still on this screen.',
     idempotency_key_required: 'This request could not be identified. Reload the page and try again.',
     idempotency_key_reused: 'This request was already used for a different invoice. Review the form and issue it again.',
     no_lines: 'Add at least one line item before issuing the invoice.',
@@ -197,6 +236,15 @@ export const CANCEL_ERROR_MESSAGES: Readonly<Record<Exclude<CancelErrorCode, 'un
     reason_required: 'Enter a reason for cancelling (up to 300 characters).',
     version_conflict: 'This invoice changed since you opened it. Reload to continue.',
     has_payments: 'This invoice has recorded payments, so it cannot be cancelled.',
+})
+
+export type GstConfirmErrorCode = 'invalid_treatment' | 'invalid_sac_code' | 'unknown'
+
+export type GstConfirmResult = { ok: true; confirmed: GstConfirmed } | { ok: false; error: GstConfirmErrorCode; message: string }
+
+export const GST_CONFIRM_ERROR_MESSAGES: Readonly<Record<Exclude<GstConfirmErrorCode, 'unknown'>, string>> = Object.freeze({
+    invalid_treatment: 'Choose one of the three GST treatments.',
+    invalid_sac_code: 'The SAC code must be 4 to 8 digits.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -323,13 +371,65 @@ const GR_COLUMNS = 'id,order_id,gr_number,status'
 const GR_ORDER_COLUMNS = 'id,agreement_id'
 const INVOICEABLE_STATUSES: readonly string[] = ['delivered', 'receipt_confirmed']
 
-const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at'
+const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at,client_gstin'
 const INVOICE_COLUMNS =
-    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,created_at'
+    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,created_at'
+const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
+const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
 const PAYMENT_COLUMNS = 'id,invoice_id,amount_paise,method,reference,received_on,created_at'
 
 export const agencyInvoicesApi = {
+    /** The agency's GST treatment and GSTIN (owner or finance scope). Throws the fallback when it cannot be read. */
+    async getGstSettings(): Promise<GstSettings> {
+        const fallback = 'Failed to load the GST treatment'
+        const envelope = await callRpc('agency_gst_treatment_read', {}, fallback)
+        const treatment = pick(envelope.gst_treatment, GST_TREATMENT_VALUES)
+        if (envelope.ok !== true || typeof envelope.legal_name !== 'string' || !treatment || typeof envelope.sac_code !== 'string') {
+            throw new UserFacingError(fallback)
+        }
+        return {
+            legalName: envelope.legal_name,
+            gstin: typeof envelope.gstin === 'string' ? envelope.gstin : null,
+            state: typeof envelope.state === 'string' ? envelope.state : null,
+            treatment,
+            sacCode: envelope.sac_code,
+            confirmed: envelope.confirmed === true,
+            confirmedAt: typeof envelope.confirmed_at === 'string' ? envelope.confirmed_at : null,
+        }
+    },
+
+    /** Records the one-time GST treatment acknowledgement (user and time are stamped on the server). */
+    async confirmGstTreatment(input: GstConfirmInput): Promise<GstConfirmResult> {
+        const fallback = 'Failed to save the GST treatment'
+        const envelope = await callRpc(
+            'agency_gst_treatment_confirm',
+            { p_treatment: input.treatment, p_sac_code: input.sacCode },
+            fallback
+        )
+        if (envelope.ok === true) {
+            const treatment = pick(envelope.gst_treatment, GST_TREATMENT_VALUES)
+            if (treatment && typeof envelope.sac_code === 'string' && typeof envelope.confirmed_at === 'string') {
+                return { ok: true, confirmed: { treatment, sacCode: envelope.sac_code, confirmedAt: envelope.confirmed_at } }
+            }
+            throw new UserFacingError(fallback)
+        }
+        const code = pick(envelope.error, GST_CONFIRM_CODES)
+        return {
+            ok: false,
+            error: code ?? 'unknown',
+            message: code ? GST_CONFIRM_ERROR_MESSAGES[code] : fallback,
+        }
+    },
+
+    /** Consignment note numbers, so an invoice can show the GR it bills. */
+    async listConsignmentNumbers(): Promise<ConsignmentNumber[]> {
+        const rows = await readAllPages<{ id: string; gr_number: string }>(
+            'agency_consignments', 'id,gr_number', 'Failed to load consignment notes', 'created_at', false
+        )
+        return rows.map((r) => ({ consignmentId: r.id, grNumber: r.gr_number }))
+    },
+
     listClients: () =>
         readOrdered<InvoiceClient>('agency_client_agreements', CLIENT_COLUMNS, 'Failed to load clients', 'created_at', false),
 

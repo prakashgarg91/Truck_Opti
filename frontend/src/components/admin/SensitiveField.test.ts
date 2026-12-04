@@ -204,3 +204,39 @@ describe('SensitiveField', () => {
     expect(buttonNamed('Reveal PAN')).toBeTruthy()
   })
 })
+
+describe('SensitiveField with a custom reveal (non-admin screens)', () => {
+  async function renderCustom(reveal: (reason: string) => Promise<string>): Promise<HTMLElement> {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    await act(async () => {
+      root = createRoot(container as HTMLElement)
+      root.render(createElement(SensitiveField, { label: 'licence number for Ravi', maskedValue: 'XXXXXXXX1234', reveal }))
+    })
+    return container
+  }
+
+  it('uses the given reveal with the trimmed reason and never calls the admin RPC', async () => {
+    const reveal = vi.fn().mockResolvedValue('DL-0420191234')
+    await renderCustom(reveal)
+    expect(text()).toContain('XXXXXXXX1234')
+    await click(buttonNamed('Reveal licence number for Ravi'))
+    setReason('  Licence renewal check  ')
+    await submit()
+
+    expect(reveal).toHaveBeenCalledWith('Licence renewal check')
+    expect(h.reveal).not.toHaveBeenCalled()
+    expect(text()).toContain('DL-0420191234')
+  })
+
+  it('shows the refusal from the custom reveal as an alert and keeps the value masked', async () => {
+    const reveal = vi.fn().mockRejectedValue(new Error('Not authorized'))
+    await renderCustom(reveal)
+    await click(buttonNamed('Reveal licence number for Ravi'))
+    setReason('Payroll check')
+    await submit()
+
+    expect((container as HTMLElement).querySelector('[role="alert"]')?.textContent).toBe('Not authorized')
+    expect(text()).not.toContain('DL-0420191234')
+  })
+})

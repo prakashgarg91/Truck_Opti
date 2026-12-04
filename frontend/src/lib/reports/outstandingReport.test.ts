@@ -18,9 +18,13 @@ const client = (id: string, name: string, terms: number | null = 30): InvoiceCli
   client_name: name,
   status: 'active',
   payment_terms_days: terms,
+  client_gstin: null,
 })
 
 const invoice = (over: Partial<InvoiceRow> & Pick<InvoiceRow, 'id' | 'client_id'>): InvoiceRow => ({
+  gst_treatment: null,
+  sac_code: null,
+  supplier_gstin: null,
   invoice_number: 'INV/1',
   status: 'issued',
   supplier_state_code: '27',

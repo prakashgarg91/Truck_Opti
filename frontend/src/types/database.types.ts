@@ -1227,13 +1227,13 @@ isOneToOne: false
                   ]
                 },"agency_invoices": {
                   Row: {
-                    "agency_id": string,"cancelled_at": string | null,"cancelled_reason": string | null,"cgst_paise": number,"client_id": string,"consignment_id": string | null,"created_at": string,"created_by": string | null,"gst_rate_pct": number,"id": string,"idempotency_key": string,"igst_paise": number,"invoice_number": string,"paid_paise": number,"place_of_supply_state_code": string,"request_hash": string | null,"reverse_charge": boolean,"round_off_paise": number,"sgst_paise": number,"status": string,"subtotal_paise": number,"supplier_state_code": string,"total_paise": number,"updated_at": string,"version": number
+                    "agency_id": string,"cancelled_at": string | null,"cancelled_reason": string | null,"cgst_paise": number,"client_id": string,"consignment_id": string | null,"created_at": string,"created_by": string | null,"gst_rate_pct": number,"gst_treatment": string | null,"id": string,"idempotency_key": string,"igst_paise": number,"invoice_number": string,"paid_paise": number,"place_of_supply_state_code": string,"request_hash": string | null,"reverse_charge": boolean,"round_off_paise": number,"sac_code": string | null,"sgst_paise": number,"status": string,"subtotal_paise": number,"supplier_gstin": string | null,"supplier_state_code": string,"total_paise": number,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id": string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_rate_pct": number,"id"?: string,"idempotency_key": string,"igst_paise"?: number,"invoice_number": string,"paid_paise"?: number,"place_of_supply_state_code": string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"subtotal_paise": number,"supplier_state_code": string,"total_paise": number,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id": string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_rate_pct": number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key": string,"igst_paise"?: number,"invoice_number": string,"paid_paise"?: number,"place_of_supply_state_code": string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise": number,"supplier_gstin"?: string | null,"supplier_state_code": string,"total_paise": number,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id"?: string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_rate_pct"?: number,"id"?: string,"idempotency_key"?: string,"igst_paise"?: number,"invoice_number"?: string,"paid_paise"?: number,"place_of_supply_state_code"?: string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"subtotal_paise"?: number,"supplier_state_code"?: string,"total_paise"?: number,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"cancelled_at"?: string | null,"cancelled_reason"?: string | null,"cgst_paise"?: number,"client_id"?: string,"consignment_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"gst_rate_pct"?: number,"gst_treatment"?: string | null,"id"?: string,"idempotency_key"?: string,"igst_paise"?: number,"invoice_number"?: string,"paid_paise"?: number,"place_of_supply_state_code"?: string,"request_hash"?: string | null,"reverse_charge"?: boolean,"round_off_paise"?: number,"sac_code"?: string | null,"sgst_paise"?: number,"status"?: string,"subtotal_paise"?: number,"supplier_gstin"?: string | null,"supplier_state_code"?: string,"total_paise"?: number,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2114,6 +2114,19 @@ isOneToOne: false
       referencedColumns: ["id", "agency_id"]
     }
                   ]
+                },"agency_licence_reveals": {
+                  Row: {
+                    "agency_id": string,"employment_id": string,"id": string,"reason": string,"revealed_at": string,"revealed_by": string
+                  }
+                  Insert: {
+                    "agency_id": string,"employment_id": string,"id"?: string,"reason": string,"revealed_at"?: string,"revealed_by": string
+                  }
+                  Update: {
+                    "agency_id"?: string,"employment_id"?: string,"id"?: string,"reason"?: string,"revealed_at"?: string,"revealed_by"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"admin_sensitive_reveals": {
                   Row: {
                     "admin_id": string,"field": string,"id": string,"reason": string,"revealed_at": string,"subject_id": string,"subject_table": string
@@ -2151,6 +2164,57 @@ isOneToOne: false
       referencedRelation: "job_offers"
       referencedColumns: ["id"]
     }
+                  ]
+                },"driver_trip_location_consent_audit": {
+                  Row: {
+                    "consent_id": string,"created_at": string,"driver_id": string,"event": string,"id": string,"job_id": string
+                  }
+                  Insert: {
+                    "consent_id": string,"created_at"?: string,"driver_id": string,"event": string,"id"?: string,"job_id": string
+                  }
+                  Update: {
+                    "consent_id"?: string,"created_at"?: string,"driver_id"?: string,"event"?: string,"id"?: string,"job_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"admin_location_access_grants": {
+                  Row: {
+                    "admin_id": string,"expires_at": string,"granted_at": string,"id": string,"job_id": string,"reason": string
+                  }
+                  Insert: {
+                    "admin_id": string,"expires_at"?: string,"granted_at"?: string,"id"?: string,"job_id": string,"reason": string
+                  }
+                  Update: {
+                    "admin_id"?: string,"expires_at"?: string,"granted_at"?: string,"id"?: string,"job_id"?: string,"reason"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admin_location_access_grants_admin_id_fkey"
+      columns: ["admin_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "admin_location_access_grants_job_id_fkey"
+      columns: ["job_id"]
+isOneToOne: false
+      referencedRelation: "job_offers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"admin_location_reads": {
+                  Row: {
+                    "admin_id": string,"driver_id": string,"grant_id": string,"id": string,"job_id": string,"read_at": string
+                  }
+                  Insert: {
+                    "admin_id": string,"driver_id": string,"grant_id": string,"id"?: string,"job_id": string,"read_at"?: string
+                  }
+                  Update: {
+                    "admin_id"?: string,"driver_id"?: string,"grant_id"?: string,"id"?: string,"job_id"?: string,"read_at"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 }
           }
@@ -2351,6 +2415,12 @@ isOneToOne: false
                            },
 "agency_fuel_fill_record":
 { Args: { "p_amount_paise": number,"p_filled_on": string,"p_full_tank": boolean,"p_idempotency_key": string,"p_litres": number,"p_odometer_km": number,"p_truck_id": string }; Returns: Json
+                           },
+"agency_gst_treatment_confirm":
+{ Args: { "p_sac_code"?: string,"p_treatment": string }; Returns: Json
+                           },
+"agency_gst_treatment_read":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "agency_incident_open":
 { Args: { "p_dedupe_key": string,"p_details": Json,"p_job_id": string,"p_kind": string }; Returns: Json
@@ -2638,6 +2708,28 @@ isOneToOne: false
                            },
 "admin_reveal_sensitive_field":
 { Args: { "p_field": string,"p_id": string,"p_reason": string,"p_table": string }; Returns: string
+                           },
+"agency_licence_mask":
+{ Args: { "p_value": string }; Returns: string
+                           },
+"agency_employment_licence_reveal":
+{ Args: { "p_employment_id": string,"p_reason": string }; Returns: string
+                           },
+"agency_driver_employment_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "id": string,"agency_id": string,"driver_id": string,"licence_masked": string,"licence_class": string,"licence_expiry": string,"contact_phone": string,"status": string,"version": number,"created_at": string,"updated_at": string
+            }[]
+                           },
+"admin_location_access_grant":
+{ Args: { "p_job_id": string,"p_reason": string }; Returns: Json
+                           },
+"admin_location_read_allowed":
+{ Args: { "p_driver_id": string,"p_job_id": string }; Returns: boolean
+                           },
+"driver_trip_location_consent_expire":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "expired_job_id": string,"end_reason": string
+            }[]
                            },
 "driver_trip_location_agency_visible":
 { Args: { "p_job_id": string }; Returns: boolean

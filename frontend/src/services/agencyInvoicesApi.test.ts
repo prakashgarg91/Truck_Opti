@@ -247,6 +247,58 @@ describe('agencyInvoicesApi', () => {
     })
 })
 
+describe('agencyInvoicesApi GST treatment (issue #71)', () => {
+    beforeEach(() => {
+        rpcMock.mockReset()
+    })
+
+    it('reads the GST treatment and GSTIN from the owner or finance read command', async () => {
+        rpcMock.mockResolvedValue({
+            data: {
+                ok: true, legal_name: 'Test Transport', gstin: '27ABCDE1234F1Z5', state: 'Maharashtra',
+                gst_treatment: 'forward_18_itc', sac_code: '9965', confirmed: true, confirmed_at: '2026-12-01T00:00:00Z',
+            },
+            error: null,
+        })
+        const settings = await agencyInvoicesApi.getGstSettings()
+        expect(rpcMock).toHaveBeenCalledWith('agency_gst_treatment_read', {})
+        expect(settings).toEqual({
+            legalName: 'Test Transport', gstin: '27ABCDE1234F1Z5', state: 'Maharashtra',
+            treatment: 'forward_18_itc', sacCode: '9965', confirmed: true, confirmedAt: '2026-12-01T00:00:00Z',
+        })
+    })
+
+    it('throws the fallback when the read is refused or malformed', async () => {
+        rpcMock.mockResolvedValue({ data: { ok: false, error: 'not_found' }, error: null })
+        await expect(agencyInvoicesApi.getGstSettings()).rejects.toThrow('Failed to load the GST treatment')
+    })
+
+    it('confirms the treatment with the exact arguments and returns the stamped acknowledgement', async () => {
+        rpcMock.mockResolvedValue({
+            data: { ok: true, gst_treatment: 'rcm_5', sac_code: '9965', confirmed_at: '2026-12-04T10:00:00Z' },
+            error: null,
+        })
+        const result = await agencyInvoicesApi.confirmGstTreatment({ treatment: 'rcm_5', sacCode: '9965' })
+        expect(rpcMock).toHaveBeenCalledWith('agency_gst_treatment_confirm', { p_treatment: 'rcm_5', p_sac_code: '9965' })
+        expect(result).toEqual({ ok: true, confirmed: { treatment: 'rcm_5', sacCode: '9965', confirmedAt: '2026-12-04T10:00:00Z' } })
+    })
+
+    it('maps a typed refusal and an unknown one', async () => {
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'invalid_sac_code' }, error: null })
+        expect(await agencyInvoicesApi.confirmGstTreatment({ treatment: 'rcm_5', sacCode: '1' })).toEqual({
+            ok: false, error: 'invalid_sac_code', message: 'The SAC code must be 4 to 8 digits.',
+        })
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'something_else' }, error: null })
+        expect(await agencyInvoicesApi.confirmGstTreatment({ treatment: 'rcm_5', sacCode: '9965' })).toEqual({
+            ok: false, error: 'unknown', message: 'Failed to save the GST treatment',
+        })
+    })
+
+    it('carries the not-confirmed refusal of issue with its plain message', () => {
+        expect(ISSUE_ERROR_MESSAGES.gst_treatment_not_confirmed).toContain('Confirm your GST treatment')
+    })
+})
+
 describe('agencyInvoicesApi consignment link', () => {
     beforeEach(() => {
         vi.clearAllMocks()

@@ -234,6 +234,8 @@ async function createAgencyRow(userId, tag, status = 'pending') {
      VALUES ($1, $2, $3, 'Delhi', $4, $5, $6)`,
     [id, userId, `${tag} Transport Pvt Ltd`, status, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
+  // Issue #71: issuing needs a confirmed GST treatment; the fixture agency has confirmed it (superuser write).
+  await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now() WHERE id = $1`, [id])
   return id
 }
 

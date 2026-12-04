@@ -16,6 +16,9 @@ const h = vi.hoisted(() => ({
     issueInvoice: vi.fn(),
     recordPayment: vi.fn(),
     cancelInvoice: vi.fn(),
+    getGstSettings: vi.fn(),
+    confirmGstTreatment: vi.fn(),
+    listConsignmentNumbers: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -31,6 +34,9 @@ vi.mock('../services/agencyInvoicesApi', () => ({
         issueInvoice: h.issueInvoice,
         recordPayment: h.recordPayment,
         cancelInvoice: h.cancelInvoice,
+        getGstSettings: h.getGstSettings,
+        confirmGstTreatment: h.confirmGstTreatment,
+        listConsignmentNumbers: h.listConsignmentNumbers,
     },
 }))
 
@@ -39,7 +45,19 @@ import { withGate, gateFor, sbError, SB002_ERROR } from '../components/billing/t
 import type { BillingGate } from '../components/billing/BillingGate'
 import { UserFacingError } from '../utils/userFacingError'
 
-const CLIENT = { id: 'c-1', client_name: 'Sri Balaji Transport', status: 'active' }
+// A GST-registered client, so the GST treatment applies to its lines (no client GSTIN means no GST).
+const CLIENT = { id: 'c-1', client_name: 'Sri Balaji Transport', status: 'active', client_gstin: '07ABCDE1234F1Z5' }
+
+// The agency has confirmed forward 18% with input tax credit: the figures the tests below expect.
+const GST_CONFIRMED = {
+    legalName: 'Test Transport Pvt Ltd',
+    gstin: '27ABCDE1234F1Z5',
+    state: 'Maharashtra',
+    treatment: 'forward_18_itc',
+    sacCode: '9965',
+    confirmed: true,
+    confirmedAt: '2026-12-01T00:00:00Z',
+}
 
 function invoice(over: Record<string, unknown> = {}) {
     return {
@@ -77,6 +95,8 @@ beforeEach(() => {
     h.listInvoices.mockResolvedValue([invoice()])
     h.listInvoiceableGrs.mockResolvedValue([])
     h.getInvoiceDetail.mockResolvedValue(DETAIL)
+    h.getGstSettings.mockResolvedValue(GST_CONFIRMED)
+    h.listConsignmentNumbers.mockResolvedValue([])
 })
 
 afterEach(async () => {
@@ -633,6 +653,98 @@ describe('AgencyInvoicesPage accounting export', () => {
         await click(q('[data-testid="invoices-export-generic"]') as HTMLButtonElement)
         expect(downloads).toHaveLength(0)
         expect(h.toastError).toHaveBeenCalledWith(expect.stringContaining('do not add up'))
+    })
+})
+
+describe('AgencyInvoicesPage GST treatment (issue #71)', () => {
+    const UNCONFIRMED = { ...GST_CONFIRMED, treatment: 'rcm_5', confirmed: false, confirmedAt: null }
+
+    it('blocks Issue until the treatment is confirmed, while the draft still fills in', async () => {
+        h.getGstSettings.mockResolvedValue(UNCONFIRMED)
+        await mountPage()
+        expect(q('[data-testid="gst-unconfirmed-banner"]')).not.toBeNull()
+        await click(button(/New invoice/)!)
+        await fillValidForm()
+        expect(button(/^Issue invoice/)!.disabled).toBe(true)
+        expect(text()).toContain('Confirm your GST treatment before issuing')
+        // The draft still totals (reverse charge: no tax on the line).
+        expect(q('[data-testid="invoice-preview"]')!.textContent).toContain('₹2,501.25')
+        await submit(q('[data-testid="invoice-form"]')!)
+        expect(h.issueInvoice).not.toHaveBeenCalled()
+    })
+
+    it('confirms the pre-selected treatment from the dialog and then unlocks Issue', async () => {
+        h.getGstSettings.mockResolvedValue(UNCONFIRMED)
+        h.confirmGstTreatment.mockResolvedValue({
+            ok: true,
+            confirmed: { treatment: 'rcm_5', sacCode: '9965', confirmedAt: '2026-12-04T10:00:00Z' },
+        })
+        await mountPage()
+        await click(button(/Review GST treatment/)!)
+        expect(q('[data-testid="gst-treatment-dialog"]')).not.toBeNull()
+        expect((q('input[name="gst-treatment"]:checked') as HTMLInputElement).value).toBe('rcm_5')
+        await click(button(/^Confirm GST treatment$/)!)
+        expect(h.confirmGstTreatment).toHaveBeenCalledWith({ treatment: 'rcm_5', sacCode: '9965' })
+        expect(q('[data-testid="gst-treatment-dialog"]')).toBeNull()
+        expect(q('[data-testid="gst-unconfirmed-banner"]')).toBeNull()
+        expect(h.toastSuccess).toHaveBeenCalledWith('GST treatment confirmed')
+    })
+
+    it('refuses a malformed SAC code before saving and keeps the dialog open', async () => {
+        h.getGstSettings.mockResolvedValue(UNCONFIRMED)
+        await mountPage()
+        await click(button(/Review GST treatment/)!)
+        await setValue(q('#gst-sac-code')!, '12')
+        await submit(q('[data-testid="gst-treatment-dialog"] form')!)
+        expect(h.confirmGstTreatment).not.toHaveBeenCalled()
+        expect(q('[data-testid="gst-treatment-dialog"]')).not.toBeNull()
+        expect(text()).toContain('The SAC code must be 4 to 8 digits.')
+    })
+
+    it('shows the server refusal when Issue arrives unconfirmed and asks for confirmation again', async () => {
+        h.issueInvoice.mockResolvedValue({
+            ok: false,
+            error: 'gst_treatment_not_confirmed',
+            message: 'Confirm your GST treatment before issuing an invoice. Nothing was saved. Your entries are still on this screen.',
+            problems: [],
+        })
+        await mountPage()
+        await click(button(/New invoice/)!)
+        await fillValidForm()
+        await submit(q('[data-testid="invoice-form"]')!)
+        expect(q('[data-testid="invoice-issue-refused"]')?.textContent).toContain('Nothing was saved')
+        expect(q('[data-testid="gst-unconfirmed-banner"]')).not.toBeNull()
+        expect(button(/^Issue invoice/)!.disabled).toBe(true)
+    })
+
+    it('shows the invoice tax facts: service code, reverse-charge wording, agency GSTIN and consignment note', async () => {
+        h.listInvoices.mockResolvedValue([
+            invoice({
+                reverse_charge: true, gst_rate_pct: 5, subtotal_paise: 100000, total_paise: 100000,
+                sac_code: '9965', supplier_gstin: '27ABCDE1234F1Z5', gst_treatment: 'rcm_5', consignment_id: 'g-9',
+            }),
+        ])
+        h.listConsignmentNumbers.mockResolvedValue([{ consignmentId: 'g-9', grNumber: 'GR-0009' }])
+        await mountPage()
+        await openInvoice()
+        const facts = q('[data-testid="invoice-tax-facts"]')!.textContent!
+        expect(facts).toContain('Goods Transport Agency services, SAC 9965')
+        expect(facts).toContain('27ABCDE1234F1Z5')
+        expect(facts).toContain('GR-0009')
+        expect(facts).toContain('5% under reverse charge')
+        expect(q('[data-testid="invoice-rcm-wording"]')!.textContent).toContain('Notification 13/2017-CT(R)')
+        expect(button(/Print invoice/)).toBeDefined()
+    })
+
+    it('puts no GST on the lines of an unregistered consignee', async () => {
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: null }])
+        await mountPage()
+        await click(button(/New invoice/)!)
+        await fillValidForm()
+        expect(text()).toContain('No GST charged on this line')
+        const preview = q('[data-testid="invoice-preview"]')!.textContent!
+        expect(preview).toContain('₹2,501.25')
+        expect(preview).not.toContain('IGST')
     })
 })
 

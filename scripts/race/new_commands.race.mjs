@@ -76,6 +76,8 @@ async function freshAgency() {
      VALUES ($1, $2, $3, 'Delhi', 'approved', $4, $5)`,
     [id, userId, `NC ${k} Transport Pvt Ltd`, `07ABCDE${1000 + k}A1Z5`, `ABCDE${4000 + k}Q`]
   )
+  // Invoices can only be issued after the agency confirms its GST treatment (migration 20261205010000).
+  await q(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now() WHERE id = $1`, [id])
   return { agencyId: id, ownerId: userId }
 }
 

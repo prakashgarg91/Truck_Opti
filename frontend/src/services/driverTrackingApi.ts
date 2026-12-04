@@ -85,6 +85,31 @@ export const driverTrackingApi = {
         }
     },
 
+    /**
+     * Closes this driver's consents that are older than 24 hours or whose trip has closed. The server writes each
+     * closure to the consent audit log. Returns what was closed; never throws (a failure returns no rows).
+     */
+    async expireStaleTripConsents(): Promise<Array<{ jobId: string; reason: 'expired' | 'closed' }>> {
+        try {
+            const client = supabase as unknown as RpcClient
+            const { data, error } = await client.rpc('driver_trip_location_consent_expire', {})
+            if (error) {
+                logger.error('[driverTrackingApi] consent expiry sweep refused', error)
+                return []
+            }
+            if (!Array.isArray(data)) return []
+            return data.flatMap((row: unknown) => {
+                const r = row as { expired_job_id?: unknown; end_reason?: unknown }
+                if (typeof r.expired_job_id !== 'string') return []
+                if (r.end_reason !== 'expired' && r.end_reason !== 'closed') return []
+                return [{ jobId: r.expired_job_id, reason: r.end_reason }]
+            })
+        } catch (error) {
+            logger.error('[driverTrackingApi] consent expiry sweep failed', error)
+            return []
+        }
+    },
+
     /** Ends the open consent for this trip (Stop, or the trip reached a terminal status). Never throws. */
     async endTripConsent(offerId: string, driverId: string): Promise<boolean> {
         try {

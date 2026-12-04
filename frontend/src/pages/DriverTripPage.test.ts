@@ -25,7 +25,8 @@ const h = vi.hoisted(() => ({
     upsertLocation: vi.fn(),
     hasActiveTripConsent: vi.fn(),
     grantTripConsent: vi.fn(),
-    endTripConsent: vi.fn(),
+    endTripConsent: vi.fn(async () => true),
+    expireStaleTripConsents: vi.fn(async () => [] as Array<{ jobId: string; reason: 'expired' | 'closed' }>),
 }))
 
 vi.mock('react-hot-toast', () => ({
@@ -66,6 +67,7 @@ vi.mock('../services/driverTrackingApi', () => ({
         hasActiveTripConsent: h.hasActiveTripConsent,
         grantTripConsent: h.grantTripConsent,
         endTripConsent: h.endTripConsent,
+        expireStaleTripConsents: h.expireStaleTripConsents,
     },
 }))
 
@@ -169,8 +171,9 @@ async function clickButton(matcher: RegExp): Promise<void> {
 describe('DriverTripPage refresh states and a11y', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        // Fixture: this trip already has an open consent, so the geolocation-path tests keep their meaning.
-        h.hasActiveTripConsent.mockResolvedValue(true)
+        // No consent is open. Sharing never resumes by itself, so the geolocation-path tests tap the switch and Allow.
+        h.hasActiveTripConsent.mockResolvedValue(false)
+        h.grantTripConsent.mockResolvedValue(true)
         h.getByUserId.mockResolvedValue(DRIVER)
         h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
         h.persistRpc.mockResolvedValue({ data: null, error: null })
@@ -292,22 +295,44 @@ describe('DriverTripPage refresh states and a11y', () => {
         expect(h.persistRpc).toHaveBeenCalledTimes(1)
     })
 
-    it('in-transit renders the labelled GPS failure state when geolocation is unavailable', async () => {
+    /** Turns sharing on from the in-transit switch and answers Allow in the consent dialog. */
+    async function allowSharingForTrip(view: HTMLElement): Promise<void> {
+        await waitFor(() => !!view.querySelector('[role="switch"]'), 'sharing switch')
+        await act(async () => {
+            ;(view.querySelector('[role="switch"]') as HTMLButtonElement).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'consent dialog')
+        await clickButton(/^Allow$/)
+    }
+
+    it('in-transit explains that the browser cannot share location when Allow is given without geolocation', async () => {
         h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
         const view = await mountPage()
 
         await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
-        expect(view.textContent || '').toContain('This device does not support browser geolocation for live tracking.')
-        expect(view.textContent || '').toContain('Attention needed')
+        await allowSharingForTrip(view)
+        await waitFor(() => (view.textContent || '').includes('This device or browser cannot share location.'), 'unsupported state')
+        expect(view.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
     })
 
     it('in-transit says the live location is shared for this trip only', async () => {
-        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
-        const view = await mountPage()
+        Object.defineProperty(navigator, 'geolocation', {
+            configurable: true,
+            value: { getCurrentPosition: vi.fn(), watchPosition: vi.fn(() => 1), clearWatch: vi.fn() },
+        })
+        try {
+            h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+            h.resolveAgencyJobId.mockResolvedValue('agency-job-1')
+            h.sendPing.mockResolvedValue({ kind: 'ok' })
+            const view = await mountPage()
 
-        await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
-        const text = view.textContent || ''
-        expect(text).toContain('Your live location is being shared for this trip. It stops when the trip ends or when you tap Stop.')
+            await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
+            await allowSharingForTrip(view)
+            await waitFor(() => (view.textContent || '').includes('Your live location is being shared for this trip. It stops when the trip ends or when you tap Stop.'), 'shared for this trip')
+        } finally {
+            delete (navigator as unknown as Record<string, unknown>).geolocation
+        }
     })
 
     it('the delivery OTP step labels its own 4-digit input', async () => {
@@ -666,25 +691,71 @@ describe('DriverTripPage per-trip location consent', () => {
         expect(watchPosition).not.toHaveBeenCalled()
     })
 
-    it('a consent still open for this trip resumes sharing after a reload, without asking again', async () => {
+    // Issue #53 follow-up: a reopened trip never resumes sharing by itself. An open consent from an earlier session
+    // gets a fresh question; Allow closes the old consent, records a new one and only then starts sharing.
+    const RECONFIRM_TEXT = 'It does not carry over when a trip is reopened'
+
+    it('a consent still open after a reopen asks again and does not resume sharing by itself', async () => {
         h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
         h.hasActiveTripConsent.mockResolvedValue(true)
         const view = await mountPage()
-        await waitFor(() => watchPosition.mock.calls.length > 0, 'watch resumed')
-        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'reconfirm dialog')
+        expect(dialogText(view)).toContain(RECONFIRM_TEXT)
+        expect(watchPosition).not.toHaveBeenCalled()
         expect(h.grantTripConsent).not.toHaveBeenCalled()
-        expect(h.hasActiveTripConsent).toHaveBeenCalledWith('job-1')
+
+        await clickButton(/^Allow$/)
+        await waitFor(() => watchPosition.mock.calls.length > 0, 'sharing after Allow')
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(h.grantTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(h.endTripConsent.mock.invocationCallOrder[0]).toBeLessThan(h.grantTripConsent.mock.invocationCallOrder[0])
+        expect(h.grantTripConsent.mock.invocationCallOrder[0]).toBeLessThan(watchPosition.mock.invocationCallOrder[0])
     })
 
-    it('Stop ends the consent for this trip, clears the watch and shows the off message', async () => {
+    it('Not now on a reopened trip closes the old consent and shares nothing', async () => {
         h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
         h.hasActiveTripConsent.mockResolvedValue(true)
         const view = await mountPage()
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'reconfirm dialog')
+        await clickButton(/^Not now$/)
+        await waitFor(() => !view.querySelector('[role="dialog"]'), 'dialog closed')
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(h.grantTripConsent).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
+    })
+
+    it('a leftover open consent on a trip that has not started is closed without asking', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('accepted'))
+        h.hasActiveTripConsent.mockResolvedValue(true)
+        const view = await mountPage()
+        await waitFor(() => h.endTripConsent.mock.calls.length > 0, 'leftover consent closed')
+        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(watchPosition).not.toHaveBeenCalled()
+    })
+
+    it('a consent the server reports as expired shows the expiry notice and does not share', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        h.hasActiveTripConsent.mockResolvedValue(false)
+        h.expireStaleTripConsents.mockResolvedValue([{ jobId: 'job-1', reason: 'expired' }])
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('stopped after 24 hours'), 'expiry notice')
+        expect(view.querySelector('[role="dialog"]')).toBeNull()
+        expect(watchPosition).not.toHaveBeenCalled()
+        expect(h.expireStaleTripConsents).toHaveBeenCalled()
+    })
+
+    it('Stop after a reopen-and-Allow ends the consent for this trip, clears the watch and shows the off message', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+        h.hasActiveTripConsent.mockResolvedValue(true)
+        const view = await mountPage()
+        await waitFor(() => !!view.querySelector('[role="dialog"]'), 'reconfirm dialog')
+        await clickButton(/^Allow$/)
         await waitFor(() => watchPosition.mock.calls.length > 0, 'watch started')
         await clickButton(/^Stop sharing live location$/)
 
         expect(clearWatch).toHaveBeenCalledWith(7)
-        expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+        expect(h.endTripConsent).toHaveBeenLastCalledWith('job-1', 'driver-1')
         await waitFor(() => (view.textContent || '').includes(OFF_MESSAGE), 'off message')
         expect(view.querySelector('[role="dialog"]')).toBeNull()
     })
@@ -930,5 +1001,26 @@ describe('DriverTripPage agency location sharing', () => {
         await waitFor(() => (container as HTMLElement).querySelector('[data-testid="dashboard-probe"]') !== null, 'navigation after delivery')
         expect(clearWatch).toHaveBeenCalledWith(7)
         expect(h.endTripConsent).toHaveBeenCalledWith('job-1', 'driver-1')
+    })
+
+    it('24 hours after Allow sharing stops by itself, says so, and asks the server to close the consent', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            const view = await mountPage()
+            await turnOn(view)
+            // The page sweeps on every load, so count the calls made after Allow.
+            const callsAfterAllow = h.expireStaleTripConsents.mock.calls.length
+
+            await act(async () => {
+                vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1000)
+            })
+
+            await waitFor(() => (view.textContent || '').includes('stopped after 24 hours'), 'expiry notice')
+            expect(h.expireStaleTripConsents.mock.calls.length).toBeGreaterThan(callsAfterAllow)
+            expect(clearWatch).toHaveBeenCalledWith(7)
+            expect(toggle().getAttribute('aria-checked')).toBe('false')
+        } finally {
+            vi.useRealTimers()
+        }
     })
 })

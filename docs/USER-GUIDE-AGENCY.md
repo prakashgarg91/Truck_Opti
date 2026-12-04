@@ -92,12 +92,19 @@ Approval locks the plan's order lines to it. Orders in an approved plan cannot b
 TruckOpti never holds or moves freight money. Clients pay your own account. This page issues invoices and records what you received.
 
 1. Press **New invoice**. Choose the client and fill in each line (description, quantity, rate). Press **Add line** for more.
-2. Enter the GST rate and the supplier and place-of-supply state codes. Same codes give CGST and SGST (half the rate each). Different codes give IGST.
-3. Press **Issue invoice**. The server recalculates the final amounts.
+2. Enter the supplier and place-of-supply state codes. Same codes give CGST and SGST (half the rate each). Different codes give IGST. The GST rate comes from your **GST treatment** (below), not from this form.
+3. Press **Issue invoice**. The server recalculates the final amounts. It refuses to issue until you have confirmed your GST treatment.
 4. Or, under **Delivered GRs ready to invoice**, press **Create invoice from consignment**.
 5. **Record payment** takes the amount, method (UPI, Bank transfer, Cash or Cheque), optional reference and date. Nothing is charged.
 6. For a UPI link, enter your UPI ID and payee name, then **Copy pay link** or **Open in UPI app**.
 7. **Cancel invoice** works only while no payment is recorded. Enter a reason, then press **Confirm cancel invoice**.
+
+**GST treatment (confirm once, owner or finance):** choose how GST applies to your goods transport services. SAC 9965 is the default code.
+- **5% under reverse charge** (pre-selected): your client pays the GST. The invoice shows no GST and states that the tax is payable by the recipient.
+- **5% charged by you, no input tax credit.**
+- **18% charged by you, with input tax credit.** Use this only if your accountant has confirmed it applies to you.
+
+Saving records your confirmation with your name and the time. You can prepare an invoice before you confirm, but you cannot issue it until you do. A client with no GSTIN gets no GST on its lines, whatever you choose. Each invoice keeps the GSTIN, SAC and treatment that applied when it was issued. **Print invoice** prints the invoice with those details and the consignment note number.
 
 **Statement or tax invoice:** the Earnings page makes a **Statement** PDF per delivered job. It is marked "Not a tax invoice". Create GST invoices on this page.
 

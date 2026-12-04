@@ -50,13 +50,14 @@ const AUTHENTICATED_RPC = [
   'agency_consignment_create', 'agency_consignment_event', 'agency_consignment_qr',
   'admin_agencies_without_subscription', 'admin_webhook_events', 'admin_webhook_attempts', 'admin_subscription_coupons',
   'agency_driver_directory', 'agency_identity_update', 'agency_driver_employment_create', 'agency_driver_employment_end',
-  'agency_driver_employment_update', 'agency_driver_invitation_accept', 'agency_driver_invitation_create',
+  'agency_driver_employment_update', 'agency_driver_employment_list', 'agency_employment_licence_reveal', 'agency_driver_invitation_accept', 'agency_driver_invitation_create',
   'agency_driver_invitation_revoke', 'agency_driver_payout_request', 'agency_driver_rate_set',
   'agency_erp_connection_create', 'agency_erp_connection_rotate_secret', 'agency_erp_connection_set_status',
   'agency_webhook_endpoint_create', 'agency_webhook_endpoint_update', 'agency_webhook_endpoint_set_status',
   'agency_webhook_endpoint_rotate_secret', 'agency_webhook_endpoint_send_test',
   'agency_expense_record', 'agency_expense_summary', 'agency_assignable_trucks', 'agency_employed_drivers', 'agency_fuel_fill_record', 'agency_fuel_log_record', 'agency_incident_open',
   'agency_tyre_add', 'agency_tyre_event_record', 'agency_tyre_retire',
+  'agency_gst_treatment_confirm', 'agency_gst_treatment_read',
   'agency_incident_update', 'agency_invoice_cancel', 'agency_invoice_issue', 'agency_invoice_record_payment',
   'agency_job_assign_driver', 'agency_job_set_status', 'agency_load_plan_approve', 'agency_load_plan_cancel',
   'agency_load_plan_save', 'agency_maintenance_item_upsert', 'agency_maintenance_service_done',
@@ -90,6 +91,11 @@ const AUTHENTICATED_RPC = [
   'shipment_accepts_agency_jobs', 'tracking_caller_driver_ids',
   // driver trip location consent (issue #53): gate and agency-visibility helpers used by policies (20261204030000)
   'driver_trip_location_consent_active', 'driver_trip_location_agency_visible',
+  // driver consent expiry sweep (20261205040000): the caller's own open consents only (tracking_caller_driver_ids)
+  'driver_trip_location_consent_expire',
+  // admin support access (20261205040000): grant needs is_admin_user(auth.uid()) and a reason; the read check is
+  // admin-only and returns true only inside an unexpired grant for that job (each true is logged)
+  'admin_location_access_grant', 'admin_location_read_allowed',
   // P1-5 admin sensitive-field reveal (20261204020000): admin-only via is_admin_user(auth.uid()), reason required, audited
   'admin_reveal_sensitive_field',
 ]
@@ -106,7 +112,7 @@ const SERVICE_ONLY_FN = [
   'subscription_place_of_supply', 'subscription_quote_order', 'subscription_record_refund', 'subscription_row_for_user',
   'subscription_support_reopen', 'subscription_tax_checked', 'subscription_tax_split',
   'subscription_verify_webhook_signature', 'subscription_webhook_process', 'agency_caller_email',
-  'consume_login_resolver_quota', 'agency_load_plan_release_jobs',
+  'consume_login_resolver_quota', 'agency_load_plan_release_jobs', 'agency_licence_mask',
 ]
 
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is
@@ -125,7 +131,9 @@ const TRIGGER_FN = [
   'subscription_invoice_counters_guard', 'subscription_ledger_append_only', 'subscription_ledger_number_guard',
   'subscriptions_guard_update', 'tracking_pings_immutable', 'guard_transport_agency_rows',
   'set_shipment_document_numbers', 'guard_driver_protected_columns', 'guard_user_self_writes',
+  'agency_licence_reveals_block_mutation', // licence reveal audit append-only guard (20261205020000)
   'admin_sensitive_reveals_block_mutation', // P1-5 audit table append-only guard (20261204020000)
+  'driver_trip_location_consent_audit_fn', // consent audit trigger (20261205040000)
 ]
 
 /** Internal, no grant to any API role at all. */

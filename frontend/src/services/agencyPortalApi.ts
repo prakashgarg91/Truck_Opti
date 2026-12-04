@@ -241,12 +241,15 @@ export interface FleetVehicle {
     updated_at: string | null
 }
 
-/** Driver employment record (RLS-scoped to the caller's agency). */
+/**
+ * Driver employment record (scoped to the caller's agency). The licence number is never sent to agency
+ * staff: licence_masked carries the last 4 characters only. The full value comes from revealEmploymentLicence.
+ */
 export interface DriverEmployment {
     id: string
     agency_id: string
     driver_id: string
-    licence_number: string | null
+    licence_masked: string | null
     licence_class: string | null
     licence_expiry: string | null
     contact_phone: string | null
@@ -1052,19 +1055,40 @@ export const agencyDriversApi = {
         }
     },
 
-    // ===== TO-144-D1 driver employment records (RLS reads + command RPC) =====
+    // ===== TO-144-D1 driver employment records (scoped masked read + command RPC) =====
 
-    /** RLS-scoped list of the caller agency's driver employment records. */
+    /**
+     * Scope-aware list of the caller agency's driver employment records. The licence number is
+     * masked by the database (licence_masked, last 4 characters); the column itself is not readable.
+     */
     async listEmployments(): Promise<DriverEmployment[]> {
-        const { data, error } = await supabase
-            .from('agency_driver_employment')
-            .select('*')
+        const { data, error } = await supabase.rpc('agency_driver_employment_list')
 
         if (error) {
             throw new UserFacingError('Failed to load driver employments')
         }
 
         return (data ?? []) as DriverEmployment[]
+    },
+
+    /**
+     * Full licence number of one employment. Owner and finance scope only; the server writes an audit row
+     * before it returns the value. The caller must show it only for REVEAL_VISIBLE_SECONDS and never log it.
+     */
+    async revealEmploymentLicence(employmentId: string, reason: string): Promise<string> {
+        const { data, error } = await supabase.rpc('agency_employment_licence_reveal', {
+            p_employment_id: employmentId,
+            p_reason: reason,
+        })
+
+        if (error || typeof data !== 'string') {
+            throw new UserFacingError(
+                error ? resolveCommandUserMessage(error, 'The licence number could not be revealed. Please try again.')
+                    : 'The licence number could not be revealed. Please try again.',
+            )
+        }
+
+        return data
     },
 
     /**

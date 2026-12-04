@@ -26,7 +26,7 @@ import { driverTrackingApi } from '../services/driverTrackingApi'
 import { useTripLocationSharing } from '../lib/useTripLocationSharing'
 import { getDeviceGeolocation, type DevicePosition, type DevicePositionError } from '../lib/deviceLocation'
 import { isTripActiveForSharing } from '../lib/tripLocationSharing'
-import { startJourneyWithConsent, type TripConsentChoice } from '../lib/tripLocationConsent'
+import { reconfirmTripConsent, startJourneyWithConsent, type TripConsentChoice } from '../lib/tripLocationConsent'
 import LocationConsentDialog from '../components/driver/LocationConsentDialog'
 
 interface ShipmentInfo {
@@ -74,6 +74,12 @@ const STEPS: { key: TripStep; label: string }[] = [
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
 
 const LOCATION_SHARING_OFF_MESSAGE = 'Live location sharing is off. Your customer will not see where you are. You can turn it on below.'
+
+/** A trip consent lasts at most 24 hours (migration 20261205040000); the page stops sharing when it runs out. */
+const CONSENT_MAX_MS = 24 * 60 * 60 * 1000
+const CONSENT_EXPIRED_MESSAGE = 'Live location for this trip stopped after 24 hours. Allow again to share it.'
+/** Shown when the trip is reopened with a consent that is still open: sharing never resumes by itself. */
+const CONSENT_RECONFIRM_NOTICE = 'Live location was on for this trip before. It does not carry over when a trip is reopened. Tap Allow to share again, or Not now.'
 
 /** GPS status chips pair an icon with the label so status is never color alone (591699f3 refresh). */
 const GPS_STATUS_CHIPS: Record<string, { icon: typeof Navigation; label: string; classes: string }> = {
@@ -126,8 +132,15 @@ export default function DriverTripPage() {
   // The ref lets pending GPS callbacks see a Stop at once.
   const [sharingOn, setSharingOn] = useState(false)
   const sharingOnRef = useRef(false)
-  // Which question the consent dialog is asking: at trip start (before the job moves) or to share mid-trip.
-  const [consentDialog, setConsentDialog] = useState<'start' | 'share' | null>(null)
+  // Which question the consent dialog is asking: at trip start (before the job moves), to share mid-trip, or to
+  // confirm again on a reopened trip that still has an open consent from an earlier session.
+  const [consentDialog, setConsentDialog] = useState<'start' | 'share' | 'reconfirm' | null>(null)
+  // When the consent for this session was stored (ms). The sharing stops 24 hours after it.
+  const [consentGrantedAt, setConsentGrantedAt] = useState<number | null>(null)
+  // Plain-language notice about the consent (expired after 24 hours, or asked again on a reopened trip).
+  const [consentNotice, setConsentNotice] = useState<string | null>(null)
+  // Latest stop-on-expiry handler, read by the 24-hour timer.
+  const expireTripSharingRef = useRef<() => void>(() => {})
 
   // GPS tracking refs
   const watchIdRef = useRef<number | null>(null)
@@ -136,6 +149,7 @@ export default function DriverTripPage() {
   const setTripSharing = (on: boolean) => {
     sharingOnRef.current = on
     setSharingOn(on)
+    if (!on) setConsentGrantedAt(null)
   }
 
   const fetchTrip = useCallback(async () => {
@@ -164,11 +178,19 @@ export default function DriverTripPage() {
         }
         setJob(safeJob as TripJob)
         setStep(statusToStep(String((jobData as Record<string, unknown>).status ?? 'accepted')))
-        // Consent given earlier for this same trip is still open on the server: resume sharing for it.
+        // Sharing never resumes by itself on a reopened trip. First close the consents that expired (24 hours) or whose
+        // trip has closed; the server logs each one. An open consent that is left then needs a fresh answer:
+        //  - underway trip: the dialog asks again (Allow records a new consent);
+        //  - any other status: the leftover consent is closed, so nothing is shared until the driver starts sharing.
         const tripStatus = String((jobData as Record<string, unknown>).status ?? '')
         const underway = tripStatus === 'in_transit' || tripStatus === 'delivery_arrived'
-        if (underway && isTripActiveForSharing(tripStatus) && (await driverTrackingApi.hasActiveTripConsent(jobId))) {
-          setTripSharing(true)
+        const swept = await driverTrackingApi.expireStaleTripConsents()
+        if (swept.some((item) => item.jobId === jobId && item.reason === 'expired')) {
+          setConsentNotice(CONSENT_EXPIRED_MESSAGE)
+        }
+        if (await driverTrackingApi.hasActiveTripConsent(jobId)) {
+          if (underway) setConsentDialog('reconfirm')
+          else await driverTrackingApi.endTripConsent(jobId, driverData.id)
         }
       }
     } catch (error) {
@@ -324,8 +346,32 @@ export default function DriverTripPage() {
     if (!tripOver && !agencyLoopStopped) return
     sharingOnRef.current = false
     setSharingOn(false)
+    setConsentGrantedAt(null)
     if (job?.id && driver?.id) void driverTrackingApi.endTripConsent(job.id, driver.id)
   }, [driver?.id, job?.id, job?.status, sharing.status, sharingOn, step])
+
+  // The consent lasts 24 hours from when the driver allowed it. When it runs out the page stops sharing, says so,
+  // and asks the server to close the consent so the expiry is written to the audit log.
+  const expireTripSharing = () => {
+    setTripSharing(false)
+    sharing.stop()
+    if (watchIdRef.current !== null) {
+      getDeviceGeolocation()?.clearWatch(watchIdRef.current)
+      watchIdRef.current = null
+    }
+    setGpsStatus('idle')
+    setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
+    setConsentNotice(CONSENT_EXPIRED_MESSAGE)
+    void driverTrackingApi.expireStaleTripConsents()
+  }
+  expireTripSharingRef.current = expireTripSharing
+
+  useEffect(() => {
+    if (!sharingOn || consentGrantedAt === null) return
+    const remaining = consentGrantedAt + CONSENT_MAX_MS - Date.now()
+    const timer = window.setTimeout(() => expireTripSharingRef.current(), Math.max(0, remaining))
+    return () => window.clearTimeout(timer)
+  }, [sharingOn, consentGrantedAt])
 
   // The driver stops sharing for this trip: the open consent is ended so the server refuses further positions.
   const stopTripSharing = async () => {
@@ -347,6 +393,8 @@ export default function DriverTripPage() {
 
   // Only called after the driver has tapped Allow for this trip. Starts the agency ping loop and the GPS loop.
   const beginTripSharing = () => {
+    setConsentNotice(null)
+    setConsentGrantedAt(Date.now())
     setTripSharing(true)
     void sharing.start()
   }
@@ -369,6 +417,27 @@ export default function DriverTripPage() {
     const mode = consentDialog
     if (!mode || submitting) return
     setConsentDialog(null)
+
+    // Reopened trip with a consent left open: the old consent is closed first, Allow records a fresh one.
+    if (mode === 'reconfirm') {
+      const jobId = job?.id
+      const driverId = driver?.id
+      if (!jobId || !driverId) return
+      const outcome = await reconfirmTripConsent(choice, {
+        endStaleConsent: () => driverTrackingApi.endTripConsent(jobId, driverId),
+        recordGrant: recordTripConsent,
+        beginSharing: beginTripSharing,
+        markNotSharing: () => {
+          setTripSharing(false)
+          setGpsStatus('idle')
+          setGpsMessage(LOCATION_SHARING_OFF_MESSAGE)
+        },
+      })
+      if (choice === 'granted' && outcome === 'not_sharing') {
+        toast.error('Live location could not be turned on. Use Share live location to try again.')
+      }
+      return
+    }
 
     if (mode === 'share') {
       if (choice === 'declined') return
@@ -799,6 +868,11 @@ export default function DriverTripPage() {
                 </button>
               </div>
             )}
+            {consentNotice && !sharingOn && (
+              <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                {consentNotice}
+              </p>
+            )}
             {sharing.isSharing && sharing.lastSentAt && (
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                 Last shared: {new Date(sharing.lastSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
@@ -1047,6 +1121,7 @@ export default function DriverTripPage() {
           <LocationConsentDialog
             onAllow={() => void answerConsentDialog('granted')}
             onNotNow={() => void answerConsentDialog('declined')}
+            notice={consentDialog === 'reconfirm' ? CONSENT_RECONFIRM_NOTICE : undefined}
           />
         )}
 

@@ -11,13 +11,25 @@ import {
   type InvoiceDetail,
   type InvoiceRow,
   type InvoiceStatus,
+  type ConsignmentNumber,
+  type GstSettings,
   type IssueResult,
   type PaymentMethod,
 } from '../services/agencyInvoicesApi'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
-import { allocatePayment, buildUpiLink, computeInvoice, type GstRatePct } from '../lib/freightInvoice'
+import { allocatePayment, buildUpiLink } from '../lib/freightInvoice'
+import {
+  RCM_WORDING,
+  computeGstFreight,
+  gstServiceLabel,
+  gstTreatmentLabel,
+  planGstFreight,
+  type GstPlan,
+  type GstTreatment,
+} from '../lib/gstFreight'
+import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
 import { STATE_CODE_PATTERN, formatInr, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
 import { csvCell, paiseToPlain } from '../lib/payrollCsv'
 import { buildAccountingFile, countSkippedInvoices, invoiceVouchers, type InvoiceSource } from '../lib/accounting'
@@ -37,7 +49,6 @@ const DENIAL_MESSAGES = new Set([
   'Sign-in is required.',
 ])
 
-const GST_RATES: GstRatePct[] = [0, 5, 12, 18]
 const MAX_LINES = 100
 
 const STATUS_STYLE: Record<InvoiceStatus, { label: string; tone: string }> = {
@@ -134,11 +145,13 @@ export default function AgencyInvoicesPage() {
   const lineSeq = useRef(1)
   const [clientId, setClientId] = useState('')
   const [lines, setLines] = useState<FormLine[]>([{ id: 0, description: '', quantity: '1', rate: '' }])
-  const [gstRate, setGstRate] = useState<GstRatePct>(18)
   const [supplierState, setSupplierState] = useState('')
   const [placeState, setPlaceState] = useState('')
-  const [reverseCharge, setReverseCharge] = useState(false)
   const [roundOff, setRoundOff] = useState(false)
+  // GST treatment of this agency (issue #71). Null until the settings have loaded.
+  const [gst, setGst] = useState<GstSettings | null>(null)
+  const [consignmentNumbers, setConsignmentNumbers] = useState<ConsignmentNumber[]>([])
+  const [gstDialogOpen, setGstDialogOpen] = useState(false)
   const [issuing, setIssuing] = useState(false)
   const [issueRefusal, setIssueRefusal] = useState<Extract<IssueResult, { ok: false }> | null>(null)
   const [issued, setIssued] = useState<{ id: string; number: string; replay: boolean } | null>(null)
@@ -167,14 +180,18 @@ export default function AgencyInvoicesPage() {
   const fetchInvoices = useCallback(async () => {
     try {
       setError(null)
-      const [c, i, g] = await Promise.all([
+      const [c, i, g, gs, cn] = await Promise.all([
         agencyInvoicesApi.listClients(),
         agencyInvoicesApi.listInvoices(),
         agencyInvoicesApi.listInvoiceableGrs(),
+        agencyInvoicesApi.getGstSettings(),
+        agencyInvoicesApi.listConsignmentNumbers(),
       ])
       setClients(c)
       setInvoices(i)
       setGrs(g)
+      setGst(gs)
+      setConsignmentNumbers(cn)
       setDenied(false)
     } catch (e) {
       logger.error('[AgencyInvoicesPage] load failed:', e)
@@ -284,25 +301,43 @@ export default function AgencyInvoicesPage() {
   )
   const linesValid = parsedLines.every((l) => l.description !== '' && l.quantity !== null && l.ratePaise !== null)
 
-  const preview = useMemo(() => {
-    if (!linesValid) return null
+  // GST treatment for the chosen client (issue #71). No GSTIN on the client means no GST on its lines.
+  const gstConfirmed = gst?.confirmed === true
+  const selectedClient = clients.find((c) => c.id === clientId) ?? null
+  const gstPlan: GstPlan | null = useMemo(() => {
+    if (!gst) return null
     try {
-      return computeInvoice({
+      return planGstFreight({
+        treatment: gst.treatment,
+        sacCode: gst.sacCode,
+        consigneeRegistered: selectedClient ? Boolean(selectedClient.client_gstin) : true,
+      })
+    } catch {
+      return null
+    }
+  }, [gst, selectedClient])
+
+  const preview = useMemo(() => {
+    if (!linesValid || !gstPlan) return null
+    try {
+      return computeGstFreight(gstPlan, {
         lines: parsedLines.map((l) => ({ description: l.description, quantity: l.quantity as number, ratePaise: l.ratePaise as number })),
         supplierStateCode: supplierState,
         placeOfSupplyStateCode: placeState,
-        gstRatePct: gstRate,
-        reverseCharge,
         roundOff,
       })
     } catch {
       return null
     }
-  }, [linesValid, parsedLines, supplierState, placeState, gstRate, reverseCharge, roundOff])
+  }, [linesValid, gstPlan, parsedLines, supplierState, placeState, roundOff])
 
   const issueBlocker: string | null = issuing
     ? 'submitting'
-    : !clientId
+    : gst === null || gstPlan === null
+      ? 'Loading your GST treatment…'
+      : !gstConfirmed
+        ? 'Confirm your GST treatment before issuing. You can keep filling in this form.'
+      : !clientId
       ? 'Choose the client to bill.'
       : !linesValid
         ? 'Every line needs a description, a quantity above zero (up to 3 decimals) and a rate in rupees (up to 2 decimals).'
@@ -372,23 +407,44 @@ export default function AgencyInvoicesPage() {
     setClientId('')
     setLinkedGrId(null)
     setLines([{ id: lineSeq.current++, description: '', quantity: '1', rate: '' }])
-    setGstRate(18)
-    setReverseCharge(false)
     setRoundOff(false)
     setIssueRefusal(null)
     issueIntent.current = null
   }
 
+  /** Saves the one-time GST treatment confirmation. Resolves to the refusal message, or null on success. */
+  const handleSaveGst = async (treatment: GstTreatment, sacCode: string): Promise<string | null> => {
+    try {
+      const result = await agencyInvoicesApi.confirmGstTreatment({ treatment, sacCode })
+      if (!result.ok) return result.message
+      setGst((prev) => ({
+        legalName: prev?.legalName ?? '',
+        gstin: prev?.gstin ?? null,
+        state: prev?.state ?? null,
+        treatment: result.confirmed.treatment,
+        sacCode: result.confirmed.sacCode,
+        confirmed: true,
+        confirmedAt: result.confirmed.confirmedAt,
+      }))
+      setGstDialogOpen(false)
+      toast.success('GST treatment confirmed')
+      return null
+    } catch (e) {
+      logger.error('[AgencyInvoicesPage] GST treatment save failed:', e)
+      return toUserFacingErrorMessage(e, 'Failed to save the GST treatment')
+    }
+  }
+
   const handleIssue = async (event: FormEvent) => {
     event.preventDefault()
-    if (issueBlocker !== null) return
+    if (issueBlocker !== null || gstPlan === null) return
     const payload = {
       clientId,
       lines: parsedLines.map((l) => ({ description: l.description, quantity: l.quantity as number, ratePaise: l.ratePaise as number })),
       supplierState,
       placeOfSupplyState: placeState,
-      gstRatePct: gstRate,
-      reverseCharge,
+      gstRatePct: gstPlan.gstRatePct,
+      reverseCharge: gstPlan.reverseCharge,
       roundOff,
       consignmentId,
     }
@@ -410,6 +466,8 @@ export default function AgencyInvoicesPage() {
         await fetchInvoices()
       } else {
         if (result.error === 'idempotency_key_reused') issueIntent.current = null
+        // The server says the treatment is not confirmed: the page must ask again before any issue.
+        if (result.error === 'gst_treatment_not_confirmed') setGst((prev) => (prev ? { ...prev, confirmed: false, confirmedAt: null } : prev))
         setIssueRefusal(result)
         if (result.error === 'consignment_already_invoiced') {
           // Calm path: the inline notice below is the message, no error toast. Refresh so the GR list shows the invoice that already bills it.
@@ -579,6 +637,12 @@ export default function AgencyInvoicesPage() {
     )
   }
 
+  // The consignment note an invoice bills, from the loaded consignment list (issue #71 print view).
+  const consignmentNoteOf = (inv: InvoiceRow): string => {
+    if (!inv.consignment_id) return 'None (free-form invoice)'
+    return consignmentNumbers.find((c) => c.consignmentId === inv.consignment_id)?.grNumber ?? 'Linked (number not loaded)'
+  }
+
   const canPay = selected !== null && (selected.status === 'issued' || selected.status === 'partly_paid')
   const canCancel = selected !== null && selected.status === 'issued'
 
@@ -603,6 +667,28 @@ export default function AgencyInvoicesPage() {
           <Plus size={16} aria-hidden="true" /> {showForm ? 'Close form' : 'New invoice'}
         </button>
       </div>
+
+      {gst && !gstConfirmed && (
+        <div role="status" data-testid="gst-unconfirmed-banner" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="min-w-0">
+            <strong>GST treatment not confirmed.</strong> You can prepare an invoice, but it cannot be issued until you confirm how GST applies to your freight.
+          </p>
+          <button
+            type="button"
+            onClick={() => setGstDialogOpen(true)}
+            className={`min-h-[44px] rounded-xl border border-amber-300 bg-white px-4 font-semibold text-amber-900 ${FOCUS_RING}`}
+          >
+            Review GST treatment
+          </button>
+        </div>
+      )}
+
+      <GstTreatmentDialog
+        open={gstDialogOpen}
+        current={gst}
+        onClose={() => setGstDialogOpen(false)}
+        onSave={handleSaveGst}
+      />
 
       {limitInfo && <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />}
 
@@ -697,15 +783,29 @@ export default function AgencyInvoicesPage() {
             </button>
           </fieldset>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label htmlFor="inv-gst" className="block text-sm font-medium text-slate-800">GST rate</label>
-              <select id="inv-gst" value={gstRate} onChange={(e) => setGstRate(Number(e.target.value) as GstRatePct)} disabled={issuing} className={INPUT}>
-                {GST_RATES.map((r) => (
-                  <option key={r} value={r}>{r}%</option>
-                ))}
-              </select>
-            </div>
+          <section aria-labelledby="inv-gst-title" className="rounded-xl border border-slate-200 p-3 space-y-2" data-testid="invoice-gst-panel">
+            <h3 id="inv-gst-title" className="text-sm font-semibold text-slate-900">GST treatment</h3>
+            {gst === null ? (
+              <p className="text-sm text-slate-700">Loading your GST treatment…</p>
+            ) : gstConfirmed ? (
+              <p className="text-sm text-slate-900" data-testid="invoice-gst-summary">
+                {gstTreatmentLabel(gst.treatment)} · {gstServiceLabel(gst.sacCode)}
+              </p>
+            ) : (
+              <p className="text-sm text-amber-900">Not confirmed yet. Confirm it before you issue this invoice.</p>
+            )}
+            {gstPlan?.wording && <p className="text-sm text-slate-900" data-testid="invoice-gst-wording">{gstPlan.wording}</p>}
+            <button
+              type="button"
+              onClick={() => setGstDialogOpen(true)}
+              disabled={gst === null || issuing}
+              className={`min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              {gstConfirmed ? 'Change GST treatment' : 'Confirm GST treatment'}
+            </button>
+          </section>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="inv-supplier" className="block text-sm font-medium text-slate-800">Supplier state code</label>
               <input id="inv-supplier" inputMode="numeric" maxLength={2} placeholder="27" value={supplierState} onChange={(e) => setSupplierState(e.target.value.trim())} disabled={issuing} className={INPUT} />
@@ -718,10 +818,6 @@ export default function AgencyInvoicesPage() {
 
           <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
             <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-800">
-              <input type="checkbox" checked={reverseCharge} onChange={(e) => setReverseCharge(e.target.checked)} disabled={issuing} className={`h-5 w-5 ${FOCUS_RING}`} />
-              Reverse charge (no GST on this invoice)
-            </label>
-            <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-800">
               <input type="checkbox" checked={roundOff} onChange={(e) => setRoundOff(e.target.checked)} disabled={issuing} className={`h-5 w-5 ${FOCUS_RING}`} />
               Round off to the nearest rupee
             </label>
@@ -732,9 +828,9 @@ export default function AgencyInvoicesPage() {
             {preview ? (
               <dl className="mt-1">
                 <Row label="Subtotal" value={formatInr(preview.subtotalPaise)} />
-                {preview.cgstPaise > 0 && <Row label={`CGST ${gstRate / 2}%`} value={formatInr(preview.cgstPaise)} />}
-                {preview.sgstPaise > 0 && <Row label={`SGST ${gstRate / 2}%`} value={formatInr(preview.sgstPaise)} />}
-                {preview.igstPaise > 0 && <Row label={`IGST ${gstRate}%`} value={formatInr(preview.igstPaise)} />}
+                {preview.cgstPaise > 0 && <Row label={`CGST ${(gstPlan?.gstRatePct ?? 0) / 2}%`} value={formatInr(preview.cgstPaise)} />}
+                {preview.sgstPaise > 0 && <Row label={`SGST ${(gstPlan?.gstRatePct ?? 0) / 2}%`} value={formatInr(preview.sgstPaise)} />}
+                {preview.igstPaise > 0 && <Row label={`IGST ${gstPlan?.gstRatePct ?? 0}%`} value={formatInr(preview.igstPaise)} />}
                 {preview.roundOffPaise !== 0 && <Row label="Round off" value={formatInr(preview.roundOffPaise)} />}
                 <Row label="Total" value={formatInr(preview.totalPaise)} strong />
               </dl>
@@ -916,15 +1012,55 @@ export default function AgencyInvoicesPage() {
       </section>
 
       {selected && (
-        <section aria-labelledby="invoice-detail-title" className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4" data-testid="invoice-detail">
+        <section id="invoice-detail" aria-labelledby="invoice-detail-title" className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4" data-testid="invoice-detail">
+          {/* Print: only this invoice is printed (the page chrome and the buttons are hidden). */}
+          <style>{`@media print {
+            body * { visibility: hidden !important; }
+            #invoice-detail, #invoice-detail * { visibility: visible !important; }
+            #invoice-detail { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; }
+          }`}</style>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="invoice-detail-title" className="text-base font-bold text-slate-900 break-all">{selected.invoice_number}</h2>
-            <StatusChip status={selected.status} />
+            <div className="flex items-center gap-2">
+              <StatusChip status={selected.status} />
+              <button type="button" onClick={() => window.print()} className={`print:hidden min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 ${FOCUS_RING}`}>
+                Print invoice
+              </button>
+            </div>
           </div>
           <p className="text-sm text-slate-700">
             {clientName.get(selected.client_id) ?? 'Client'} · supplier state {selected.supplier_state_code}, place of supply {selected.place_of_supply_state_code}
             {selected.reverse_charge ? ' · reverse charge' : ''}
           </p>
+
+          <dl className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 p-3 text-sm sm:grid-cols-2" data-testid="invoice-tax-facts">
+            <div>
+              <dt className="text-xs text-slate-600">Service</dt>
+              <dd className="text-slate-900">{selected.sac_code ? gstServiceLabel(selected.sac_code) : 'SAC not recorded for this invoice'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">Agency GSTIN</dt>
+              <dd className="break-all text-slate-900">{selected.supplier_gstin ?? 'Not registered for GST'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">GST treatment</dt>
+              <dd className="text-slate-900">{selected.gst_treatment ? gstTreatmentLabel(selected.gst_treatment) : 'Not recorded for this invoice'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">Place of supply</dt>
+              <dd className="text-slate-900">State code {selected.place_of_supply_state_code}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">Consignment note</dt>
+              <dd className="text-slate-900">{consignmentNoteOf(selected)}</dd>
+            </div>
+          </dl>
+
+          {selected.reverse_charge && (
+            <p className="rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-900" data-testid="invoice-rcm-wording">
+              {RCM_WORDING}
+            </p>
+          )}
 
           <dl className="rounded-xl border border-slate-200 p-3" data-testid="invoice-totals">
             <Row label="Subtotal" value={formatInr(selected.subtotal_paise)} />

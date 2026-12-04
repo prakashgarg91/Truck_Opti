@@ -33,7 +33,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(here, '..')
 const PGLITE_BASE = join(REPO_ROOT, 'frontend', 'node_modules', '@electric-sql', 'pglite')
 const MIGRATIONS_DIR = join(REPO_ROOT, 'supabase', 'migrations')
-const LAST_MIGRATION = '20261204030000_driver_location_trip_consent.sql'
+const LAST_MIGRATION = '20261205040000_trip_consent_expiry_admin_access.sql'
 
 if (!existsSync(PGLITE_BASE)) {
   console.error('FAIL: PGlite not found at ' + PGLITE_BASE + ' - run `npm ci` in frontend/ first.')
@@ -471,6 +471,71 @@ async function main() {
   })
 
   await testCase('C16. consent rows hold only ids and timestamps (no coordinates or personal fields)', async () => {
+    const cols = await suOne(
+      `SELECT string_agg(column_name, ',' ORDER BY column_name) AS c FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'driver_trip_location_consents'`
+    )
+    expect(cols.c === 'driver_id,ended_at,granted_at,id,job_id', `unexpected columns: ${cols.c}`)
+  })
+
+  // 24 hour expiry and the logged sweep (20261205040000). trip1 holds an open consent from C9.
+  const sweep = (who) => asActor(who, async () => (await db.query(`SELECT expired_job_id, end_reason FROM public.driver_trip_location_consent_expire()`)).rows)
+  const auditEvents = async (jobId) => (await su(`SELECT event FROM public.driver_trip_location_consent_audit WHERE job_id = $1 ORDER BY created_at, id`, [jobId])).rows.map((r) => r.event)
+
+  await testCase('C17. a consent granted more than 24 hours ago no longer counts (gate, agency ping and position write refused)', async () => {
+    await su(`UPDATE public.driver_trip_location_consents SET granted_at = now() - interval '25 hours' WHERE job_id = $1 AND ended_at IS NULL`, [trip1.offerId])
+    const active = await suOne(`SELECT public.driver_trip_location_consent_active($1::uuid, $2::uuid) AS a`, [trip1.offerId, driver1])
+    expect(active.a === false, 'gate still true for a consent older than 24 hours')
+    const r = await pingAs(driverUser1, trip1.agencyJobId)
+    expect(r.ok === false && r.error === 'location_consent_required', `expected location_consent_required, got ${JSON.stringify(r)}`)
+    const out = await writeOutcome(driverUser1, upsertLocationSql, [driver1, 19.3, trip1.offerId])
+    expectRlsDenied(out, 'position write under an expired consent')
+  })
+
+  await testCase('C18. the expiry sweep never closes another driver consent', async () => {
+    const rows = await sweep(driverUser2)
+    expect(!rows.some((x) => x.expired_job_id === trip1.offerId), 'driver 2 sweep closed driver 1 consent')
+    const open = await suOne(`SELECT count(*)::int AS n FROM public.driver_trip_location_consents WHERE job_id = $1 AND ended_at IS NULL`, [trip1.offerId])
+    expect(open.n === 1, `driver 1 open consent changed by another driver (open rows: ${open.n})`)
+  })
+
+  await testCase('C19. the driver sweep closes the expired consent and logs the expiry (grant, end and expiry all in the audit)', async () => {
+    const rows = await sweep(driverUser1)
+    const hit = rows.find((x) => x.expired_job_id === trip1.offerId)
+    expect(hit && hit.end_reason === 'expired', `sweep did not report the expired consent: ${JSON.stringify(rows)}`)
+    const open = await suOne(`SELECT count(*)::int AS n FROM public.driver_trip_location_consents WHERE job_id = $1 AND ended_at IS NULL`, [trip1.offerId])
+    expect(open.n === 0, 'expired consent is still open after the sweep')
+    const events = await auditEvents(trip1.offerId)
+    expect(events.filter((e) => e === 'granted').length >= 2, `grant events missing: ${events.join(',')}`)
+    expect(events.filter((e) => e === 'ended').length >= 1, `manual end event missing: ${events.join(',')}`)
+    expect(events[events.length - 1] === 'expired', `last event is not expired: ${events.join(',')}`)
+  })
+
+  await testCase('C20. a fresh consent survives the sweep', async () => {
+    const out = await writeOutcome(
+      driverUser1,
+      `INSERT INTO public.driver_trip_location_consents (job_id, driver_id) VALUES ($1, $2) RETURNING id`,
+      [trip2.offerId, driver1]
+    )
+    expect(!out.error && out.rows.length === 1, `fresh consent refused: ${out.error || 'no row'}`)
+    const rows = await sweep(driverUser1)
+    expect(!rows.some((x) => x.expired_job_id === trip2.offerId), 'sweep closed a fresh consent')
+    const active = await suOne(`SELECT public.driver_trip_location_consent_active($1::uuid, $2::uuid) AS a`, [trip2.offerId, driver1])
+    expect(active.a === true, 'fresh consent is no longer active after the sweep')
+  })
+
+  await testCase('C21. a trip that closes ends its open consent at the next sweep, logged as closed', async () => {
+    await su(`UPDATE public.job_offers SET status = 'delivered' WHERE id = $1`, [trip2.offerId])
+    const gate = await suOne(`SELECT public.driver_trip_location_consent_active($1::uuid, $2::uuid) AS a`, [trip2.offerId, driver1])
+    expect(gate.a === false, 'gate still true after the trip closed')
+    const rows = await sweep(driverUser1)
+    const hit = rows.find((x) => x.expired_job_id === trip2.offerId)
+    expect(hit && hit.end_reason === 'closed', `sweep did not report the closed trip: ${JSON.stringify(rows)}`)
+    const events = await auditEvents(trip2.offerId)
+    expect(events[events.length - 1] === 'closed', `last event is not closed: ${events.join(',')}`)
+  })
+
+  await testCase('C22. consent rows still hold only ids and timestamps after the 24 hour change', async () => {
     const cols = await suOne(
       `SELECT string_agg(column_name, ',' ORDER BY column_name) AS c FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'driver_trip_location_consents'`

@@ -44,10 +44,30 @@ describe('LocationConsentDialog', () => {
     expect(text).toContain('position and speed, about once a minute')
     expect(text).toContain('your agency')
     expect(text).toContain('the customer who booked this shipment')
-    expect(text).toContain('TruckOpti platform admins can also see it')
+    expect(text).toContain('TruckOpti platform administrators can view your position only with a logged support grant')
+    expect(text).not.toContain('platform admins can also see it')
     expect(text).toContain('only for this trip')
     expect(text).toContain('Sharing stops when the trip ends or when you tap Stop')
     expect(text).toContain('the trip still starts, but nothing is shared')
+  })
+
+  it('shows an optional notice first in the body and nothing extra when there is none', async () => {
+    const view = await render(() => {}, () => {})
+    expect(view.querySelector('.bg-amber-50')).toBeNull()
+
+    await act(async () => root!.unmount())
+    root = null
+    container?.remove()
+    container = null
+    const notice = 'Live location was on for this trip before.'
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    await act(async () => {
+      root = createRoot(container as HTMLElement)
+      root.render(createElement(LocationConsentDialog, { onAllow: () => {}, onNotNow: () => {}, notice }))
+    })
+    const body = document.getElementById((container as HTMLElement).querySelector('[role="dialog"]')!.getAttribute('aria-describedby')!)
+    expect(body?.firstElementChild?.textContent).toBe(notice)
   })
 
   it('offers Allow and Not now buttons at least 44px tall', async () => {

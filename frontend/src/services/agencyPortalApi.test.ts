@@ -1721,7 +1721,7 @@ describe('agencyPortalApi', () => {
             id: '33333333-3333-4333-8333-333333333333',
             agency_id: '22222222-2222-4222-8222-222222222222',
             driver_id: '44444444-4444-4444-8444-444444444444',
-            licence_number: 'DL-0420190001234',
+            licence_masked: 'XXXXXXXXXXXX1234',
             licence_class: 'LMV-TR',
             licence_expiry: '2027-06-30',
             contact_phone: '9810011223',
@@ -1731,26 +1731,57 @@ describe('agencyPortalApi', () => {
             updated_at: '2026-10-08T10:00:00Z',
         }
 
-        it('maps RLS rows to DriverEmployment[]', async () => {
-            fromMock.mockReturnValue({ select: vi.fn().mockResolvedValue({ data: [employmentRow], error: null }) })
+        it('reads the masked scope list through the RPC and maps it to DriverEmployment[]', async () => {
+            rpcMock.mockResolvedValue({ data: [employmentRow], error: null })
 
             const result = await agencyDriversApi.listEmployments()
 
-            expect(fromMock).toHaveBeenCalledWith('agency_driver_employment')
+            expect(rpcMock).toHaveBeenCalledWith('agency_driver_employment_list')
+            expect(fromMock).not.toHaveBeenCalledWith('agency_driver_employment')
             expect(result).toHaveLength(1)
-            expect(result[0]).toMatchObject({ id: employmentRow.id, status: 'active', version: 1 })
+            expect(result[0]).toMatchObject({ id: employmentRow.id, status: 'active', version: 1, licence_masked: 'XXXXXXXXXXXX1234' })
+            expect(result[0]).not.toHaveProperty('licence_number')
         })
 
         it('maps an empty list to []', async () => {
-            fromMock.mockReturnValue({ select: vi.fn().mockResolvedValue({ data: [], error: null }) })
+            rpcMock.mockResolvedValue({ data: [], error: null })
 
             await expect(agencyDriversApi.listEmployments()).resolves.toEqual([])
         })
 
         it('throws UserFacingError with the redacted fallback on failure', async () => {
-            fromMock.mockReturnValue({ select: vi.fn().mockResolvedValue({ data: null, error: { message: 'hidden catalog internals' } }) })
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'hidden catalog internals' } })
 
             await expect(agencyDriversApi.listEmployments()).rejects.toThrow('Failed to load driver employments')
+        })
+    })
+
+    describe('agencyDriversApi.revealEmploymentLicence', () => {
+        const employmentId = '33333333-3333-4333-8333-333333333333'
+
+        it('calls the audited reveal RPC with the employment id and reason, and returns the full value', async () => {
+            rpcMock.mockResolvedValue({ data: 'DL-0420190001234', error: null })
+
+            const value = await agencyDriversApi.revealEmploymentLicence(employmentId, 'Payroll check')
+
+            expect(rpcMock).toHaveBeenCalledWith('agency_employment_licence_reveal', {
+                p_employment_id: employmentId,
+                p_reason: 'Payroll check',
+            })
+            expect(value).toBe('DL-0420190001234')
+        })
+
+        it('throws UserFacingError when the server refuses (no value is returned)', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Not authorized', code: '42501' } })
+
+            await expect(agencyDriversApi.revealEmploymentLicence(employmentId, 'Payroll check')).rejects.toThrow()
+        })
+
+        it('throws when the RPC returns no string', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: null })
+
+            await expect(agencyDriversApi.revealEmploymentLicence(employmentId, 'Payroll check'))
+                .rejects.toThrow('The licence number could not be revealed. Please try again.')
         })
     })
 

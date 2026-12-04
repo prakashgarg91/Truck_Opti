@@ -57,3 +57,47 @@ export async function startJourneyWithConsent(
   deps.beginSharing()
   return 'sharing'
 }
+
+export type ReconfirmOutcome = 'sharing' | 'not_sharing'
+
+export interface ReconfirmTripConsentDeps {
+  /** Closes the open consent left by an earlier session of this trip. Resolves true when it was closed. */
+  endStaleConsent: () => Promise<boolean>
+  /** Stores a fresh consent row for this job. Resolves true when it was saved. */
+  recordGrant: () => Promise<boolean>
+  /** Starts sharing for this job only. */
+  beginSharing: () => void
+  /** Marks sharing as off for this job. */
+  markNotSharing: () => void
+}
+
+/**
+ * A reopened trip that still has an open consent from an earlier session. Sharing never resumes by itself.
+ *  - The old consent is closed first. If that fails, nothing is shared.
+ *  - Allow records a fresh consent and only then starts sharing.
+ *  - Not now leaves the trip alone and shares nothing.
+ */
+export async function reconfirmTripConsent(
+  choice: TripConsentChoice,
+  deps: ReconfirmTripConsentDeps
+): Promise<ReconfirmOutcome> {
+  const ended = await deps.endStaleConsent()
+  if (!ended) {
+    deps.markNotSharing()
+    return 'not_sharing'
+  }
+
+  if (choice === 'declined') {
+    deps.markNotSharing()
+    return 'not_sharing'
+  }
+
+  const recorded = await deps.recordGrant()
+  if (!recorded) {
+    deps.markNotSharing()
+    return 'not_sharing'
+  }
+
+  deps.beginSharing()
+  return 'sharing'
+}
