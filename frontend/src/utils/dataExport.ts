@@ -71,3 +71,22 @@ export async function downloadSheet(
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName)
     XLSX.writeFile(workbook, filename)
 }
+
+/**
+ * Saves several sheets as one .xlsx file, each sheet from rows of cells (null leaves a cell empty). Text cells
+ * are stored as text, so a value starting with = is never run as a formula.
+ */
+export async function downloadWorkbook(
+    sheets: readonly { name: string; rows: readonly (readonly (string | number | null)[])[] }[],
+    filename: string
+) {
+    const XLSX = await import('xlsx-js-style')
+    const workbook = XLSX.utils.book_new()
+    for (const sheet of sheets) {
+        const worksheet = XLSX.utils.aoa_to_sheet(sheet.rows.map((r) => [...r]))
+        const width = Math.max(0, ...sheet.rows.map((r) => r.length))
+        worksheet['!cols'] = Array.from({ length: width }, () => ({ wch: 18 }))
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name)
+    }
+    XLSX.writeFile(workbook, filename)
+}

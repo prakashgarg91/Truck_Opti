@@ -26,6 +26,9 @@ import { formatInr, rupeesToPaise } from '../lib/invoiceMoney'
 import { paiseToPlain } from '../lib/payrollCsv'
 import { downloadAccountingFile } from '../components/accounting/AccountingExportMenu'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
+import { Gstr1ExportError, buildGstr1Sheets, planGstr1, type Gstr1Invoice, type Gstr1Plan } from '../lib/gstr1Export'
+import { DEFAULT_SAC_CODE } from '../lib/gstFreight'
+import { downloadWorkbook } from '../utils/dataExport'
 
 // Tally and Busy export of freight invoices (issue #71). Owner and finance only. The export is built here, in the
 // browser, from the invoices already on this page; nothing is written to the database except the saved settings.
@@ -264,6 +267,38 @@ export default function AgencyTallyExportPage() {
 
     const companyMissing = saved.mapping.companyName.trim() === ''
 
+    // ---- Derived: GSTR-1 (issue #72). Every invoice of the period, cancelled ones included (they count in table 13).
+    const gstr1 = useMemo((): { plan: Gstr1Plan | null; error: string | null } => {
+        if (inPeriod.length === 0) return { plan: null, error: null }
+        const rows: Gstr1Invoice[] = inPeriod.map((inv) => {
+            const client = clientById.get(inv.client_id)
+            return {
+                invoiceNumber: inv.invoice_number,
+                issuedOn: istDate(inv.created_at),
+                status: inv.status,
+                recipientGstin: client?.client_gstin ?? null,
+                recipientName: client?.client_name ?? '',
+                supplierStateCode: inv.supplier_state_code,
+                placeOfSupplyStateCode: inv.place_of_supply_state_code,
+                gstRatePct: inv.gst_rate_pct,
+                reverseCharge: inv.reverse_charge,
+                sacCode: inv.sac_code ?? DEFAULT_SAC_CODE,
+                subtotalPaise: inv.subtotal_paise,
+                cgstPaise: inv.cgst_paise,
+                sgstPaise: inv.sgst_paise,
+                igstPaise: inv.igst_paise,
+                totalPaise: inv.total_paise,
+            }
+        })
+        try {
+            return { plan: planGstr1(rows), error: null }
+        } catch (e) {
+            if (e instanceof Gstr1ExportError) return { plan: null, error: e.message }
+            logger.error('[AgencyTallyExportPage] GSTR-1 plan failed:', e)
+            return { plan: null, error: 'The GSTR-1 file could not be prepared. Nothing was exported.' }
+        }
+    }, [inPeriod, clientById])
+
     // ---- Actions -----------------------------------------------------------
     const onSave = async (e: FormEvent) => {
         e.preventDefault()
@@ -307,6 +342,18 @@ export default function AgencyTallyExportPage() {
         } catch (err) {
             logger.error('[AgencyTallyExportPage] export failed:', err)
             toast.error(err instanceof TallyExportError ? err.message : 'Could not create the export file.')
+        }
+    }
+
+    const downloadGstr1 = async () => {
+        if (!gstr1.plan) return
+        const filename = `gstr1-freight-${from}-to-${to}.xlsx`
+        try {
+            await downloadWorkbook(buildGstr1Sheets(gstr1.plan), filename)
+            toast.success(`Downloaded ${filename}`)
+        } catch (err) {
+            logger.error('[AgencyTallyExportPage] GSTR-1 export failed:', err)
+            toast.error('Could not create the GSTR-1 file.')
         }
     }
 
@@ -681,6 +728,53 @@ export default function AgencyTallyExportPage() {
                         <Download size={16} aria-hidden="true" /> Download Busy CSV
                     </button>
                 </div>
+            </section>
+
+            {/* GSTR-1 (issue #72) */}
+            <section className={`${CARD} space-y-4`} aria-labelledby="gstr1-heading">
+                <h2 id="gstr1-heading" className="text-base font-semibold text-slate-900 dark:text-slate-100">GSTR-1 and GSTR-3B</h2>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                    An Excel file in the layout of the GST offline tool (template v2.1) for the period above, with your accountant's check in mind.
+                    Nothing is filed from TruckOpti. Cancelled invoices are counted in the documents table only.
+                </p>
+                {gstr1.error && (
+                    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-700 dark:bg-red-950/40 dark:text-red-200">
+                        {gstr1.error}
+                    </p>
+                )}
+                {gstr1.plan && (
+                    <dl data-testid="gstr3b-summary" className="grid gap-2 text-sm sm:grid-cols-3">
+                        <div>
+                            <dt className="text-slate-600 dark:text-slate-400">3.1(a) Taxable value you pay tax on</dt>
+                            <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                                {formatInr(Math.round(gstr1.plan.gstr3b.taxable.taxableValue * 100))}
+                                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
+                                    IGST {formatInr(Math.round(gstr1.plan.gstr3b.taxable.igst * 100))}, CGST {formatInr(Math.round(gstr1.plan.gstr3b.taxable.cgst * 100))}, SGST {formatInr(Math.round(gstr1.plan.gstr3b.taxable.sgst * 100))}
+                                </span>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="text-slate-600 dark:text-slate-400">3.1(c) Nil rated and exempt</dt>
+                            <dd className="font-semibold text-slate-900 dark:text-slate-100">{formatInr(Math.round(gstr1.plan.gstr3b.nilExempt * 100))}</dd>
+                        </div>
+                        <div>
+                            <dt className="text-slate-600 dark:text-slate-400">Client pays under reverse charge</dt>
+                            <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                                {formatInr(Math.round(gstr1.plan.gstr3b.reverseChargeOutwardTaxable * 100))}
+                                <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">No tax by you. Ask your accountant which 3B row to show it in.</span>
+                            </dd>
+                        </div>
+                    </dl>
+                )}
+                <button
+                    type="button"
+                    data-testid="gstr1-download"
+                    className={SECONDARY_BTN}
+                    disabled={!gstr1.plan}
+                    onClick={() => void downloadGstr1()}
+                >
+                    <Download size={16} aria-hidden="true" /> Download GSTR-1 Excel
+                </button>
             </section>
         </div>
     )
