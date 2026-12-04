@@ -12,6 +12,8 @@ import { type RoadMatrix } from '../lib/routeOptimizer/distance'
 import { loadPincodeTable, placeLocator, type PincodeTable } from '../lib/routeOptimizer/pincodes'
 import { locateStops, orderStops, type OrderStopsResult } from '../lib/routeOptimizer/orderStops'
 import { roadProviderFromEnv } from '../lib/routeOptimizer/roadProvider'
+import { splitLoads, type SplitLoadsResult } from '../lib/routeOptimizer/splitLoads'
+import { agencyLoadPlansApi, type TruckRow } from '../services/agencyLoadPlansApi'
 
 /** Shown beside every km and time figure so the estimate is never mistaken for a live road route. */
 const ROUTE_ESTIMATE_NOTE = 'Estimated road distance (straight line x 1.3); live traffic and exact roads are not used'
@@ -28,6 +30,46 @@ interface OptimisedPreview {
   /** Which distances the figures use. 'estimate' is the straight-line x 1.3 fallback. */
   source: 'road' | 'estimate'
   result: OrderStopsResult
+}
+
+/**
+ * A plan split across trucks by weight, shown before saving. Cleared as soon as the form changes.
+ * Split plans always use the straight-line estimate (no road matrix), and say so.
+ */
+interface SplitPreview {
+  start: string
+  returnToStart: boolean
+  /** Display label for every truck that was sent to splitLoads, by truck id. */
+  truckLabels: Record<string, string>
+  /** Picked trucks with a payload that received no stops. */
+  unusedTruckIds: string[]
+  result: SplitLoadsResult
+  /** Trucks whose route is already saved (after a partial save), so a retry saves only the rest. */
+  savedTruckIds: string[]
+}
+
+/** The user's fleet as read for split plans. */
+interface FleetState {
+  status: 'idle' | 'loading' | 'loaded' | 'error'
+  trucks: TruckRow[]
+}
+
+function truckLabel(truck: TruckRow): string {
+  return truck.vehicle_type ? `${truck.rc_number} (${truck.vehicle_type})` : truck.rc_number
+}
+
+function hasPayload(truck: TruckRow): boolean {
+  return truck.payload_kg !== null && Number.isFinite(truck.payload_kg) && truck.payload_kg > 0
+}
+
+function formatKg(value: number): string {
+  return `${Math.round(value).toLocaleString('en-IN')} kg`
+}
+
+/** Blank or non-numeric input becomes NaN, which splitLoads reports as a missing weight. */
+function parseWeight(raw: string | undefined): number {
+  const trimmed = (raw ?? '').trim()
+  return trimmed === '' ? Number.NaN : Number(trimmed)
 }
 
 interface RouteType {
@@ -57,6 +99,12 @@ export default function RoutesPage() {
   const [showRouteMap, setShowRouteMap] = useState(false)
   const [returnToStart, setReturnToStart] = useState(false)
   const [preview, setPreview] = useState<OptimisedPreview | null>(null)
+  // Split across trucks (opt-in). Weights line up with formData.destinations by index.
+  const [splitMode, setSplitMode] = useState(false)
+  const [weights, setWeights] = useState<string[]>([''])
+  const [fleet, setFleet] = useState<FleetState>({ status: 'idle', trucks: [] })
+  const [selectedTruckIds, setSelectedTruckIds] = useState<string[]>([])
+  const [splitPreview, setSplitPreview] = useState<SplitPreview | null>(null)
   // Road provider is created once per page session. Null when VITE_ROUTING_BASE_URL is not set.
   const roadProvider = useMemo(() => roadProviderFromEnv(), [])
   // Bumped whenever the preview is cleared, so a slow road request never shows a stale order.
@@ -121,6 +169,40 @@ export default function RoutesPage() {
   const clearPreview = () => {
     previewRequest.current++
     setPreview(null)
+    setSplitPreview(null)
+  }
+
+  const loadFleet = async () => {
+    setFleet({ status: 'loading', trucks: [] })
+    try {
+      const trucks = await agencyLoadPlansApi.listTrucks()
+      setFleet({ status: 'loaded', trucks })
+      // Picked by default: trucks with a payload that are switched on and not blocked for maintenance.
+      setSelectedTruckIds(
+        trucks.filter((t) => hasPayload(t) && t.is_available !== false && !t.maintenance_blocked).map((t) => t.id)
+      )
+    } catch (error) {
+      logger.error('Trucks failed to load:', error)
+      setFleet({ status: 'error', trucks: [] })
+    }
+  }
+
+  const handleSplitModeChange = (checked: boolean) => {
+    clearPreview()
+    setSplitMode(checked)
+    if (checked && fleet.status === 'idle') void loadFleet()
+  }
+
+  const handleWeightChange = (index: number, value: string) => {
+    clearPreview()
+    const next = [...weights]
+    next[index] = value
+    setWeights(next)
+  }
+
+  const handleTruckToggle = (truckId: string, checked: boolean) => {
+    clearPreview()
+    setSelectedTruckIds((ids) => (checked ? [...ids.filter((id) => id !== truckId), truckId] : ids.filter((id) => id !== truckId)))
   }
 
   const closeModal = () => {
@@ -131,6 +213,7 @@ export default function RoutesPage() {
   const handleAddDestination = () => {
     clearPreview()
     setFormData({ ...formData, destinations: [...formData.destinations, ''] })
+    setWeights([...formData.destinations.map((_, i) => weights[i] ?? ''), ''])
   }
 
   const handleRemoveDestination = (index: number) => {
@@ -138,6 +221,9 @@ export default function RoutesPage() {
     const newDestinations = [...formData.destinations]
     newDestinations.splice(index, 1)
     setFormData({ ...formData, destinations: newDestinations })
+    const newWeights = formData.destinations.map((_, i) => weights[i] ?? '')
+    newWeights.splice(index, 1)
+    setWeights(newWeights)
   }
 
   const handleDestinationChange = (index: number, value: string) => {
@@ -174,6 +260,33 @@ export default function RoutesPage() {
       if (request !== previewRequest.current) return
       if (table && !pincodeTable) setPincodeTable(table)
       const locateNow = placeLocator(table)
+      if (splitMode) {
+        // Split plans use the straight-line estimate only; the preview says so.
+        const rows = formData.destinations
+          .map((name, i) => ({ name, weight: weights[i] }))
+          .filter((row) => row.name.trim() !== '')
+        const picked = fleet.trucks.filter((t) => selectedTruckIds.includes(t.id))
+        const result = splitLoads({
+          start: formData.start_location,
+          stops: rows.map((row) => ({ name: row.name, weightKg: parseWeight(row.weight) })),
+          trucks: picked.map((t) => ({ id: t.id, capacityKg: t.payload_kg })),
+          returnToStart,
+          locate: locateNow,
+        })
+        const usedOrIgnored = new Set([
+          ...result.routes.map((r) => r.truckId),
+          ...result.ignoredTrucks.map((t) => t.truckId),
+        ])
+        setSplitPreview({
+          start: formData.start_location,
+          returnToStart,
+          truckLabels: Object.fromEntries(picked.map((t) => [t.id, truckLabel(t)])),
+          unusedTruckIds: result.startLocated ? picked.filter((t) => !usedOrIgnored.has(t.id)).map((t) => t.id) : [],
+          result,
+          savedTruckIds: [],
+        })
+        return
+      }
       let road: RoadMatrix | undefined
       let source: OptimisedPreview['source'] = 'estimate'
       const stops = locateStops(formData.start_location, names, locateNow)
@@ -249,6 +362,61 @@ export default function RoutesPage() {
     }
   }
 
+  const handleSaveSplitRoutes = async () => {
+    if (!splitPreview) return
+    const alreadySaved = splitPreview.savedTruckIds
+    const pending = splitPreview.result.routes.filter((r) => !alreadySaved.includes(r.truckId))
+    if (pending.length === 0) return
+
+    // Same subscription check as a single route, once before saving.
+    const allowed = await checkLimit('route_optimizations')
+    if (!allowed) {
+      showUpgradePrompt('route optimizations')
+      return
+    }
+
+    const { start, returnToStart: roundTrip, truckLabels } = splitPreview
+    const total = splitPreview.result.routes.length
+    const saved = [...alreadySaved]
+    try {
+      setOptimizing(true)
+      for (const route of pending) {
+        const destinations = [...route.stops, ...(roundTrip ? [start] : [])]
+        const distance = route.km
+        const fuelCost = distance * 12 // ₹12/km diesel cost
+        const tollCost = distance * 1.5 // ₹1.5/km avg toll
+        await routesSupabaseApi.create({
+          name: `${formData.name.trim() || 'Route'} - ${truckLabels[route.truckId] ?? route.truckId}`,
+          start_location: start,
+          destinations,
+          total_distance: distance,
+          total_time: route.estimatedHours,
+          total_cost: fuelCost + tollCost,
+          toll_cost: tollCost,
+          fuel_cost: fuelCost,
+          status: 'planned',
+          created_by: user?.id  // Required for RLS policy
+        })
+        saved.push(route.truckId)
+      }
+
+      closeModal()
+      fetchRoutes()
+    } catch (error) {
+      logger.error('Saving split routes failed:', error)
+      // Keep the preview and remember what was saved, so trying again does not save a route twice.
+      setSplitPreview((current) => (current ? { ...current, savedTruckIds: saved } : current))
+      if (saved.length > alreadySaved.length) fetchRoutes()
+      toast.error(
+        saved.length > 0
+          ? `Saved ${saved.length} of ${total} routes. The rest could not be saved. Please try again.`
+          : 'Failed to save routes. Please try again.'
+      )
+    } finally {
+      setOptimizing(false)
+    }
+  }
+
   const handleViewRouteMap = (route: RouteType) => {
     setSelectedRoute(route)
     setShowRouteMap(true)
@@ -295,6 +463,13 @@ export default function RoutesPage() {
       routes: routePoints.length > 1 ? [{ points: routePoints, color: '#3b82f6', weight: 4 }] : []
     }
   }, [selectedRoute, locate])
+
+  const fleetWithPayload = fleet.trucks.filter(hasPayload)
+  const pickedWithPayload = fleet.trucks.filter((t) => hasPayload(t) && selectedTruckIds.includes(t.id))
+  const splitReady = fleet.status === 'loaded' && pickedWithPayload.length > 0
+  const splitRoutesToSave = splitPreview
+    ? splitPreview.result.routes.filter((r) => !splitPreview.savedTruckIds.includes(r.truckId)).length
+    : 0
 
   const filteredRoutes = filter === 'all'
     ? routes
@@ -524,6 +699,22 @@ export default function RoutesPage() {
                 Return to starting point
               </label>
 
+              <div>
+                <label className="flex items-center gap-2 min-h-[44px] text-sm text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={splitMode}
+                    onChange={(e) => handleSplitModeChange(e.target.checked)}
+                    aria-describedby="route-split-help"
+                    className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                  />
+                  Split across trucks
+                </label>
+                <p id="route-split-help" className="text-xs text-slate-500 dark:text-slate-400">
+                  Give each stop a weight and pick trucks. Stops are shared out by weight, heaviest first, and each truck gets its own route.
+                </p>
+              </div>
+
               <div className="space-y-3">
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-primary-500" />
@@ -541,6 +732,24 @@ export default function RoutesPage() {
                         placeholder={`Destination ${index + 1}`}
                       />
                     </div>
+                    {splitMode && (
+                      <div className="w-28 shrink-0">
+                        <label htmlFor={`route-weight-${index}`} className="sr-only">
+                          Weight for destination {index + 1} in kg
+                        </label>
+                        <input
+                          id={`route-weight-${index}`}
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="any"
+                          value={weights[index] ?? ''}
+                          onChange={(e) => handleWeightChange(index, e.target.value)}
+                          className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none text-sm"
+                          placeholder="kg"
+                        />
+                      </div>
+                    )}
                     {formData.destinations.length > 1 && (
                       <button aria-label={`Remove destination ${index + 1}`}
                         onClick={() => handleRemoveDestination(index)}
@@ -564,6 +773,64 @@ export default function RoutesPage() {
                   </p>
                 )}
               </div>
+
+              {splitMode && (
+                <fieldset className="space-y-2">
+                  <legend className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Trucks</legend>
+                  {fleet.status === 'loading' && (
+                    <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Loading your trucks...</p>
+                  )}
+                  {fleet.status === 'error' && (
+                    <div role="alert" className="flex items-center gap-3 text-sm text-red-600 dark:text-red-400">
+                      <span>Could not load your trucks.</span>
+                      <button
+                        type="button"
+                        onClick={() => void loadFleet()}
+                        className="min-h-[44px] px-4 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  )}
+                  {fleet.status === 'loaded' && fleetWithPayload.length === 0 && (
+                    <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+                      {fleet.trucks.length === 0
+                        ? 'No trucks found in your fleet. Add trucks with their payload (kg) on the Fleet page to split a plan.'
+                        : 'None of your trucks has a payload (kg) recorded, so the plan cannot be split. Add the payload on the Fleet page, then try again.'}
+                    </p>
+                  )}
+                  {fleet.status === 'loaded' &&
+                    fleet.trucks.map((truck) => {
+                      const notes = [
+                        hasPayload(truck) ? `payload ${formatKg(truck.payload_kg as number)}` : 'no payload recorded',
+                        ...(truck.is_available === false ? ['switched off'] : []),
+                        ...(truck.maintenance_blocked ? ['blocked for maintenance'] : []),
+                      ]
+                      return (
+                        <label
+                          key={truck.id}
+                          className="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-200"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedTruckIds.includes(truck.id)}
+                            onChange={(e) => handleTruckToggle(truck.id, e.target.checked)}
+                            className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                          />
+                          <span className="flex-1">
+                            <span className="font-semibold">{truckLabel(truck)}</span>
+                            <span className="block text-xs text-slate-500 dark:text-slate-400">{notes.join(', ')}</span>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  {fleet.status === 'loaded' && fleetWithPayload.length > 0 && pickedWithPayload.length === 0 && (
+                    <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+                      Pick at least one truck with a payload to split the plan.
+                    </p>
+                  )}
+                </fieldset>
+              )}
             </div>
 
             {preview && (
@@ -631,6 +898,100 @@ export default function RoutesPage() {
               </div>
             )}
 
+            {splitPreview && (
+              <div className="px-6 pt-6 space-y-4 shrink-0 max-h-[40vh] overflow-y-auto" aria-live="polite">
+                {!splitPreview.result.startLocated ? (
+                  <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                    Starting point not recognised. Add its 6-digit PIN code or a major city name, for example "Okhla 110020" or "Mumbai".
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      Start: <span className="font-semibold">{splitPreview.start}</span>
+                    </p>
+                    {splitPreview.result.routes.length === 0 && (
+                      <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                        No stop could be put on a truck. See the reasons below.
+                      </p>
+                    )}
+                    {splitPreview.result.routes.map((route) => {
+                      const label = splitPreview.truckLabels[route.truckId] ?? route.truckId
+                      const isSaved = splitPreview.savedTruckIds.includes(route.truckId)
+                      return (
+                        <section
+                          key={route.truckId}
+                          aria-label={`Route for ${label}`}
+                          data-testid="split-truck-route"
+                          className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">{label}</h3>
+                            {isSaved && (
+                              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Saved</span>
+                            )}
+                          </div>
+                          <p className="text-sm text-slate-600 dark:text-slate-300">
+                            Load: {formatKg(route.loadKg)} of {formatKg(route.capacityKg)}
+                          </p>
+                          <ol className="space-y-1 list-decimal list-inside text-sm text-slate-700 dark:text-slate-200">
+                            {route.stopIndices.map((stopIndex, k) => (
+                              <li key={stopIndex}>{route.stops[k]}</li>
+                            ))}
+                          </ol>
+                          {splitPreview.returnToStart && (
+                            <p className="text-sm text-slate-600 dark:text-slate-300">Return to: {splitPreview.start}</p>
+                          )}
+                          <dl className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900">
+                              <dt className="text-slate-500 dark:text-slate-400">Distance</dt>
+                              <dd className="font-bold text-slate-700 dark:text-slate-200">{formatDistance(route.km)}</dd>
+                            </div>
+                            <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900">
+                              <dt className="text-slate-500 dark:text-slate-400">Estimated time</dt>
+                              <dd className="font-bold text-slate-700 dark:text-slate-200">{formatDuration(route.estimatedHours)}</dd>
+                            </div>
+                          </dl>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{ROUTE_ESTIMATE_NOTE}</p>
+                        </section>
+                      )
+                    })}
+                  </>
+                )}
+
+                {splitPreview.result.unassigned.length > 0 && (
+                  <div role="status" className="text-sm text-amber-700 dark:text-amber-300">
+                    <h3 className="font-bold">Not on any truck (these stops are not saved)</h3>
+                    <ul className="mt-1 space-y-1 list-disc list-inside" data-testid="split-unassigned">
+                      {splitPreview.result.unassigned.map((stop) => (
+                        <li key={stop.index}>
+                          {stop.name}
+                          {Number.isFinite(stop.weightKg) ? ` (${formatKg(stop.weightKg)})` : ''}: {stop.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(splitPreview.result.ignoredTrucks.length > 0 || splitPreview.unusedTruckIds.length > 0) && (
+                  <div className="text-sm text-slate-600 dark:text-slate-300">
+                    <h3 className="font-bold">Trucks not used</h3>
+                    <ul className="mt-1 space-y-1 list-disc list-inside" data-testid="split-ignored-trucks">
+                      {splitPreview.result.ignoredTrucks.map((truck) => (
+                        <li key={truck.truckId}>
+                          {splitPreview.truckLabels[truck.truckId] ?? truck.truckId}: {truck.reason}
+                        </li>
+                      ))}
+                      {splitPreview.unusedTruckIds.map((truckId) => (
+                        <li key={truckId}>
+                          {splitPreview.truckLabels[truckId] ?? truckId}: not needed for these stops
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="p-6 bg-slate-50 dark:bg-slate-900/50 flex gap-3">
               <button
                 onClick={closeModal}
@@ -638,7 +999,44 @@ export default function RoutesPage() {
               >
                 Cancel
               </button>
-              {preview && preview.result.startLocated && preview.result.order.length > 0 ? (
+              {splitMode ? (
+                splitRoutesToSave > 0 ? (
+                  <button
+                    onClick={handleSaveSplitRoutes}
+                    disabled={optimizing}
+                    className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 shadow-lg shadow-primary-600/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {optimizing ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Saving...
+                      </>
+                    ) : splitRoutesToSave === 1 ? (
+                      'Save 1 route'
+                    ) : (
+                      `Save ${splitRoutesToSave} routes`
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleOptimize}
+                    disabled={optimizing || !splitReady || !formData.start_location || formData.destinations.every(d => !d)}
+                    className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 shadow-lg shadow-primary-600/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {optimizing ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Planning...
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="w-5 h-5 fill-current" />
+                        Plan routes per truck
+                      </>
+                    )}
+                  </button>
+                )
+              ) : preview && preview.result.startLocated && preview.result.order.length > 0 ? (
                 <button
                   onClick={handleSaveOptimisedRoute}
                   disabled={optimizing}
