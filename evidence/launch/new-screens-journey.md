@@ -1,6 +1,6 @@
 # New screens journey (staging, real browser)
 
-Started 2026-12-04T06:19:38.315Z, finished 2026-12-04T06:21:19.099Z. Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5311`.
+Started 2026-12-04T06:31:55.172Z, finished 2026-12-04T06:33:59.395Z. Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5311`.
 
 ## Method
 
@@ -14,13 +14,13 @@ Started 2026-12-04T06:19:38.315Z, finished 2026-12-04T06:21:19.099Z. Staging pro
 
 ## Summary
 
-PASS 43, FAIL 0, DATA-GAP 4.
+PASS 45, FAIL 0, DATA-GAP 2.
 
 ## Results
 
 | Role | Viewport | Route | Result | Detail | Screenshot |
 | --- | --- | --- | --- | --- | --- |
-| owner | mobile | `/agency/quote` | DATA-GAP | DATA-GAP: staging PIN code table lacks 411001 or 400001, serviceability shows "Serviceability PINs unknown: both PIN codes are missing from the PIN code table, so serviceability cannot be confirmed. " | `evidence/launch/screens/new/owner-mobile-agency-quote.png` |
+| owner | mobile | `/agency/quote` | PASS | lookup 411001 to 400001 ran; serviceability: "Serviceable by an active lane for Tata Ace (750 kg) on Smoke Client 79928, valid from 2026-12-03." | `evidence/launch/screens/new/owner-mobile-agency-quote.png` |
 | owner | mobile | `/agency/tally-export` | PASS | XML disabled, CSV enabled, company-name hint shown (not clicked) | `evidence/launch/screens/new/owner-mobile-agency-tally-export.png` |
 | owner | mobile | `/agency/payables` | PASS | 3 tabs (Vendors and bills / Payments / Driver advances); each opens without an error | `evidence/launch/screens/new/owner-mobile-agency-payables.png` |
 | owner | mobile | `/agency/profitability` | PASS | period picker and table shown | `evidence/launch/screens/new/owner-mobile-agency-profitability.png` |
@@ -43,7 +43,7 @@ PASS 43, FAIL 0, DATA-GAP 4.
 | admin | mobile | `/admin/support-access` | PASS | form renders (1 form element(s)) | `evidence/launch/screens/new/admin-mobile-admin-support-access.png` |
 | admin | mobile | `/admin/drivers` | PASS | driver approvals page heading shown | `evidence/launch/screens/new/admin-mobile-admin-drivers.png` |
 | admin | mobile | `/admin/agencies` | PASS | agency approvals heading shown | `evidence/launch/screens/new/admin-mobile-admin-agencies.png` |
-| owner | desktop | `/agency/quote` | DATA-GAP | DATA-GAP: staging PIN code table lacks 411001 or 400001, serviceability shows "Serviceability PINs unknown: both PIN codes are missing from the PIN code table, so serviceability cannot be confirmed. " | `evidence/launch/screens/new/owner-desktop-agency-quote.png` |
+| owner | desktop | `/agency/quote` | PASS | lookup 411001 to 400001 ran; serviceability: "Serviceable by an active lane for Tata Ace (750 kg) on Smoke Client 79928, valid from 2026-12-03." | `evidence/launch/screens/new/owner-desktop-agency-quote.png` |
 | owner | desktop | `/agency/tally-export` | PASS | XML disabled, CSV enabled, company-name hint shown (not clicked) | `evidence/launch/screens/new/owner-desktop-agency-tally-export.png` |
 | owner | desktop | `/agency/payables` | PASS | 3 tabs (Vendors and bills / Payments / Driver advances); each opens without an error | `evidence/launch/screens/new/owner-desktop-agency-payables.png` |
 | owner | desktop | `/agency/profitability` | PASS | period picker and table shown | `evidence/launch/screens/new/owner-desktop-agency-profitability.png` |
@@ -70,8 +70,6 @@ PASS 43, FAIL 0, DATA-GAP 4.
 
 ## DATA-GAP (staging fixtures, not bugs)
 
-- owner mobile /agency/quote: staging PIN code table lacks 411001 or 400001, serviceability shows "Serviceability PINs unknown: both PIN codes are missing from the PIN code table, so serviceability cannot be confirmed. "
 - driver mobile /driver/trip/:jobId: no assigned trip link on the staging driver dashboard
-- owner desktop /agency/quote: staging PIN code table lacks 411001 or 400001, serviceability shows "Serviceability PINs unknown: both PIN codes are missing from the PIN code table, so serviceability cannot be confirmed. "
 - driver desktop /driver/trip/:jobId: no assigned trip link on the staging driver dashboard
 

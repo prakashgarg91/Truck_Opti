@@ -256,10 +256,10 @@ const CHECKS = {
     await page.locator('#quote-client').selectOption(clientOpts[0])
     await page.locator('form[aria-label="Quote inputs"] button[type="submit"]').click({ timeout: STEP_TIMEOUT })
     await expectVisible(page, '[data-testid="quote-serviceability"]', 'serviceability block after the 411001 to 400001 lookup')
-    const s = clean(await page.locator('[data-testid="quote-serviceability"]').innerText(), 120)
-    if (!s) throw new Error('serviceability block is empty')
-    if (/PIN codes? (is|are) missing|unknown/i.test(s)) gap(`staging PIN code table lacks 411001 or 400001, serviceability shows "${s}"`)
-    return `lookup 411001 to 400001 ran; serviceability: "${s}"`
+    const statusLine = clean(await page.locator('[data-testid="quote-serviceability"] [role="status"]').innerText(), 400)
+    if (!statusLine) throw new Error('serviceability block is empty')
+    if (!/^Serviceable by an active lane/.test(statusLine)) throw new Error(`expected "serviceable" for 411001 to 400001, got "${statusLine}"`)
+    return `lookup 411001 to 400001 ran; serviceability: "${statusLine}"`
   },
 
   '/agency/tally-export': async ({ page }) => {
@@ -395,7 +395,11 @@ const CHECKS = {
 const TRIP_CHECK = async ({ page }) => {
   const ok = await page.locator('h1:visible, h2:visible').filter({ hasText: /Active Trip|Delivery Complete/ }).count()
   if (ok === 0) throw new Error('trip page shows neither "Active Trip" nor a completed state')
-  return 'trip page heading shown'
+  // Read-only: the Delivery proof panel must render (its consignment card is shown, nothing is submitted).
+  const proof = page.locator('#delivery-proof-heading')
+  await proof.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+  if ((await proof.count()) === 0) throw new Error('trip page has no "Delivery proof" panel (no consignment on the trip)')
+  return 'trip page heading and Delivery proof panel shown (no delivery submitted)'
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -509,7 +513,27 @@ async function runRole(browser, vp, role, inputs) {
     if (role.key === 'driver') {
       const href = await rc.page.goto(`${APP}/driver/dashboard`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT }).then(async () => {
         await rc.page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
-        return rc.page.evaluate(() => document.querySelector('a[href^="/driver/trip/"]')?.getAttribute('href') ?? null)
+        // The dashboard's "View Trip" control is a button that navigates (no href): click it and read the path.
+        const viewTrip = rc.page.getByRole('button', { name: /View Trip/i })
+        if ((await viewTrip.count()) === 0) return null
+        await viewTrip.first().click({ timeout: 8000 }).catch(() => {})
+        await rc.page.waitForURL(/\/driver\/trip\//, { timeout: 8000 }).catch(() => {})
+        const p = new URL(rc.page.url()).pathname
+        if (p.startsWith('/driver/trip/')) return p
+        // Fallback: the dashboard may not list a trip that is already in transit. Ask PostgREST with the driver's own
+        // session (read-only, token never printed) for an in-progress trip offer and open it by id.
+        const tripId = await rc.page.evaluate(async ({ url, anon }) => {
+          const key = Object.keys(localStorage).find((k) => /^sb-.*-auth-token$/.test(k))
+          if (!key) return null
+          let token = null
+          try { token = JSON.parse(localStorage.getItem(key) || '{}').access_token || null } catch { token = null }
+          if (!token) return null
+          const r = await fetch(`${url}/rest/v1/job_offers?select=id&status=in.(accepted,pickup_arrived,in_transit,delivery_arrived)&order=created_at.desc&limit=1`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } })
+          if (!r.ok) return null
+          const rows = await r.json()
+          return Array.isArray(rows) && rows[0] ? rows[0].id : null
+        }, { url: inputs.url, anon: inputs.anon })
+        return tripId ? `/driver/trip/${tripId}` : null
       })
       const trip = href
         ? { path: href, label: '/driver/trip/:jobId', check: TRIP_CHECK }
