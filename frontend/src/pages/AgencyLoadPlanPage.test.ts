@@ -22,7 +22,19 @@ const h = vi.hoisted(() => ({
     downloadSheet: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
+    viewProps: [] as unknown[],
 }))
+
+// jsdom cannot draw WebGL, so the lazily loaded 3D view is a stub that records its props.
+vi.mock('../components/LoadPlan3DView', async () => {
+    const { createElement: el } = await vi.importActual<typeof import('react')>('react')
+    return {
+        default: (props: { title: string }) => {
+            h.viewProps.push(props)
+            return el('div', { 'data-testid': 'loadplan-3d-stub' }, `3D view of ${props.title}`)
+        },
+    }
+})
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
 vi.mock('../utils/dataExport', () => ({ downloadCsvText: h.downloadCsvText, downloadSheet: h.downloadSheet }))
@@ -97,6 +109,7 @@ beforeEach(() => {
     h.listSites.mockResolvedValue([])
     h.listTariffs.mockResolvedValue([])
     h.getPlanDetail.mockResolvedValue({ loads: [], lines: [], unmet: [] })
+    h.viewProps.length = 0
 })
 
 afterEach(async () => {
@@ -598,5 +611,96 @@ describe('AgencyLoadPlanPage accessibility', () => {
         await pickAndPropose(['o-2'], ['t-2'])
         expect(q('[data-testid="loadplan-no-loads"]')).not.toBeNull()
         expect(q('[data-testid="loadplan-export"]')).toBeNull()
+    })
+
+    describe('3D view of a proposed load', () => {
+        const sized = (id: string, ln: number, qty: number, unit = 'carton') => ({
+            ...line(id, 'o-1', ln, qty, 10, unit), length_m: 0.6, width_m: 0.4, height_m: 0.3,
+        })
+        const viewButton = (truckId: string) => q(`[data-testid="loadplan-3d-button-${truckId}"]`) as HTMLButtonElement
+        const reason = (truckId: string) => q(`[data-testid="loadplan-3d-reason-${truckId}"]`)?.textContent
+
+        it('is disabled with a reason when a line has no carton size', async () => {
+            await mountPage()
+            await pickAndPropose(['o-1'], ['t-1', 't-2'])
+            const b = viewButton('t-2')
+            expect(b.textContent).toContain('View in 3D')
+            expect(b.disabled).toBe(true)
+            expect(reason('t-2')).toContain('Some lines have no carton size')
+            expect(b.getAttribute('aria-describedby')).toBe('loadplan-3d-t-2-reason')
+            expect(b.className).toContain('min-h-[44px]')
+        })
+
+        it('is disabled with a reason when the truck body size is not recorded', async () => {
+            h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5), sized('l-2', 2, 30)])
+            h.listTrucks.mockResolvedValue([truck('t-9', 'MH01-9', 500, { vehicle_type: 'own_build_body' })])
+            await mountPage()
+            await pickAndPropose(['o-1'], ['t-9'])
+            expect(viewButton('t-9').disabled).toBe(true)
+            expect(reason('t-9')).toContain('Truck body size not recorded')
+        })
+
+        it('is disabled with a reason when a line is counted by weight', async () => {
+            h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5), { ...sized('l-2', 2, 300, 'kg'), weight_per_unit_kg: null }])
+            await mountPage()
+            await pickAndPropose(['o-1'], ['t-1', 't-2'])
+            const load = q('[data-testid^="loadplan-load-"]')!
+            const truckId = load.getAttribute('data-testid')!.replace('loadplan-load-', '')
+            expect(viewButton(truckId).disabled).toBe(true)
+            expect(reason(truckId)).toContain('counted by weight')
+        })
+
+        it('opens the lazily loaded view with the body and units, says it is only a suggestion, and closes', async () => {
+            h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5), sized('l-2', 2, 30)])
+            await mountPage()
+            await pickAndPropose(['o-1'], ['t-1', 't-2'])
+            const b = viewButton('t-2')
+            expect(b.disabled).toBe(false)
+            expect(reason('t-2')).toBeUndefined()
+            expect(b.getAttribute('aria-expanded')).toBe('false')
+            expect(q('[data-testid="loadplan-3d-stub"]')).toBeNull()
+
+            await click(b)
+            await act(async () => {
+                await new Promise((r) => setTimeout(r, 0))
+            })
+            const region = q('[data-testid="loadplan-3d-t-2"]')!
+            expect(region.getAttribute('role')).toBe('region')
+            expect(region.getAttribute('aria-label')).toBe('Load 1 in 3D')
+            expect(region.textContent).toContain('Suggested stacking only')
+            expect(region.textContent).toContain('not a loading instruction')
+            expect(region.textContent).toContain('axle load')
+            expect(q('[data-testid="loadplan-3d-stub"]')!.textContent).toBe('3D view of Load 1')
+            expect(b.getAttribute('aria-expanded')).toBe('true')
+            expect(b.textContent).toContain('Hide 3D view')
+
+            const props = h.viewProps.at(-1) as { bodyDimsM: number[]; lines: { label: string; units: number; unitDimsM: number[] }[] }
+            // Tata 407 from the truck catalog: 4.0 x 1.8 x 1.8 m.
+            expect(props.bodyDimsM).toEqual([4, 1.8, 1.8])
+            expect(props.lines.map((l) => [l.label, l.units])).toEqual([
+                ['Order SO-1 line 1', 5],
+                ['Order SO-1 line 2', 30],
+            ])
+            expect(props.lines[0].unitDimsM).toEqual([0.6, 0.4, 0.3])
+
+            await click(b)
+            expect(q('[data-testid="loadplan-3d-t-2"]')).toBeNull()
+            expect(b.textContent).toContain('View in 3D')
+        })
+
+        it('uses the truck\'s own body size and closes when a new plan is proposed', async () => {
+            h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5)])
+            h.listTrucks.mockResolvedValue([truck('t-5', 'MH01-5', 500, { body_length_m: 6, body_width_m: 2, body_height_m: 2.2 })])
+            await mountPage()
+            await pickAndPropose(['o-1'], ['t-5'])
+            await click(viewButton('t-5'))
+            await act(async () => {
+                await new Promise((r) => setTimeout(r, 0))
+            })
+            expect((h.viewProps.at(-1) as { bodyDimsM: number[] }).bodyDimsM).toEqual([6, 2, 2.2])
+            await click(button(/Propose plan/))
+            expect(q('[data-testid="loadplan-3d-t-5"]')).toBeNull()
+            expect(viewButton('t-5').textContent).toContain('View in 3D')
+        })
     })
 })
