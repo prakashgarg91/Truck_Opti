@@ -39,9 +39,29 @@ export const HEADER = [
   'source_url',
   'checked_on',
 ]
-/** Optional extra columns. cost_per_km is needed only to insert a brand-new model (NOT NULL in the table). */
-export const OPTIONAL_HEADER = ['code', 'name_hi', 'cost_per_km']
+/**
+ * Optional extra columns. cost_per_km is needed only to insert a brand-new model (NOT NULL in the table).
+ * Payload columns (issue 65): payload_kg may be blank when the payload is corroborated by two or more
+ * independent sources listed in source_urls, with one value per source in payload_values_kg (same order).
+ * source_group (optional, one per source) collapses sources from one dealer group into one source.
+ * gvw_kg and kerb_weight_kg let the rule report a derived value; a derived value is never written as payload.
+ */
+export const OPTIONAL_HEADER = [
+  'code',
+  'name_hi',
+  'cost_per_km',
+  'source_urls',
+  'payload_values_kg',
+  'source_group',
+  'payload_source_hint',
+  'gvw_kg',
+  'kerb_weight_kg',
+]
 export const LIMITS = { payloadKg: [500, 60000], dimensionM: [1, 15] }
+/** Two payload values "agree" when they differ by at most this percentage of the smaller one. */
+export const PAYLOAD_AGREE_PCT = 5
+/** payload_source values. maker and corroborated are written; unverified and derived are never written. */
+export const PAYLOAD_STATUSES = ['maker', 'corroborated', 'unverified', 'derived']
 /** Columns the generated SQL writes. Checked against the migrations so SQL never names a missing column. */
 export const REQUIRED_DB_COLUMNS = ['code', 'name', 'name_hi', 'length', 'width', 'height', 'capacity', 'cost_per_km']
 
@@ -93,6 +113,117 @@ export function slugCode(maker, model) {
     .replace(/^_+|_+$/g, '')
 }
 
+const round2 = (n) => Math.round(n * 100) / 100
+
+/** Median of a non-empty list of numbers (mean of the two middle values when the count is even). */
+export function median(values) {
+  const s = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+}
+
+/** Spread of a non-empty list as a percentage of its smallest value: (max - min) / min * 100. */
+export function spreadPct(values) {
+  const lo = Math.min(...values)
+  const hi = Math.max(...values)
+  return ((hi - lo) / lo) * 100
+}
+
+/**
+ * The payload rule (issue 65). Pure: no I/O.
+ *
+ * - makerKg (the maker's own page) wins when present: source "maker".
+ * - Otherwise sources is [{ url, group, kg }]. A source without a value (kg null) is ignored. Sources that share
+ *   a group (a dealer group, or the URL when no group is given) count as ONE independent source; their values
+ *   must agree within PAYLOAD_AGREE_PCT and the group's value is their median.
+ * - Two or more independent groups whose values all agree within PAYLOAD_AGREE_PCT: source "corroborated",
+ *   kg = median of the group values.
+ * - One group, or values that disagree: source "unverified", kg null.
+ * - No value at all but gvwKg and kerbKg given: source "derived", kg null. derivedKg holds GVW minus kerb weight.
+ *   A derived value is never written as payload, even when it agrees with a corroborated value.
+ *
+ * Returns { kg, source, reason, derivedKg, values, groups }. values are the sources that carried a value.
+ */
+export function resolvePayload({ makerKg = null, sources = [], gvwKg = null, kerbKg = null } = {}) {
+  const values = sources.filter((s) => s.kg !== null && s.kg !== undefined)
+  const derivedKg = gvwKg !== null && kerbKg !== null && gvwKg > kerbKg ? round2(gvwKg - kerbKg) : null
+  if (makerKg !== null && makerKg !== undefined) {
+    return { kg: makerKg, source: 'maker', reason: '', derivedKg, values, groups: 0 }
+  }
+
+  const groups = new Map()
+  for (const s of values) {
+    const key = s.group || s.url
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(s.kg)
+  }
+  const tolerance = 1e-9
+  const unverified = (reason) => ({ kg: null, source: 'unverified', reason, derivedKg, values, groups: groups.size })
+
+  const reps = []
+  for (const [key, kgs] of groups) {
+    const spread = spreadPct(kgs)
+    if (spread > PAYLOAD_AGREE_PCT + tolerance) {
+      return unverified(`sources in group "${key}" disagree by ${spread.toFixed(1)}% (more than ${PAYLOAD_AGREE_PCT}%)`)
+    }
+    reps.push(median(kgs))
+  }
+
+  if (reps.length === 0) {
+    if (derivedKg !== null) {
+      return {
+        kg: null,
+        source: 'derived',
+        reason: `no source cites a payload; GVW minus kerb weight is ${derivedKg} kg (derived, not written)`,
+        derivedKg,
+        values,
+        groups: 0,
+      }
+    }
+    return unverified('no source cites a payload value')
+  }
+  if (reps.length < 2) {
+    const note = derivedKg !== null ? `; GVW minus kerb weight is ${derivedKg} kg and is not used` : ''
+    return unverified(`single source: a second independent source is needed to corroborate${note}`)
+  }
+
+  const spread = spreadPct(reps)
+  if (spread > PAYLOAD_AGREE_PCT + tolerance) {
+    return unverified(`independent sources disagree by ${spread.toFixed(1)}% (more than ${PAYLOAD_AGREE_PCT}%)`)
+  }
+  return { kg: median(reps), source: 'corroborated', reason: '', derivedKg, values, groups: reps.length }
+}
+
+/** True when text is an https URL with no whitespace. */
+export function isHttpsUrl(text) {
+  try {
+    return new URL(text).protocol === 'https:' && !/\s/.test(text)
+  } catch {
+    return false
+  }
+}
+
+/** Splits a pipe-separated cell. A blank cell gives []. Empty pieces are kept so value positions line up. */
+export function splitPipe(text) {
+  return text === '' ? [] : text.split('|').map((s) => s.trim())
+}
+
+/** Checks one kg cell. Returns the number, or null for a blank cell when blankOk. Reports errors through onError. */
+function kgCell(text, col, onError, blankOk = false) {
+  if (text === '' && blankOk) return null
+  if (!PLAIN_NUMBER.test(text)) {
+    onError(`${col} must be a plain number in kg with no unit (got "${text}")`)
+    return NaN
+  }
+  const value = Number(text)
+  const [lo, hi] = LIMITS.payloadKg
+  if (value < lo || value > hi) {
+    onError(`${col} ${value} outside ${lo}-${hi} kg`)
+    return NaN
+  }
+  return value
+}
+
 /** Validates one model row. Returns { entry, errors }. entry is null when any error is found. */
 export function validateRow(raw, lineNo) {
   const errors = []
@@ -104,15 +235,8 @@ export function validateRow(raw, lineNo) {
   if (!maker) err('maker is empty')
   if (!model) err('model is empty')
 
-  const payloadText = get('payload_kg')
-  let payloadKg = NaN
-  if (!PLAIN_NUMBER.test(payloadText)) {
-    err(`payload_kg must be a plain number in kg with no unit (got "${payloadText}")`)
-  } else {
-    payloadKg = Number(payloadText)
-    const [lo, hi] = LIMITS.payloadKg
-    if (payloadKg < lo || payloadKg > hi) err(`payload_kg ${payloadKg} outside ${lo}-${hi} kg`)
-  }
+  // Maker's own page value. Blank is allowed now: the rule then decides from corroborating sources.
+  const makerKg = kgCell(get('payload_kg'), 'payload_kg', err, true)
 
   const dims = {}
   for (const [key, col] of [
@@ -135,14 +259,44 @@ export function validateRow(raw, lineNo) {
   }
 
   const sourceUrl = get('source_url')
-  let parsedUrl = null
-  try {
-    parsedUrl = new URL(sourceUrl)
-  } catch {
-    parsedUrl = null
+  if (!isHttpsUrl(sourceUrl)) err(`source_url must be an https URL with no spaces (got "${sourceUrl}")`)
+
+  // Every source cited for the payload. Without source_urls the only source is the maker's page.
+  const urlsRaw = get('source_urls')
+  const sourceUrls = urlsRaw === '' ? [sourceUrl] : splitPipe(urlsRaw)
+  if (urlsRaw !== '') {
+    if (sourceUrls[0] !== sourceUrl) err('source_urls must list source_url first')
+    for (const u of sourceUrls) {
+      if (!isHttpsUrl(u)) err(`source_urls entries must be https URLs with no spaces (got "${u}")`)
+    }
   }
-  if (!parsedUrl || parsedUrl.protocol !== 'https:' || /\s/.test(sourceUrl)) {
-    err(`source_url must be an https URL with no spaces (got "${sourceUrl}")`)
+
+  // One payload value per source, same order as source_urls. Blank means that source gives no value.
+  const valuesRaw = get('payload_values_kg')
+  const valueTexts = valuesRaw === '' ? sourceUrls.map(() => '') : splitPipe(valuesRaw)
+  if (valuesRaw !== '' && valueTexts.length !== sourceUrls.length) {
+    err(`payload_values_kg has ${valueTexts.length} value(s) but source_urls has ${sourceUrls.length}; they must match one-to-one`)
+  }
+  const groupsRaw = get('source_group')
+  const groupTexts = groupsRaw === '' ? sourceUrls.map(() => '') : splitPipe(groupsRaw)
+  if (groupsRaw !== '' && groupTexts.length !== sourceUrls.length) {
+    err(`source_group has ${groupTexts.length} value(s) but source_urls has ${sourceUrls.length}; they must match one-to-one`)
+  }
+  const sources = sourceUrls.map((url, i) => ({
+    url,
+    group: groupTexts[i] || url,
+    kg: kgCell(valueTexts[i] ?? '', `payload_values_kg[${i + 1}]`, err, true),
+  }))
+
+  // Optional GVW and kerb weight, for the derived value only. Both or neither.
+  const gvwKg = kgCell(get('gvw_kg'), 'gvw_kg', err, true)
+  const kerbKg = kgCell(get('kerb_weight_kg'), 'kerb_weight_kg', err, true)
+  if ((gvwKg === null) !== (kerbKg === null)) err('gvw_kg and kerb_weight_kg must be given together, or neither')
+  else if (gvwKg !== null && kerbKg !== null && !(gvwKg > kerbKg)) err('gvw_kg must be greater than kerb_weight_kg')
+
+  const hint = get('payload_source_hint')
+  if (hint !== '' && !PAYLOAD_STATUSES.includes(hint)) {
+    err(`payload_source_hint must be one of ${PAYLOAD_STATUSES.join(', ')} (got "${hint}")`)
   }
 
   const checkedOn = get('checked_on')
@@ -161,6 +315,16 @@ export function validateRow(raw, lineNo) {
   }
 
   if (errors.length) return { entry: null, errors }
+
+  const resolved = resolvePayload({ makerKg, sources, gvwKg, kerbKg })
+  if (hint !== '' && hint !== resolved.source) {
+    const why = resolved.reason ? ` (${resolved.reason})` : ''
+    return {
+      entry: null,
+      errors: [`line ${lineNo}: payload_source_hint "${hint}" does not match the rule result "${resolved.source}"${why}`],
+    }
+  }
+
   const name = `${maker} ${model}`
   return {
     entry: {
@@ -172,9 +336,15 @@ export function validateRow(raw, lineNo) {
       lengthM: dims.lengthM,
       widthM: dims.widthM,
       heightM: dims.heightM,
-      payloadKg,
+      payloadKg: resolved.kg,
+      payloadSource: resolved.source,
+      payloadReason: resolved.reason,
+      payloadGroups: resolved.groups,
+      payloadValues: resolved.values,
+      derivedKg: resolved.derivedKg,
       costPerKm,
       sourceUrl,
+      sourceUrls,
       checkedOn,
       line: lineNo,
     },
@@ -286,6 +456,8 @@ export function diffCatalog(entries, currentRows) {
     }
     const fields = []
     for (const [ek, dk] of SPEC_FIELDS) {
+      // An unverified or derived payload is not written, so it is never a change to the stored capacity.
+      if (ek === 'payloadKg' && e.payloadKg === null) continue
       const from = cur[dk] === null || cur[dk] === undefined ? null : Number(cur[dk])
       if (from !== e[ek]) fields.push({ field: dk, from, to: e[ek] })
     }
@@ -302,6 +474,40 @@ const sqlNumber = (n) => {
   return String(n)
 }
 
+/** Every entry in a diff, in one list. */
+export function allEntries(diff) {
+  return [...diff.added, ...diff.changed.map((c) => c.entry), ...diff.unchanged, ...diff.blocked.map((b) => b.entry)]
+}
+
+/** Entries whose payload is NULL (unverified or derived). These are never written and are excluded from defaults. */
+export function payloadHeld(entries) {
+  return entries.filter((e) => e.payloadKg === null)
+}
+
+/** One-line payload status for the console report. */
+export function payloadTag(e) {
+  if (e.payloadKg === null) return `payload NULL (${e.payloadSource})`
+  return `payload ${e.payloadKg} kg (${e.payloadSource}${e.payloadSource === 'corroborated' ? `, ${e.payloadGroups} sources` : ''})`
+}
+
+/** Source comment lines for a payload. Maker payloads need none. */
+function payloadCommentLines(e) {
+  if (e.payloadSource === 'corroborated') {
+    const supporting = e.payloadValues.map((v) => `${v.url} = ${v.kg} kg`).join('; ')
+    return [
+      `-- PAYLOAD corroborated: ${e.payloadKg} kg, median of ${e.payloadGroups} independent sources (${supporting}; ` +
+        `all cited: ${e.sourceUrls.join(' ')}; fetched ${e.checkedOn})`,
+    ]
+  }
+  if (e.payloadSource === 'unverified') {
+    return [`-- UNVERIFIED payload for ${e.code}: NULL, not written. ${e.payloadReason}. Cited: ${e.sourceUrls.join(' ')}`]
+  }
+  if (e.payloadSource === 'derived') {
+    return [`-- DERIVED payload for ${e.code}: NULL, not written (derived values are never payload). ${e.payloadReason}`]
+  }
+  return []
+}
+
 /** Builds the reviewed SQL text. Every statement has a source comment. Nothing is executed here. */
 export function buildSql({ diff, date, csvLabel, baselineLabel }) {
   const lines = []
@@ -312,21 +518,28 @@ export function buildSql({ diff, date, csvLabel, baselineLabel }) {
   lines.push('')
   const statements = []
   for (const e of diff.added) {
-    statements.push(
-      `-- ADD ${e.name} (cited: ${e.sourceUrl}, checked ${e.checkedOn})`,
+    const cite = `-- ADD ${e.name} (cited: ${e.sourceUrl}, checked ${e.checkedOn})`
+    const payload = e.payloadKg === null ? 'NULL' : sqlNumber(e.payloadKg)
+    const insert =
       `INSERT INTO public.trucks (code, name, name_hi, length, width, height, capacity, cost_per_km) VALUES (` +
-        `${sqlString(e.code)}, ${sqlString(e.name)}, ${sqlString(e.nameHi)}, ${sqlNumber(e.lengthM)}, ` +
-        `${sqlNumber(e.widthM)}, ${sqlNumber(e.heightM)}, ${sqlNumber(e.payloadKg)}, ${sqlNumber(e.costPerKm)});`,
-      '',
-    )
+      `${sqlString(e.code)}, ${sqlString(e.name)}, ${sqlString(e.nameHi)}, ${sqlNumber(e.lengthM)}, ` +
+      `${sqlNumber(e.widthM)}, ${sqlNumber(e.heightM)}, ${payload}, ${sqlNumber(e.costPerKm)});`
+    statements.push(cite, ...payloadCommentLines(e))
+    if (e.payloadKg === null) {
+      // public.trucks.capacity is NOT NULL, so this INSERT would fail and roll back the whole transaction.
+      // It stays as a comment until a verified payload exists or a migration makes capacity nullable.
+      statements.push('-- HELD: capacity is NOT NULL in public.trucks, so this INSERT is commented out.', `-- ${insert}`, '')
+    } else statements.push(insert, '')
   }
   for (const { entry: e, fields } of diff.changed) {
     const diffNote = fields.map((f) => `${f.field} ${f.from} -> ${f.to}`).join('; ')
+    const sets = [`length = ${sqlNumber(e.lengthM)}`, `width = ${sqlNumber(e.widthM)}`, `height = ${sqlNumber(e.heightM)}`]
+    if (e.payloadKg !== null) sets.push(`capacity = ${sqlNumber(e.payloadKg)}`)
+    sets.push('updated_at = NOW()')
     statements.push(
       `-- UPDATE ${e.name}: ${diffNote} (cited: ${e.sourceUrl}, checked ${e.checkedOn})`,
-      `UPDATE public.trucks SET length = ${sqlNumber(e.lengthM)}, width = ${sqlNumber(e.widthM)}, ` +
-        `height = ${sqlNumber(e.heightM)}, capacity = ${sqlNumber(e.payloadKg)}, updated_at = NOW() ` +
-        `WHERE code = ${sqlString(e.code)};`,
+      ...payloadCommentLines(e),
+      `UPDATE public.trucks SET ${sets.join(', ')} WHERE code = ${sqlString(e.code)};`,
       '',
     )
   }
@@ -336,6 +549,15 @@ export function buildSql({ diff, date, csvLabel, baselineLabel }) {
     lines.push('-- No statements: every CSV model already matches the baseline.')
   }
   lines.push('')
+  const held = payloadHeld(allEntries(diff))
+  if (held.length) {
+    lines.push('-- PAYLOAD REVIEW: these payloads are NULL and were not written. Check each source by hand.')
+    lines.push('-- Set a value only after two independent sources agree within 5%, or from the maker page.')
+    for (const e of held) {
+      lines.push(`--   ${e.code} [${e.payloadSource}] ${e.name}: ${e.payloadReason}. Cited: ${e.sourceUrls.join(' ')}`)
+    }
+    lines.push('')
+  }
   if (diff.blocked.length) {
     lines.push('-- BLOCKED (left out of the statements above):')
     for (const b of diff.blocked) lines.push(`--   ${b.entry.name} (${b.entry.code}): ${b.reason}`)
@@ -470,17 +692,25 @@ export async function main(argv) {
 
   console.log(`Baseline: ${baselineLabel}`)
   console.log(`Models in CSV: ${entries.length}`)
-  for (const e of diff.added) console.log(`  ADD       ${e.name} (${e.code})  source: ${e.sourceUrl}`)
+  for (const e of diff.added) console.log(`  ADD       ${e.name} (${e.code})  ${payloadTag(e)}  source: ${e.sourceUrl}`)
   for (const { entry: e, fields } of diff.changed) {
-    console.log(`  UPDATE    ${e.name} (${e.code})  ${fields.map((f) => `${f.field} ${f.from}->${f.to}`).join(', ')}  source: ${e.sourceUrl}`)
+    console.log(`  UPDATE    ${e.name} (${e.code})  ${fields.map((f) => `${f.field} ${f.from}->${f.to}`).join(', ')}  ${payloadTag(e)}  source: ${e.sourceUrl}`)
   }
-  for (const e of diff.unchanged) console.log(`  unchanged ${e.name} (${e.code})  source: ${e.sourceUrl}`)
+  for (const e of diff.unchanged) console.log(`  unchanged ${e.name} (${e.code})  ${payloadTag(e)}  source: ${e.sourceUrl}`)
   for (const b of diff.blocked) console.log(`  BLOCKED   ${b.entry.name} (${b.entry.code}): ${b.reason}`)
   if (diff.orphans.length) console.log(`  not in CSV, left unchanged: ${diff.orphans.join(', ')}`)
+  const held = payloadHeld(allEntries(diff))
+  if (held.length) {
+    console.log(`PAYLOAD REVIEW: ${held.length} row(s) have a NULL payload and were not written:`)
+    for (const e of held) {
+      console.log(`  ${e.code} [${e.payloadSource}] ${e.payloadReason}`)
+      console.log(`    sources: ${e.sourceUrls.join(' ')}`)
+    }
+  }
   console.log(`SQL written (not executed): ${relative(REPO, outPath).replace(/\\/g, '/')}`)
 
   if (opts.checkLinks) {
-    const urls = [...new Set(entries.map((e) => e.sourceUrl))]
+    const urls = [...new Set(entries.flatMap((e) => e.sourceUrls))]
     console.log(`Checking ${urls.length} source URL(s)...`)
     const results = await checkLinks(urls)
     let bad = 0
