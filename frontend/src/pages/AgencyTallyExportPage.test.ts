@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     download: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
+    downloadWorkbook: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
@@ -32,6 +33,7 @@ vi.mock('../services/agencyInvoicesApi', () => ({
 }))
 vi.mock('../hooks/useAgencyAccess', () => ({ useAgencyAccess: () => ({ canRead: h.canRead }) }))
 vi.mock('../components/accounting/AccountingExportMenu', () => ({ downloadAccountingFile: h.download }))
+vi.mock('../utils/dataExport', () => ({ downloadWorkbook: h.downloadWorkbook }))
 
 import AgencyTallyExportPage from './AgencyTallyExportPage'
 import { UserFacingError } from '../utils/userFacingError'
@@ -261,5 +263,37 @@ describe('AgencyTallyExportPage states', () => {
         })
         const file = h.download.mock.calls[0][0] as { content: string }
         expect(file.content).toContain('1156.40')
+    })
+})
+
+describe('AgencyTallyExportPage GSTR-1 export (issue #72)', () => {
+    it('downloads the GSTR-1 workbook with the period invoices in the b2b sheet and a cancelled one counted in docs', async () => {
+        h.downloadWorkbook.mockResolvedValue(undefined)
+        h.listInvoices.mockResolvedValue([
+            invoice(),
+            invoice({ id: 'i-2', invoice_number: 'INV/2026-27/000002', status: 'cancelled' }),
+        ])
+        await mountPage()
+        const button = byTestId('gstr1-download') as HTMLButtonElement
+        expect(button.disabled).toBe(false)
+        await act(async () => {
+            button.click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.downloadWorkbook).toHaveBeenCalledTimes(1)
+        const [sheets, filename] = h.downloadWorkbook.mock.calls[0]
+        expect(filename).toMatch(/^gstr1-freight-.+\.xlsx$/)
+        const b2b = sheets.find((s: { name: string }) => s.name === 'b2b,sez,de')
+        expect(b2b.rows).toHaveLength(5)
+        expect(b2b.rows[4].slice(0, 7)).toEqual(['07ABCDE1234F1Z5', 'Sri Balaji Transport', 'INV/2026-27/000001', expect.any(String), 1180, '07-Delhi', 'N'])
+        const docs = sheets.find((s: { name: string }) => s.name === 'docs')
+        expect(docs.rows[4]).toEqual(['Invoices for outward supply', 'INV/2026-27/000001', 'INV/2026-27/000002', 2, 1])
+        expect(byTestId('gstr3b-summary')?.textContent).toContain('1,000')
+    })
+
+    it('disables the GSTR-1 download when the period has no invoices', async () => {
+        h.listInvoices.mockResolvedValue([])
+        await mountPage()
+        expect((byTestId('gstr1-download') as HTMLButtonElement).disabled).toBe(true)
     })
 })
