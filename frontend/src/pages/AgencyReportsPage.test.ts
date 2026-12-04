@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
     listTyres: vi.fn(),
     listTyreEvents: vi.fn(),
     listExpenses: vi.fn(),
+    listInvoices: vi.fn(),
+    listClients: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -29,6 +31,12 @@ vi.mock('../services/agencyFleetCareApi', () => ({
 }))
 // The expense-summary report lib also imports EXPENSE_CATEGORIES from this module, so the mock
 // has to keep it: the canonical category list drives the report's fixed rows.
+vi.mock('../services/agencyInvoicesApi', () => ({
+    agencyInvoicesApi: {
+        listInvoices: h.listInvoices,
+        listClients: h.listClients,
+    },
+}))
 vi.mock('../services/agencyExpensesApi', () => ({
     EXPENSE_CATEGORIES: ['fuel', 'toll', 'maintenance', 'driver_allowance', 'insurance', 'permit', 'other'],
     agencyExpensesApi: {
@@ -82,6 +90,8 @@ beforeEach(() => {
     h.listTyres.mockResolvedValue(TYRES)
     h.listTyreEvents.mockResolvedValue(TYRE_EVENTS)
     h.listExpenses.mockResolvedValue(EXPENSES)
+    h.listInvoices.mockResolvedValue([])
+    h.listClients.mockResolvedValue([])
 })
 
 afterEach(async () => {
@@ -285,6 +295,52 @@ describe('AgencyReportsPage', () => {
         try {
             await click(q('[data-testid="reports-csv-truckCost"]'))
             expect(stub.getAnchor()?.getAttribute('download')).toBe('truck-cost-2026-06-01-to-2026-11-30.csv')
+        } finally {
+            stub.restore()
+        }
+    })
+
+    it('shows an empty outstanding state with a disabled CSV when there are no open invoices', async () => {
+        await mountPage()
+        await clickTab(/Outstanding and ageing/)
+        expect(q('[data-testid="reports-outstanding-empty"]')).not.toBeNull()
+        expect((q('[data-testid="reports-csv-outstanding"]') as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('shows outstanding money by client and downloads a CSV whose headers match the table', async () => {
+        // Issued 45 days ago with no payment terms on file: 45 days past the invoice date, bucket 31-60.
+        const issued = new Date(Date.now() - 45 * 86_400_000).toISOString()
+        h.listClients.mockResolvedValue([{ id: 'c-1', client_name: 'Acme', status: 'active', payment_terms_days: 0 }])
+        h.listInvoices.mockResolvedValue([
+            { id: 'i-1', client_id: 'c-1', status: 'issued', total_paise: 100000, paid_paise: 0, created_at: issued },
+            { id: 'i-2', client_id: 'c-1', status: 'paid', total_paise: 5000, paid_paise: 5000, created_at: issued },
+        ])
+        await mountPage()
+        await clickTab(/Outstanding and ageing/)
+
+        const headers = Array.from((q('#panel-outstanding') as HTMLElement).querySelectorAll('thead th')).map((th) => th.textContent)
+        expect(headers).toEqual([
+            'Client',
+            'Open invoices',
+            'Outstanding (INR)',
+            'Not yet due (INR)',
+            '0-30 days (INR)',
+            '31-60 days (INR)',
+            '61-90 days (INR)',
+            '90+ days (INR)',
+        ])
+        expect(text()).toContain('Acme')
+        expect((q('[data-testid="reports-csv-outstanding"]') as HTMLButtonElement).disabled).toBe(false)
+
+        const stub = stubDownload()
+        try {
+            await click(q('[data-testid="reports-csv-outstanding"]'))
+            const csv = await blobText(stub.blobs[0])
+            const lines = csv.trimEnd().split('\r\n')
+            expect(lines[0]).toBe(headers.join(','))
+            expect(lines[1]).toBe('Acme,1,1000.00,0.00,0.00,1000.00,0.00,0.00')
+            expect(lines[2]).toBe('TOTAL,1,1000.00,0.00,0.00,1000.00,0.00,0.00')
+            expect(stub.getAnchor()?.getAttribute('download')).toMatch(/^outstanding-\d{4}-\d{2}-\d{2}\.csv$/)
         } finally {
             stub.restore()
         }

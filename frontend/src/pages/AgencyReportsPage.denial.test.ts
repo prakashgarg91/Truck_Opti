@@ -46,7 +46,15 @@ const OK = { data: [], error: null }
 
 /** Every table answers with an empty success, except the ones a test overrides. */
 function answerAllTables(overrides: Record<string, TableResult> = {}) {
-    const tables = ['agency_trucks', 'agency_fuel_logs', 'agency_tyres', 'agency_tyre_events', 'agency_expenses']
+    const tables = [
+        'agency_trucks',
+        'agency_fuel_logs',
+        'agency_tyres',
+        'agency_tyre_events',
+        'agency_expenses',
+        'agency_invoices',
+        'agency_client_agreements',
+    ]
     h.tables.clear()
     for (const t of tables) h.tables.set(t, OK)
     h.tables.set('agency_trucks', { data: TRUCKS, error: null })

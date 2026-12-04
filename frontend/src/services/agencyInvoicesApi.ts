@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { UserFacingError } from '../utils/userFacingError'
+import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 
 /**
@@ -21,6 +21,8 @@ export interface InvoiceClient {
     id: string
     client_name: string
     status: string
+    /** Net payment terms in days; null when the client has none recorded. */
+    payment_terms_days: number | null
 }
 
 export interface InvoiceRow {
@@ -279,6 +281,30 @@ async function readOrdered<T>(
     return (data ?? []) as T[]
 }
 
+const PAGE_SIZE = 1000
+type PagedChain = {
+    order: (col: string, opts: { ascending: boolean }) => PagedChain
+    range: (from: number, to: number) => Promise<{ data: unknown; error: unknown }>
+}
+
+/**
+ * Every invoice row in PAGE_SIZE slices, so the backend's per-response cap cannot silently drop
+ * older invoices from a total. The sort ends with id so rows sharing a timestamp cannot repeat
+ * or drop between pages.
+ */
+async function readAllPages<T>(table: string, columns: string, fallback: string, orderBy: string, ascending: boolean): Promise<T[]> {
+    const client = supabase as unknown as { from: (name: string) => { select: (cols: string) => unknown } }
+    const rows: T[] = []
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+        const query = (client.from(table).select(columns) as PagedChain).order(orderBy, { ascending }).order('id', { ascending: true })
+        const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
+        if (error) throw new UserFacingError(portalDenialMessage(error) ?? fallback)
+        const page = (data ?? []) as T[]
+        rows.push(...page)
+        if (page.length < PAGE_SIZE) return rows
+    }
+}
+
 const eq = (column: string, value: string) => (q: unknown) =>
     (q as { eq: (c: string, v: string) => unknown }).eq(column, value)
 
@@ -297,7 +323,7 @@ const GR_COLUMNS = 'id,order_id,gr_number,status'
 const GR_ORDER_COLUMNS = 'id,agreement_id'
 const INVOICEABLE_STATUSES: readonly string[] = ['delivered', 'receipt_confirmed']
 
-const CLIENT_COLUMNS = 'id,client_name,status,created_at'
+const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at'
 const INVOICE_COLUMNS =
     'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,created_at'
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
@@ -307,8 +333,7 @@ export const agencyInvoicesApi = {
     listClients: () =>
         readOrdered<InvoiceClient>('agency_client_agreements', CLIENT_COLUMNS, 'Failed to load clients', 'created_at', false),
 
-    listInvoices: () =>
-        readOrdered<InvoiceRow>('agency_invoices', INVOICE_COLUMNS, 'Failed to load invoices', 'created_at', false),
+    listInvoices: () => readAllPages<InvoiceRow>('agency_invoices', INVOICE_COLUMNS, 'Failed to load invoices', 'created_at', false),
 
     /**
      * Delivered or receipt-confirmed GRs and the client each one bills to (its order's

@@ -43,6 +43,18 @@ function mockOrdered(rows: unknown[], error: unknown = null) {
     return { select, order, eq }
 }
 
+/** A paged read: select -> order -> order -> range(from, to). Each range call pops the next page. */
+function mockPaged(pages: unknown[][], error: unknown = null) {
+    const range = vi.fn()
+    for (const page of pages) range.mockResolvedValueOnce({ data: page, error })
+    const chain: Record<string, unknown> = {}
+    chain.order = vi.fn().mockReturnValue(chain)
+    chain.range = range
+    const select = vi.fn().mockReturnValue(chain)
+    fromMock.mockReturnValue({ select })
+    return { select, order: chain.order as ReturnType<typeof vi.fn>, range }
+}
+
 describe('agencyInvoicesApi', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -200,10 +212,21 @@ describe('agencyInvoicesApi', () => {
 
     describe('reads', () => {
         it('lists invoices newest first', async () => {
-            const { order } = mockOrdered([{ id: 'i-1' }])
+            const { order } = mockPaged([[{ id: 'i-1' }]])
             expect(await agencyInvoicesApi.listInvoices()).toEqual([{ id: 'i-1' }])
             expect(fromMock).toHaveBeenCalledWith('agency_invoices')
             expect(order).toHaveBeenCalledWith('created_at', { ascending: false })
+            expect(order).toHaveBeenCalledWith('id', { ascending: true })
+        })
+
+        it('reads every invoice page so the per-response cap cannot truncate totals', async () => {
+            const full = Array.from({ length: 1000 }, (_, i) => ({ id: `a-${i}` }))
+            const { range } = mockPaged([full, [{ id: 'last' }]])
+            const rows = await agencyInvoicesApi.listInvoices()
+            expect(rows).toHaveLength(1001)
+            expect(range).toHaveBeenNthCalledWith(1, 0, 999)
+            expect(range).toHaveBeenNthCalledWith(2, 1000, 1999)
+            expect(range).toHaveBeenCalledTimes(2)
         })
 
         it('loads lines and payments filtered by invoice', async () => {
@@ -215,10 +238,10 @@ describe('agencyInvoicesApi', () => {
         })
 
         it('lists clients and throws the fallback when a read fails', async () => {
-            mockOrdered([{ id: 'c-1', client_name: 'A', status: 'active' }])
+            mockOrdered([{ id: 'c-1', client_name: 'A', status: 'active', payment_terms_days: 30 }])
             expect(await agencyInvoicesApi.listClients()).toHaveLength(1)
             expect(fromMock).toHaveBeenCalledWith('agency_client_agreements')
-            mockOrdered([], { message: 'raw detail' })
+            mockPaged([[]], { message: 'raw detail' })
             await expect(agencyInvoicesApi.listInvoices()).rejects.toThrow('Failed to load invoices')
         })
     })
@@ -265,7 +288,7 @@ describe('agencyInvoicesApi consignment link', () => {
     })
 
     it('reads consignment_id with the invoice list columns', async () => {
-        const { select } = mockOrdered([])
+        const { select } = mockPaged([[]])
         await agencyInvoicesApi.listInvoices()
         expect(String(select.mock.calls[0][0])).toContain('consignment_id')
     })

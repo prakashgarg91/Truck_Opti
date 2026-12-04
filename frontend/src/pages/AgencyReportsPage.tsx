@@ -6,6 +6,7 @@ import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { agencyFleetCareApi, type FuelLogRow, type TruckRow, type TyreEventRow, type TyreRow } from '../services/agencyFleetCareApi'
 import { agencyExpensesApi, type ExpenseRow } from '../services/agencyExpensesApi'
+import { agencyInvoicesApi, type InvoiceClient, type InvoiceRow } from '../services/agencyInvoicesApi'
 import { downloadAccountingFile } from '../components/accounting/AccountingExportMenu'
 import { formatRupees } from '../lib/fleetCare'
 import { formatPaise } from '../lib/rupees'
@@ -13,6 +14,7 @@ import { truckCostReport, truckCostReportCsv } from '../lib/reports/truckCostRep
 import { fuelEfficiencyReport, fuelEfficiencyReportCsv } from '../lib/reports/fuelEfficiencyReport'
 import { tyreReport, tyreReportCsv } from '../lib/reports/tyreReport'
 import { expenseSummaryReport, expenseSummaryCsv } from '../lib/reports/expenseSummaryReport'
+import { AGE_BUCKETS, OUTSTANDING_HEADERS, outstandingReport, outstandingReportCsv } from '../lib/reports/outstandingReport'
 
 // Reports page: four read-only tables over the data the Fuel, Fleet and Expenses pages already
 // maintain. Everything is computed client-side through the pure functions in lib/reports (which
@@ -32,12 +34,13 @@ const LOAD_FAILED = 'Could not load reports. Check your connection and try again
 
 const DEFAULT_RANGE_DAYS = 90
 
-type Tab = 'truckCost' | 'fuel' | 'tyres' | 'expenseSummary'
+type Tab = 'truckCost' | 'fuel' | 'tyres' | 'expenseSummary' | 'outstanding'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'truckCost', label: 'Truck cost' },
   { id: 'fuel', label: 'Fuel efficiency' },
   { id: 'tyres', label: 'Tyres' },
   { id: 'expenseSummary', label: 'Expense summary' },
+  { id: 'outstanding', label: 'Outstanding and ageing' },
 ]
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -68,10 +71,12 @@ type Lists = {
   tyres: TyreRow[]
   tyreEvents: TyreEventRow[]
   expenses: ExpenseRow[]
+  invoices: InvoiceRow[]
+  clients: InvoiceClient[]
 }
 /** The lists that were loaded for one period. Only ever replaced as a whole. */
 type Snapshot = Lists & { range: Period }
-const NO_LISTS: Lists = { trucks: [], fuelLogs: [], tyres: [], tyreEvents: [], expenses: [] }
+const NO_LISTS: Lists = { trucks: [], fuelLogs: [], tyres: [], tyreEvents: [], expenses: [], invoices: [], clients: [] }
 
 const PERIOD_NOT_READY = 'Downloads turn on once the selected period has loaded.'
 
@@ -158,15 +163,17 @@ export default function AgencyReportsPage() {
     const seq = ++requestSeq.current
     try {
       setError(null)
-      const [trucks, fuelLogs, tyres, tyreEvents, expenses] = await Promise.all([
+      const [trucks, fuelLogs, tyres, tyreEvents, expenses, invoices, clients] = await Promise.all([
         agencyFleetCareApi.listTrucks(),
         agencyFleetCareApi.listFuelLogs(period),
         agencyFleetCareApi.listTyres(),
         agencyFleetCareApi.listTyreEvents(),
         agencyExpensesApi.listExpenses(period.from, period.to),
+        agencyInvoicesApi.listInvoices(),
+        agencyInvoicesApi.listClients(),
       ])
       if (seq !== requestSeq.current) return
-      setSnapshot({ range: period, trucks, fuelLogs, tyres, tyreEvents, expenses })
+      setSnapshot({ range: period, trucks, fuelLogs, tyres, tyreEvents, expenses, invoices, clients })
       setDenied(false)
     } catch (err) {
       if (seq !== requestSeq.current) return
@@ -200,7 +207,7 @@ export default function AgencyReportsPage() {
   // The period the shown lists belong to. While a newer period is failing, this stays on the last
   // period that loaded, and every CSV stays disabled (see csvReady).
   const appliedRange: Period = snapshot?.range ?? requested
-  const { trucks, fuelLogs, tyres, tyreEvents, expenses } = snapshot ?? NO_LISTS
+  const { trucks, fuelLogs, tyres, tyreEvents, expenses, invoices, clients } = snapshot ?? NO_LISTS
   const csvReady =
     snapshot !== null &&
     !loading &&
@@ -223,10 +230,12 @@ export default function AgencyReportsPage() {
     () => expenseSummaryReport({ from: appliedRange.from, to: appliedRange.to, trucks, expenses, fuelLogs }),
     [appliedRange, trucks, expenses, fuelLogs]
   )
+  // Outstanding money is as of today (not the chosen period), so it is independent of the period.
+  const outstanding = useMemo(() => outstandingReport({ asOf: today, invoices, clients }), [today, invoices, clients])
 
   const rangeFileStem = `${appliedRange.from}-to-${appliedRange.to}`
 
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ truckCost: null, fuel: null, tyres: null, expenseSummary: null })
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ truckCost: null, fuel: null, tyres: null, expenseSummary: null, outstanding: null })
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next = index
     if (event.key === 'ArrowRight') next = (index + 1) % TABS.length
@@ -619,6 +628,87 @@ export default function AgencyReportsPage() {
               </div>
             </section>
           )}
+        </div>
+      )}
+
+      {tab === 'outstanding' && (
+        <div role="tabpanel" id="panel-outstanding" aria-labelledby="tab-outstanding" className="space-y-4">
+          <section aria-labelledby="outstanding-heading" className={CARD}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="outstanding-heading" className="text-base font-bold text-slate-900">Outstanding and ageing</h2>
+                <p className="text-sm text-slate-600">
+                  Unpaid and part-paid invoices by client, as of {outstanding.asOf}. Days past the due date (invoice date plus the client&apos;s payment terms).
+                </p>
+              </div>
+              <DownloadCsvButton
+                testId="reports-csv-outstanding"
+                disabled={!csvReady || outstanding.rows.length === 0}
+                reason={csvReady ? 'No outstanding invoices.' : PERIOD_NOT_READY}
+                onClick={() => downloadCsv(`outstanding-${outstanding.asOf}.csv`, outstandingReportCsv(outstanding))}
+              />
+            </div>
+            {outstanding.rows.length === 0 ? (
+              <Empty testId="reports-outstanding-empty">No outstanding invoices. Every issued invoice is paid or cancelled.</Empty>
+            ) : (
+              <>
+                {(outstanding.clientsWithoutTerms > 0 || outstanding.skippedInvoices > 0) && (
+                  <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="reports-outstanding-notes">
+                    {outstanding.clientsWithoutTerms > 0 && (
+                      <p>
+                        {outstanding.clientsWithoutTerms} client{outstanding.clientsWithoutTerms === 1 ? ' has' : 's have'} no payment terms, so their invoices are aged from the invoice date.
+                      </p>
+                    )}
+                    {outstanding.skippedInvoices > 0 && (
+                      <p>{outstanding.skippedInvoices} open invoice{outstanding.skippedInvoices === 1 ? ' has' : 's have'} no readable date and {outstanding.skippedInvoices === 1 ? 'is' : 'are'} left out of these totals.</p>
+                    )}
+                  </div>
+                )}
+                <div role="region" tabIndex={0} aria-labelledby="outstanding-heading" className={SCROLL_REGION}>
+                  <table className="min-w-full whitespace-nowrap text-left text-sm">
+                    <caption className="sr-only">Outstanding money and ageing by client as of {outstanding.asOf}</caption>
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-600">
+                        {OUTSTANDING_HEADERS.map((h, i) => (
+                          <th key={h} scope="col" className={`py-2 pr-4 font-semibold ${i === 0 ? '' : 'text-right'}`}>
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {outstanding.rows.map((r) => (
+                        <tr key={r.clientId || r.clientName} className="border-b border-slate-100">
+                          <th scope="row" className="py-2 pr-4 text-left font-medium">
+                            {r.clientName}
+                          </th>
+                          <td className="py-2 pr-4 text-right">{r.openInvoices}</td>
+                          <td className="py-2 pr-4 text-right font-medium">{formatPaise(r.outstandingPaise)}</td>
+                          {AGE_BUCKETS.map((b) => (
+                            <td key={b} className={`py-2 pr-4 text-right ${b === 'days90plus' && r.buckets[b] > 0 ? 'font-semibold text-red-800' : ''}`}>
+                              {r.buckets[b] === 0 ? '—' : formatPaise(r.buckets[b])}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 text-slate-700">
+                        <th scope="row" className="py-2 pr-4 text-left font-semibold">TOTAL</th>
+                        <td className="py-2 pr-4 text-right">{outstanding.totals.openInvoices}</td>
+                        <td className="py-2 pr-4 text-right font-semibold">{formatPaise(outstanding.totals.outstandingPaise)}</td>
+                        {AGE_BUCKETS.map((b) => (
+                          <td key={b} className="py-2 pr-4 text-right">
+                            {outstanding.totals.buckets[b] === 0 ? '—' : formatPaise(outstanding.totals.buckets[b])}
+                          </td>
+                        ))}
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       )}
     </div>
