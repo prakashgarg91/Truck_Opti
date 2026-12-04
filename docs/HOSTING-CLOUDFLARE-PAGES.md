@@ -195,7 +195,7 @@ Owner steps (about 15 minutes, all in the Cloudflare dashboard):
 6. Move the domain: `truckopti-pilot` > Custom domains > `app.truckopti.in` > Remove. Then `truckopti-app` > Custom domains > Set up a custom domain > `app.truckopti.in`. Wait until it shows Active (the site is unreachable for those few minutes). The address stays the same, so Supabase Auth and the Google client need no change.
 7. Zone `truckopti.in` > Caching > Configuration > Browser Cache TTL > **Respect Existing Headers**, so the app's own `_headers` (no-cache for the service worker) reach phones and a new release shows up at once.
 
-From then on every merge to `main` builds and goes live by itself; the manual zip upload is no longer used. A build only starts after a merge, and merges happen only after the CI checks pass.
+From then on every push to `main` builds and goes live by itself, whether it comes from a merged pull request or a direct push; the manual zip upload is no longer used. Cloudflare does not wait for the GitHub checks: it builds as soon as `main` moves, and the GitHub workflow runs alongside it. What protects the live site: a build that fails is never published (the previous version stays live), and the main-only policy in `AGENTS.md` ("Push `main` only after tests pass") means the full local checks (`npx vitest run`, `npx tsc --noEmit -p .`, `npm run -s lint`, `npm run -s build` in `frontend/`, and the root DB and Edge gates) must pass before any push. If a bad change still goes live, use the rollback below.
 
 Rollback: `truckopti-app` > Deployments > the last good deployment > Rollback to this deployment (instant). If the new project itself is the problem, move `app.truckopti.in` back to `truckopti-pilot` (step 6 in reverse).
 
