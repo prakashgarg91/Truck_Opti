@@ -80,6 +80,7 @@ const AgencyErpPage = React.lazy(() => import('./pages/AgencyErpPage'))
 const AgencyWebhooksPage = React.lazy(() => import('./pages/AgencyWebhooksPage'))
 const AgencyLoadPlanPage = React.lazy(() => import('./pages/AgencyLoadPlanPage'))
 const AgencyTariffsPage = React.lazy(() => import('./pages/AgencyTariffsPage'))
+const AgencyQuotePage = React.lazy(() => import('./pages/AgencyQuotePage'))
 const AgencyProfilePage = React.lazy(() => import('./pages/AgencyProfilePage'))
 const NewShipmentPage = React.lazy(() => import('./pages/NewShipmentPage'))
 const ShipmentHistoryPage = React.lazy(() => import('./pages/ShipmentHistoryPage'))
@@ -251,6 +252,7 @@ function AppContent() {
             <Route path="/agency/erp" element={<AgencyErpPage />} />
             <Route path="/agency/webhooks" element={<AgencyWebhooksPage />} />
             <Route path="/agency/orders/plan" element={<AgencyLoadPlanPage />} />
+            <Route path="/agency/quote" element={<AgencyQuotePage />} />
             <Route path="/agency/profile" element={<AgencyProfilePage />} />
           </Route>
 

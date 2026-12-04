@@ -45,6 +45,8 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
   '/agency/clients': { read: ALL, act: ['finance'] },
   '/agency/orders/import': { read: ALL, act: ['dispatcher'] },
   '/agency/orders/plan': { read: ALL, act: ['dispatcher'] },
+  // Rate quote: read-only. Tariffs are readable by every staff scope (agency_tariff_versions_select).
+  '/agency/quote': { read: ALL, act: ALL },
   '/agency/consignments': { read: ALL, act: ['dispatcher'] },
   '/agency/invoices': { read: ALL, act: ['finance'] },
   '/agency/expenses': { read: ALL, act: ['fleet_manager', 'finance'] },

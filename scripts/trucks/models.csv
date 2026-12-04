@@ -1,0 +1,4 @@
+# One row per truck model. Every value must come from the maker's own spec page (source_url), on checked_on.
+# Units: payload_kg in kg (500-60000); cargo_*_m in metres (1-15). Leave a model out if any value cannot be cited.
+# Optional columns: code (override the derived code), name_hi, cost_per_km (needed only to insert a new model).
+maker,model,payload_kg,cargo_length_m,cargo_width_m,cargo_height_m,source_url,checked_on

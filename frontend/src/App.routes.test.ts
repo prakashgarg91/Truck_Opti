@@ -130,6 +130,7 @@ vi.mock('./pages/AgencyPayrollPage', mockHelpers.stub('AgencyPayrollPage'))
 vi.mock('./pages/AgencyErpPage', mockHelpers.stub('AgencyErpPage'))
 vi.mock('./pages/AgencyWebhooksPage', mockHelpers.stub('AgencyWebhooksPage'))
 vi.mock('./pages/AgencyLoadPlanPage', mockHelpers.stub('AgencyLoadPlanPage'))
+vi.mock('./pages/AgencyQuotePage', mockHelpers.stub('AgencyQuotePage'))
 vi.mock('./pages/AgencyProfilePage', mockHelpers.stub('AgencyProfilePage'))
 
 import App from './App'
@@ -218,6 +219,7 @@ const PROTECTED: ProtectedRoute[] = [
     { pattern: '/agency/erp', url: '/agency/erp', role: 'agency', page: 'AgencyErpPage' },
     { pattern: '/agency/webhooks', url: '/agency/webhooks', role: 'agency', page: 'AgencyWebhooksPage' },
     { pattern: '/agency/orders/plan', url: '/agency/orders/plan', role: 'agency', page: 'AgencyLoadPlanPage' },
+    { pattern: '/agency/quote', url: '/agency/quote', role: 'agency', page: 'AgencyQuotePage' },
     { pattern: '/agency/profile', url: '/agency/profile', role: 'agency', page: 'AgencyProfilePage' },
 ]
 
