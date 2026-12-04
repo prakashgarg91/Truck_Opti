@@ -8,6 +8,10 @@
  * - each stop goes to the first truck with enough remaining capacity.
  * This is a fast heuristic, not an optimal bin-packing solver.
  *
+ * Places are found with `locate` (default locateCity, known city names only); the Routes page passes
+ * the same PIN code aware locator it gives orderStops. Road matrices are not used here: km and hours
+ * are always the straight-line estimate (see distance.ts).
+ *
  * Stops that cannot be routed are returned in `unassigned` with a reason, never dropped silently:
  * unknown location, invalid weight, heavier than every truck, or no remaining space.
  * Trucks with no recorded or valid capacity are listed in `ignoredTrucks`.
@@ -17,7 +21,7 @@
  */
 
 import { locateCity } from './distance'
-import { orderStops } from './orderStops'
+import { orderStops, type PlaceLocate } from './orderStops'
 
 export interface LoadStop {
   readonly name: string
@@ -35,6 +39,11 @@ export interface SplitLoadsInput {
   readonly stops: readonly LoadStop[]
   readonly trucks: readonly LoadTruck[]
   readonly returnToStart?: boolean
+  /**
+   * How a place name becomes a point, as in orderStops. Defaults to locateCity (known city names
+   * only). Used for the start, every stop, and the per-truck ordering.
+   */
+  readonly locate?: PlaceLocate
 }
 
 export interface TruckRoute {
@@ -86,6 +95,7 @@ function describeKg(value: number): string {
 
 export function splitLoads(input: SplitLoadsInput): SplitLoadsResult {
   const returnToStart = input.returnToStart === true
+  const locate = input.locate ?? locateCity
   const ignoredTrucks: IgnoredTruck[] = []
 
   const slots: TruckSlot[] = []
@@ -105,7 +115,7 @@ export function splitLoads(input: SplitLoadsInput): SplitLoadsResult {
     unassigned.push({ index, name: stop.name, weightKg: stop.weightKg, reason })
   }
 
-  if (!locateCity(input.start)) {
+  if (!locate(input.start)) {
     input.stops.forEach((_, index) => unassignedReason(index, 'starting point not recognised'))
     return { startLocated: false, routes: [], unassigned, ignoredTrucks }
   }
@@ -114,7 +124,7 @@ export function splitLoads(input: SplitLoadsInput): SplitLoadsResult {
   input.stops.forEach((stop, index) => {
     if (!isValidWeight(stop.weightKg)) {
       unassignedReason(index, 'weight not recorded or invalid')
-    } else if (!locateCity(stop.name)) {
+    } else if (!locate(stop.name)) {
       unassignedReason(index, 'location not recognised, so the stop cannot be routed')
     } else {
       candidates.push(index)
@@ -155,6 +165,7 @@ export function splitLoads(input: SplitLoadsInput): SplitLoadsResult {
       start: input.start,
       destinations: indices.map((i) => input.stops[i].name),
       returnToStart,
+      locate,
     })
     const stopIndices = ordered.order.map((k) => indices[k])
     routes.push({

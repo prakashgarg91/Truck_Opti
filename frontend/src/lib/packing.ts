@@ -98,6 +98,12 @@ interface ExtremePointPackingAttempt {
 
 interface PackerOptions {
   geneticIterations?: number
+  /**
+   * Extreme points only: when no extreme point fits a unit, scan the whole body on a 5 cm grid before giving up
+   * (default true). The scan can take about a second per unit that does not fit, so callers that place hundreds
+   * of units on the main thread turn it off and accept a few more unplaced units.
+   */
+  gridFallback?: boolean
   onProgress?: (progress: number) => void
   random?: () => number
 }
@@ -413,6 +419,7 @@ function findBestExtremePointPlacement(
   packed: PackedBox[],
   extremePoints: Point3D[],
   item: SaleOrderItem,
+  gridFallback = true,
 ): ExtremePointPlacement | null {
   const rotations = getItemRotations(item)
   const sortedRotations = sortRotationsByHeight(rotations)
@@ -426,6 +433,7 @@ function findBestExtremePointPlacement(
   }
 
   if (bestPlacement) return bestPlacement.placement
+  if (!gridFallback) return null
 
   const fallbackStep = 0.05
   const { length, width, height } = truck.dimensions
@@ -466,8 +474,9 @@ function createExtremePointPackingAttempt(
   packed: PackedBox[],
   extremePoints: Point3D[],
   expandedItem: ExpandedItem,
+  gridFallback = true,
 ): ExtremePointPackingAttempt {
-  const bestPlacement = findBestExtremePointPlacement(truck, packed, extremePoints, expandedItem.item)
+  const bestPlacement = findBestExtremePointPlacement(truck, packed, extremePoints, expandedItem.item, gridFallback)
 
   if (!bestPlacement) {
     return {
@@ -527,7 +536,14 @@ function packExpandedItemsWithExtremePoints(runtime: PackingRuntime, expandedIte
   let extremePoints: Point3D[] = [{ x: 0, y: 0, z: 0 }]
 
   for (const expandedItem of expandedItems) {
-    const attempt = createExtremePointPackingAttempt(runtime.itemColorIndex, runtime.truck, packed, extremePoints, expandedItem)
+    const attempt = createExtremePointPackingAttempt(
+      runtime.itemColorIndex,
+      runtime.truck,
+      packed,
+      extremePoints,
+      expandedItem,
+      runtime.options.gridFallback ?? true,
+    )
 
     if (!attempt.packedBox) {
       unpacked.push(attempt.unpackedLabel ?? formatUnpackedItemLabel(expandedItem.item, expandedItem.index))

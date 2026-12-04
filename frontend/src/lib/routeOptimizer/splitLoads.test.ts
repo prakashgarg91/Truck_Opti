@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { GeoPoint } from './distance'
+import { parsePincodeTable, placeLocator } from './pincodes'
 import { splitLoads, type LoadStop, type LoadTruck } from './splitLoads'
 
 const TRUCKS: LoadTruck[] = [
@@ -130,5 +132,79 @@ describe('splitLoads: reasons for stops that cannot be assigned', () => {
     const r = splitLoads({ start: 'Mumbai', stops, trucks: [{ id: 'only', capacityKg: 10000 }] })
     expect(r.routes[0].stopIndices.slice().sort((a, b) => a - b)).toEqual([0, 1, 2])
     expect(r.routes[0].loadKg).toBe(3000)
+  })
+})
+
+describe('splitLoads: locate input', () => {
+  // Three Delhi PIN codes, stored as in the generated table (thousandths of a degree).
+  const pincodes = parsePincodeTable({
+    credit: 'PIN code locations: test',
+    data: [110001, 28637, 77218, 110020, 28535, 77278, 110085, 28720, 77103],
+  })
+
+  it('defaults to city names only, so PIN code stops are not routed', () => {
+    const r = splitLoads({
+      start: 'Delhi',
+      stops: [stop('Rohini 110085', 500), stop('Okhla 110020', 500)],
+      trucks: TRUCKS,
+    })
+    expect(r.routes).toEqual([])
+    expect(r.unassigned.map((u) => u.reason)).toEqual([
+      expect.stringMatching(/location not recognised/),
+      expect.stringMatching(/location not recognised/),
+    ])
+  })
+
+  it('routes PIN code start and stops with a PIN code aware locator', () => {
+    const r = splitLoads({
+      start: 'GPO 110001',
+      stops: [stop('Rohini 110085', 2500), stop('Okhla 110020', 2500), stop('Pune', 1000)],
+      trucks: TRUCKS,
+      locate: placeLocator(pincodes),
+    })
+    expect(r.startLocated).toBe(true)
+    expect(r.unassigned).toEqual([])
+    const all = r.routes.flatMap((route) => route.stops).sort()
+    expect(all).toEqual(['Okhla 110020', 'Pune', 'Rohini 110085'])
+    for (const route of r.routes) expect(route.km).toBeGreaterThan(0)
+  })
+
+  it('uses the locator for the start point', () => {
+    const r = splitLoads({ start: 'GPO 110001', stops: [stop('Okhla 110020', 100)], trucks: TRUCKS })
+    expect(r.startLocated).toBe(false)
+    expect(r.unassigned[0].reason).toMatch(/starting point/)
+  })
+
+  it('passes the locator to the per-truck ordering', () => {
+    // A made-up line of points: A is nearest the start, then B, then C. Typed order is C, A, B.
+    const points: Record<string, GeoPoint> = {
+      Depot: { lat: 20, lng: 75 },
+      A: { lat: 20, lng: 75.1 },
+      B: { lat: 20, lng: 75.2 },
+      C: { lat: 20, lng: 75.3 },
+    }
+    const locate = (place: string): GeoPoint | null => points[place] ?? null
+    const r = splitLoads({
+      start: 'Depot',
+      stops: [stop('C', 10), stop('A', 10), stop('B', 10)],
+      trucks: [{ id: 'only', capacityKg: 1000 }],
+      locate,
+    })
+    expect(r.routes).toHaveLength(1)
+    expect(r.routes[0].stops).toEqual(['A', 'B', 'C'])
+    expect(r.routes[0].stopIndices).toEqual([1, 2, 0])
+  })
+
+  it('reports a stop the locator cannot place', () => {
+    const r = splitLoads({
+      start: 'GPO 110001',
+      stops: [stop('Atlantis', 100), stop('Okhla 110020', 100)],
+      trucks: TRUCKS,
+      locate: placeLocator(pincodes),
+    })
+    expect(r.unassigned).toEqual([
+      expect.objectContaining({ index: 0, reason: expect.stringMatching(/location not recognised/) }),
+    ])
+    expect(r.routes.flatMap((route) => route.stops)).toEqual(['Okhla 110020'])
   })
 })
