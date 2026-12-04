@@ -670,7 +670,7 @@ async function run() {
     const o = await get(tok('OWNER'), `agency_orders?client_order_ref=eq.${orderRef}&select=*`)
     must(o.status === 200 && o.json?.length === 1, `order not readable: ${describe(o)}`)
     S.order = o.json[0]
-    const ol = await get(tok('OWNER'), `agency_order_lines?order_id=eq.${S.order.id}&select=*&order=line_no.asc`)
+    const ol = await get(tok('OWNER'), `agency_order_lines?order_id=eq.${S.order.id}&select=id,agency_id,order_id,line_no,sku,description,quantity,unit,weight_per_unit_kg,length_m,width_m,height_m,pickup_site_id,drop_site_id,pickup_from,pickup_to,delivery_from,delivery_to,stackable,fragile&order=line_no.asc`)
     must(ol.status === 200 && ol.json?.length === 2, `order lines: ${describe(ol)}`)
     S.orderLines = ol.json
     return d
