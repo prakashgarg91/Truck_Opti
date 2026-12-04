@@ -71,3 +71,18 @@ Check: on the Webhooks page add an endpoint pointing at a request inspector you 
 
 Disable the Cron job. Deliveries stay queued and resume when the job is enabled again. An agency can pause
 or revoke its own endpoints at any time.
+
+## Pilot status (decided 2026-12-04)
+
+`webhook-dispatch` is intentionally NOT deployed on the pilot or staging. No pilot agency needs outbound
+webhooks, and a public function plus a shared secret is attack surface with no benefit yet. The tables and the
+Webhooks page exist, so endpoints can be configured but nothing is delivered until the function is deployed.
+
+Deploy it only as one reviewed change, with all of these:
+
+1. A generated high-entropy `WEBHOOK_DISPATCH_SECRET` (never a default) set as a function secret.
+2. HMAC signing of every delivery (already in `supabase/functions/_shared/webhooks.ts`).
+3. The SSRF guard that refuses hosts resolving to private addresses (already in the function; test it against a
+   private-address endpoint before enabling).
+4. The Supabase Cron job above (every minute, Bearer secret).
+5. A request-inspector round trip as described in "Check".
