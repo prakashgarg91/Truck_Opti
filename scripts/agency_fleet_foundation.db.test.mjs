@@ -876,8 +876,12 @@ async function main() {
     await actAsAnon()
     const trucks = await rows(`SELECT count(*)::int AS n FROM public.agency_trucks`)
     expect(trucks[0].n === 0, `anon must not read agency_trucks, got ${trucks[0].n}`)
-    const emps = await rows(`SELECT count(*)::int AS n FROM public.agency_driver_employment`)
-    expect(emps[0].n === 0, `anon must not read agency_driver_employment, got ${emps[0].n}`)
+    // Since the licence masking migration (20261205020000) anon has no SELECT grant on this table at all,
+    // so the read is refused outright. That is stricter than RLS returning no rows; both mean anon reads nothing.
+    await expectError(
+      db.query(`SELECT count(*)::int AS n FROM public.agency_driver_employment`),
+      'permission denied for table agency_driver_employment'
+    )
     await expectError(
       db.query(`INSERT INTO public.agency_trucks (agency_id, vehicle_type, rc_number) VALUES ($1, 'tata_ace', 'ANON1')`, [uid()]),
       'permission denied for table agency_trucks'
