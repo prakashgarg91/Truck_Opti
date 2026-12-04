@@ -1,6 +1,6 @@
 # Accessibility audit: staging (WCAG 2.1 AA, axe-core)
 
-Generated: 2026-12-02T03:44:22.763Z (finished 2026-12-02T03:46:40.575Z). Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5301`.
+Generated: 2026-12-04T04:07:32.525Z (finished 2026-12-04T04:09:41.702Z). Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5301`.
 
 ## Method
 
@@ -17,8 +17,8 @@ Generated: 2026-12-02T03:44:22.763Z (finished 2026-12-02T03:46:40.575Z). Staging
 | Impact | Rules | Instances (nodes) |
 | --- | --- | --- |
 | critical | 0 | 0 |
-| serious | 1 | 80 |
-| moderate | 4 | 12 |
+| serious | 1 | 52 |
+| moderate | 2 | 10 |
 | minor | 0 | 0 |
 | unknown | 0 | 0 |
 
@@ -28,11 +28,9 @@ Pages audited: 48 (errored: 0, redirected: 0). Keyboard issue entries: 5 across 
 
 | Impact | Rule | Help | Instances | Pages | Example selector (page, viewport) |
 | --- | --- | --- | --- | --- | --- |
-| serious | `color-contrast` | Elements must meet minimum color contrast ratio thresholds | 80 | 14 | `.dark\:bg-slate-800.border-slate-200.p-7:nth-child(1) > .gap-4.items-center.flex > .text-s` (/, mobile) |
+| serious | `color-contrast` | Elements must meet minimum color contrast ratio thresholds | 52 | 10 | `.dark\:bg-slate-800.border-slate-200.p-7:nth-child(1) > .gap-4.items-center.flex > .text-s` (/, mobile) |
 | moderate | `region` | All page content should be contained by landmarks | 8 | 4 | `span` (/terms, mobile) |
 | moderate | `landmark-unique` | Landmarks should have a unique role or role/label/title (i.e. accessible name) combination | 2 | 2 | `.space-y-1\.5` (/admin, mobile) |
-| moderate | `landmark-one-main` | Document should have one main landmark | 1 | 1 | `html` (/agency/expenses, desktop) |
-| moderate | `page-has-heading-one` | Page should contain a level-one heading | 1 | 1 | `html` (/agency/expenses, desktop) |
 
 ## Per page
 
@@ -54,7 +52,7 @@ Pages audited: 48 (errored: 0, redirected: 0). Keyboard issue entries: 5 across 
 | agency-owner | mobile | /agency/invoices | /agency/invoices | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | mobile | /agency/payroll | /agency/payroll | audited | 0 | 1 of 15 | yes / en / yes |
 | agency-owner | mobile | /agency/reports | /agency/reports | audited | 0 | 2 of 15 | yes / en / yes |
-| agency-owner | mobile | /agency/availability | /agency/availability | audited | 1 | 0 of 15 | yes / en / yes |
+| agency-owner | mobile | /agency/availability | /agency/availability | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | mobile | /agency/routes | /agency/routes | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | mobile | /agency/orders/import | /agency/orders/import | audited | 0 | 0 of 14 | yes / en / yes |
 | driver | mobile | /driver/dashboard | /driver/dashboard | audited | 0 | 0 of 14 | yes / en / yes |
@@ -74,18 +72,18 @@ Pages audited: 48 (errored: 0, redirected: 0). Keyboard issue entries: 5 across 
 | agency-owner | desktop | /agency/jobs | /agency/jobs | audited | 1 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/fuel | /agency/fuel | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/tyres | /agency/tyres | audited | 0 | 0 of 15 | yes / en / yes |
-| agency-owner | desktop | /agency/expenses | /agency/expenses | audited | 2 | 0 of 15 | yes / en / yes |
+| agency-owner | desktop | /agency/expenses | /agency/expenses | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/invoices | /agency/invoices | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/payroll | /agency/payroll | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/reports | /agency/reports | audited | 0 | 0 of 15 | yes / en / yes |
-| agency-owner | desktop | /agency/availability | /agency/availability | audited | 1 | 0 of 15 | yes / en / yes |
+| agency-owner | desktop | /agency/availability | /agency/availability | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/routes | /agency/routes | audited | 0 | 0 of 15 | yes / en / yes |
 | agency-owner | desktop | /agency/orders/import | /agency/orders/import | audited | 0 | 0 of 15 | yes / en / yes |
 | driver | desktop | /driver/dashboard | /driver/dashboard | audited | 0 | 0 of 14 | yes / en / yes |
 | driver | desktop | /driver/earnings | /driver/earnings | audited | 1 | 0 of 14 | yes / en / yes |
 | driver | desktop | /driver/profile | /driver/profile | audited | 0 | 0 of 14 | yes / en / yes |
-| admin | desktop | /admin | /admin | audited | 1 | 0 of 15 | yes / en / yes |
-| admin | desktop | /admin/agencies | /admin/agencies | audited | 1 | 0 of 15 | yes / en / yes |
+| admin | desktop | /admin | /admin | audited | 0 | 0 of 15 | yes / en / yes |
+| admin | desktop | /admin/agencies | /admin/agencies | audited | 0 | 0 of 15 | yes / en / yes |
 
 ## Skipped
 
