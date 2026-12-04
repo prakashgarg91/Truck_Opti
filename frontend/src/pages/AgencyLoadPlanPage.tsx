@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Download, RefreshCw, ShieldAlert, Truck as TruckIcon, Wand2 } from 'lucide-react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Boxes, CheckCircle2, Download, RefreshCw, ShieldAlert, Truck as TruckIcon, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
@@ -32,6 +32,10 @@ import {
   type UnmetLine,
   type UnmetReason,
 } from '../lib/loadPlanner'
+import { loadViewBlocker, type LoadViewBlocker, type LoadViewLine } from '../lib/loadPlan3d'
+
+// The 3D view pulls in three.js, so it loads only when someone opens it.
+const LoadPlan3DView = lazy(() => import('../components/LoadPlan3DView'))
 
 // TO-145 Load Plan and Approval. Pick draft orders and available trucks, propose a plan
 // locally with planLoads, name and save it as a draft, then approve (superseding the
@@ -41,6 +45,8 @@ import {
 // and a line counted in units (cartons, pieces) with a full unit size uses volume against 85% of
 // the body, the share boxes usually fill. A truck with no body size uses its catalog model's size.
 // The server re-checks weight only, so size and volume guide the proposal and are not saved.
+// Each proposed load can open a 3D view (#67): its units placed in the truck body by the packing
+// engine. That is a suggested stacking for the eye, not a loading instruction.
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
@@ -61,6 +67,18 @@ const STATUS_STYLE: Record<PlanStatus, { label: string; tone: string }> = {
 const UNMET_TEXT: Record<UnmetReason, string> = {
   too_heavy: 'Too heavy or too big for every selected truck',
   no_truck: 'No free truck was left for this route',
+}
+
+const VIEW_BLOCKER_TEXT: Record<LoadViewBlocker, string> = {
+  no_body_size: 'Truck body size not recorded',
+  weight_counted: 'Some lines are counted by weight, not in cartons or pieces',
+  no_unit_size: 'Some lines have no carton size',
+}
+
+type LoadViewInput = {
+  bodyDimsM: Dims | undefined
+  lines: LoadViewLine[]
+  blocker: LoadViewBlocker | null
 }
 
 const kg = (n: number) => `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`
@@ -253,6 +271,8 @@ export default function AgencyLoadPlanPage() {
   const [detail, setDetail] = useState<PlanDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
+  // The load whose 3D view is open, as "<proposal id>:<truck id>", so a new proposal closes it.
+  const [open3d, setOpen3d] = useState<string | null>(null)
 
   const fetchAll = useCallback(async (): Promise<Loaded | null> => {
     try {
@@ -436,6 +456,32 @@ export default function AgencyLoadPlanPage() {
     }
     return priced > 0 ? { amount: Math.round(amount * 100) / 100, priced } : null
   }, [freightByTruck])
+
+  // What the 3D view of each proposed load needs, and why it cannot be shown when it cannot.
+  const viewInputByTruck = useMemo(() => {
+    const map = new Map<string, LoadViewInput>()
+    if (!proposal) return map
+    for (const load of proposal.loads) {
+      const truck = truckById.get(load.truckId)
+      const bodyDimsM = truck ? truckBodyDims(truck) : undefined
+      const viewLines: LoadViewLine[] = load.lines.map((pl) => {
+        const row = (linesByOrder.get(pl.orderId) ?? []).find((l) => l.line_no === pl.lineNo)
+        const byWeight = !row || row.unit === 'kg' || row.unit === 'tonne'
+        return {
+          orderId: pl.orderId,
+          lineNo: pl.lineNo,
+          label: `Order ${orderById.get(pl.orderId)?.client_order_ref ?? 'unknown'} line ${pl.lineNo}`,
+          units: byWeight ? null : row.quantity,
+          unitDimsM: row ? lineUnitDims(row) : undefined,
+          weightKg: pl.weightKg,
+          stackable: pl.stackable,
+          fragile: pl.fragile,
+        }
+      })
+      map.set(load.truckId, { bodyDimsM, lines: viewLines, blocker: loadViewBlocker(bodyDimsM, viewLines) })
+    }
+    return map
+  }, [proposal, truckById, linesByOrder, orderById])
 
   // Dispatch sheet of the current proposal (#67): what the page shows, one row per order line.
   const exportSheet = (): { loads: ExportLoad[]; unplaced: ExportUnplacedLine[] } | null => {
@@ -766,6 +812,10 @@ export default function AgencyLoadPlanPage() {
               {proposal.loads.map((load, i) => {
                 const truck = truckById.get(load.truckId)
                 const freight = freightByTruck.get(load.truckId)
+                const viewInput = viewInputByTruck.get(load.truckId)
+                const viewKey = `${proposal.id}:${load.truckId}`
+                const viewOpen = open3d === viewKey && viewInput?.blocker === null
+                const viewId = `loadplan-3d-${load.truckId}`
                 return (
                   <li key={load.truckId} data-testid={`loadplan-load-${load.truckId}`} className="space-y-2 rounded-xl border border-slate-200 p-3">
                     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -807,6 +857,46 @@ export default function AgencyLoadPlanPage() {
                         </li>
                       ))}
                     </ul>
+                    {viewInput && (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          data-testid={`loadplan-3d-button-${load.truckId}`}
+                          onClick={() => setOpen3d(viewOpen ? null : viewKey)}
+                          disabled={viewInput.blocker !== null}
+                          aria-expanded={viewOpen}
+                          aria-controls={viewOpen ? viewId : undefined}
+                          aria-describedby={viewInput.blocker ? `${viewId}-reason` : undefined}
+                          className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 sm:w-auto ${FOCUS_RING}`}
+                        >
+                          <Boxes size={16} aria-hidden="true" />
+                          {viewOpen ? 'Hide 3D view' : 'View in 3D'}
+                        </button>
+                        {viewInput.blocker && (
+                          <p id={`${viewId}-reason`} data-testid={`loadplan-3d-reason-${load.truckId}`} className="text-xs text-slate-700 dark:text-slate-300">
+                            {VIEW_BLOCKER_TEXT[viewInput.blocker]}, so the 3D view is not available.
+                          </p>
+                        )}
+                        {viewOpen && viewInput.bodyDimsM && (
+                          <div id={viewId} role="region" aria-label={`Load ${i + 1} in 3D`} className="space-y-2" data-testid={viewId}>
+                            <p className="text-xs text-slate-700 dark:text-slate-300">
+                              Suggested stacking only, worked out from carton sizes. It is not a loading instruction: it does not check
+                              axle load, weight resting on fragile cartons or which side must stay up.
+                            </p>
+                            <Suspense
+                              fallback={
+                                <div role="status" aria-busy="true" className="flex min-h-[44px] items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                  <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
+                                  Loading 3D view…
+                                </div>
+                              }
+                            >
+                              <LoadPlan3DView title={`Load ${i + 1}`} bodyDimsM={viewInput.bodyDimsM} lines={viewInput.lines} />
+                            </Suspense>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </li>
                 )
               })}
