@@ -207,6 +207,36 @@ describe('RoutesPage split across trucks', () => {
         expect(truckBlocks()).toHaveLength(0)
     })
 
+    it('locks the form while routes are saving, so a failed save still remembers the trucks already saved', async () => {
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        await turnOnSplit(['2500', '1500'])
+        await click(button(/Plan routes per truck/))
+
+        let failSecond: (e: Error) => void = () => {}
+        h.create
+            .mockResolvedValueOnce({ id: 'r1' })
+            .mockImplementationOnce(() => new Promise((_, reject) => { failSecond = reject }))
+        await click(button(/Save 2 routes/))
+
+        // Second save in flight: every field and the close buttons are disabled.
+        expect(inputByPlaceholder('Destination 1')?.matches(':disabled')).toBe(true)
+        expect(weightInput(0)?.matches(':disabled')).toBe(true)
+        expect((el().querySelector('button[aria-label="Close route dialog"]') as HTMLButtonElement).disabled).toBe(true)
+
+        await act(async () => {
+            failSecond(new Error('network'))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        await flush()
+
+        expect(inputByPlaceholder('Destination 1')?.matches(':disabled')).toBe(false)
+        h.create.mockResolvedValue({ id: 'r2' })
+        await click(button(/Save 1 route/))
+        expect(h.create).toHaveBeenCalledTimes(3)
+        expect(h.create.mock.calls[2][0].name).toContain('DL01CD5678')
+    })
+
     it('lists a stop that is too heavy for every truck as unassigned, with its reason', async () => {
         await mountPage()
         await openModalWith('Mumbai', ['Pune', 'Delhi'])

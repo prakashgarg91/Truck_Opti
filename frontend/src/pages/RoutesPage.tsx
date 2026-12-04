@@ -95,6 +95,8 @@ export default function RoutesPage() {
   const [filter, setFilter] = useState('all')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
+  // True while split routes are being saved. The form is locked so no edit can clear the record of saved trucks.
+  const [splitSaving, setSplitSaving] = useState(false)
   const [selectedRoute, setSelectedRoute] = useState<RouteType | null>(null)
   const [showRouteMap, setShowRouteMap] = useState(false)
   const [returnToStart, setReturnToStart] = useState(false)
@@ -380,6 +382,7 @@ export default function RoutesPage() {
     const saved = [...alreadySaved]
     try {
       setOptimizing(true)
+      setSplitSaving(true)
       for (const route of pending) {
         const destinations = [...route.stops, ...(roundTrip ? [start] : [])]
         const distance = route.km
@@ -413,6 +416,7 @@ export default function RoutesPage() {
           : 'Failed to save routes. Please try again.'
       )
     } finally {
+      setSplitSaving(false)
       setOptimizing(false)
     }
   }
@@ -649,12 +653,12 @@ export default function RoutesPage() {
                 <h2 className="text-xl font-bold">Optimize New Route</h2>
                 <p className="text-xs text-slate-500">Enter locations to find the best path</p>
               </div>
-              <button aria-label="Close route dialog" onClick={closeModal} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full">
+              <button aria-label="Close route dialog" onClick={closeModal} disabled={splitSaving} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-6 overflow-y-auto flex-1">
+            <fieldset disabled={splitSaving} className="p-6 space-y-6 overflow-y-auto flex-1 min-w-0 border-0 m-0">
               <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Route Name</label>
                 <input
@@ -831,7 +835,7 @@ export default function RoutesPage() {
                   )}
                 </fieldset>
               )}
-            </div>
+            </fieldset>
 
             {preview && (
               <div className="px-6 pt-6 space-y-4 shrink-0 max-h-[40vh] overflow-y-auto" aria-live="polite">
@@ -995,6 +999,7 @@ export default function RoutesPage() {
             <div className="p-6 bg-slate-50 dark:bg-slate-900/50 flex gap-3">
               <button
                 onClick={closeModal}
+                disabled={splitSaving}
                 className="flex-1 px-4 py-3 border border-slate-200 dark:border-slate-700 rounded-2xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
               >
                 Cancel
