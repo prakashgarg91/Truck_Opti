@@ -169,3 +169,34 @@ The old live site (Heroku build with no working backend: "Google sign-in needs s
 Rollback: Cloudflare > truckopti.in > Rules > Redirect Rules > delete the rule "Send apex and www to app.truckopti.in (pilot)". The old Heroku site returns immediately.
 Verified: truckopti.in, www.truckopti.in/login and www.truckopti.in/agency/dashboard?x=1 answer 307 to the same path on app.truckopti.in; MX records (3) still present.
 Follow-up once the owner chooses: when the pilot is the permanent home, switch to a 301, and add `https://www.truckopti.in` / `https://truckopti.in` nowhere else (OAuth only ever sees app.truckopti.in).
+
+### Auto-deploy for the pilot: every merge to main goes live (2026-12-04)
+Why a new Pages project: `truckopti-pilot` is a Direct Upload project, and Cloudflare's docs say a Direct Upload project cannot be switched to Git integration later; automatic deployments need a new project connected to Git. Keep `truckopti-pilot` untouched as the rollback.
+
+Owner steps (about 15 minutes, all in the Cloudflare dashboard):
+1. Workers & Pages > Create > Pages > Connect to Git > GitHub. Give Cloudflare access to the `Truck_Opti` repository only, then pick it.
+2. Project name `truckopti-app`. Production branch `main`. Framework preset None. Build command `cd frontend && npm ci && npm run build`. Build output directory `frontend/dist`. Root directory empty.
+3. Environment variables, Production (all are public values; never put a secret in a `VITE_` variable):
+
+| Name | Value |
+|---|---|
+| `NODE_VERSION` | `24` |
+| `VITE_SUPABASE_URL` | `https://ekyposovbburubgnlfrl.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | the pilot's anon (public) key: Supabase > truckopti-pilot > Project Settings > API keys. Not the service_role key. |
+| `VITE_APP_URL` | `https://app.truckopti.in` |
+| `VITE_SUPPORT_EMAIL` | `support@truckopti.in` |
+| `VITE_AUTH_EMAIL_OTP_ENABLED` | `false` |
+| `VITE_AUTH_PHONE_OTP_ENABLED` | `false` |
+| `VITE_AUTH_PASSWORD_ENABLED` | `false` |
+
+   Leave unset, as in the manual pilot builds: `VITE_RAZORPAY_KEY_ID` (until the Razorpay gate G2 is decided), `VITE_SENTRY_DSN`, `VITE_GOOGLE_MAPS_API_KEY`, `VITE_ALLOW_TEST_RAZORPAY_ON_PRODUCTION`.
+4. Save and Deploy. When the build shows Success, open the project's `*.pages.dev` address and check the home page and `/login` load.
+5. Settings > Builds & deployments > Branch control: production branch `main`, preview branches **None** (preview builds would publish extra public addresses built with the pilot values).
+6. Move the domain: `truckopti-pilot` > Custom domains > `app.truckopti.in` > Remove. Then `truckopti-app` > Custom domains > Set up a custom domain > `app.truckopti.in`. Wait until it shows Active (the site is unreachable for those few minutes). The address stays the same, so Supabase Auth and the Google client need no change.
+7. Zone `truckopti.in` > Caching > Configuration > Browser Cache TTL > **Respect Existing Headers**, so the app's own `_headers` (no-cache for the service worker) reach phones and a new release shows up at once.
+
+From then on every push to `main` builds and goes live by itself, whether it comes from a merged pull request or a direct push; the manual zip upload is no longer used. Cloudflare does not wait for the GitHub checks: it builds as soon as `main` moves, and the GitHub workflow runs alongside it. What protects the live site: a build that fails is never published (the previous version stays live), and the main-only policy in `AGENTS.md` ("Push `main` only after tests pass") means the full local checks (`npx vitest run`, `npx tsc --noEmit -p .`, `npm run -s lint`, `npm run -s build` in `frontend/`, and the root DB and Edge gates) must pass before any push. If a bad change still goes live, use the rollback below.
+
+Rollback: `truckopti-app` > Deployments > the last good deployment > Rollback to this deployment (instant). If the new project itself is the problem, move `app.truckopti.in` back to `truckopti-pilot` (step 6 in reverse).
+
+Checked on 2026-12-04: a clean clone with no `.env` files and the variables above builds with `npm ci && npm run build` in about 70 seconds, 156 files, 23 MB, largest file 10 MB (`pglite-*.wasm`), with `_headers` and `_redirects` in `dist`. Cloudflare's Free plan allows 500 builds a month, one at a time, 20 minutes each, 20,000 files per site and 25 MiB per file.
