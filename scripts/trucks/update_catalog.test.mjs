@@ -228,6 +228,24 @@ test('buildSql with no changes writes no statements and says so', () => {
   assert.doesNotMatch(sql, /BEGIN;/)
 })
 
+test('buildSql with only blocked models says they are blocked, not that everything matches', () => {
+  const sql = buildSql({
+    diff: {
+      added: [],
+      changed: [],
+      unchanged: [],
+      blocked: [{ entry: { code: 'gamma_x', name: 'Gamma X' }, reason: 'new model needs cost_per_km (NOT NULL in public.trucks); add it to the CSV' }],
+      orphans: [],
+    },
+    date: '2026-12-04',
+    csvLabel: 'x',
+    baselineLabel: 'y',
+  })
+  assert.doesNotMatch(sql, /every CSV model already matches/)
+  assert.match(sql, /BLOCKED gamma_x \(Gamma X\): new model needs cost_per_km/)
+  assert.doesNotMatch(sql, /BEGIN;/)
+})
+
 test('checkLinks flags non-200 pages and falls back to GET when HEAD is refused', async () => {
   const calls = []
   const fake = async (url, opts) => {

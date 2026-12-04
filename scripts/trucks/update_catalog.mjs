@@ -545,10 +545,16 @@ export function buildSql({ diff, date, csvLabel, baselineLabel }) {
   }
   if (statements.length) {
     lines.push('BEGIN;', '', ...statements, 'COMMIT;')
+  } else if (diff.blocked.length) {
+    lines.push('-- No statements: the models below are BLOCKED and nothing else differs from the baseline.')
   } else {
     lines.push('-- No statements: every CSV model already matches the baseline.')
   }
   lines.push('')
+  for (const { entry: e, reason } of diff.blocked) {
+    lines.push(`-- BLOCKED ${e.code} (${e.name}): ${reason}`)
+  }
+  if (diff.blocked.length) lines.push('')
   const held = payloadHeld(allEntries(diff))
   if (held.length) {
     lines.push('-- PAYLOAD REVIEW: these payloads are NULL and were not written. Check each source by hand.')

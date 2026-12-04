@@ -1,4 +1,33 @@
 # One row per truck model. Every value must come from the maker's own spec page (source_url), on checked_on.
 # Units: payload_kg in kg (500-60000); cargo_*_m in metres (1-15). Leave a model out if any value cannot be cited.
 # Optional columns: code (override the derived code), name_hi, cost_per_km (needed only to insert a new model).
-maker,model,payload_kg,cargo_length_m,cargo_width_m,cargo_height_m,source_url,checked_on
+#
+# Rows added 2026-12-04 (issue #65). The maker pages give load body sizes in mm; each value below is that mm
+# figure divided by 1000, unrounded. Open-deck pickups (Tata Ace Gold, Intra V50 Gold, Bada Dost i6, 407 Gold 33 WB
+# RJ HD) list a side-wall height under 1 m, which is outside the 1-15 m range, so they are left out.
+# Payload is blank where the maker page gives none: the rule then reports it as unverified (or derived when the
+# page gives GVW and kerb weight for that exact variant). cost_per_km is not on any maker page, so it is blank and
+# new models are reported as BLOCKED until a reviewer adds it.
+#
+# Tata 407 Gold 29 WB (page title "407 SFC B6M5 PU Gold"), HDLB body: 2532 x 1962 x 1835 mm. GVW 4650 kg. No payload or kerb.
+# Tata SFC 407 Gold, 3305 mm WB, HSD body: 3070 mm x 1962 mm x 1835 mm. GVW 4995 kg. No payload or kerb.
+#   (The page's spec table says "Fuel Type CNG" but its engine row is the 2956 cc 4SP diesel: check before loading.)
+# Tata 709g LPT, HD body: 4349 x 2117 x 1821 mm. GVW 7300 kg, kerb weight 3770 kg (HD column). No payload.
+# Tata Ultra T.7 (page title "Model T.7 Ultra DCR 125 B6M5 ST/TT"), HDLB body: 4136 x 1931.5 x 1936 mm. GVW 7490 kg.
+# Tata 710 SFC, HDLB body: 3790 x 2117 x 1825 mm (page prints "5.11 Ft" beside 1825 mm; the mm figure is used). GVW 7490 kg.
+# Tata 610 SFC, HDLB body: 3070 x 1965 x 1835 mm. GVW 5950 kg.
+# Mahindra Furio 7 Cargo, HSD body: 2750 mm WB 3200 x 2005 x 1025 mm; 3320 mm WB 4267 x 2005 x 1025 mm. GVW 6950 kg.
+# Mahindra Furio 7 HD Cargo, 3320 mm WB, HSD body: 4267 x 2005 x 1380 mm. GVW 6950 kg.
+# Ashok Leyland Partner 6 Tyre: "Rated Payload (Kg) 4885 Upto"; "Load Body/ Cargo Deck (LxBxH) 5261 X 2200X 1845 mm Upto";
+#   GVW 7490 kg. Both figures are "upto" maxima for the range and may not be the same variant.
+maker,model,payload_kg,cargo_length_m,cargo_width_m,cargo_height_m,source_url,checked_on,payload_source_hint,gvw_kg,kerb_weight_kg
+Tata,407 Gold SFC 29 WB HDLB,,2.532,1.962,1.835,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/4-tonne-trucks/tata-407-gold-29-wb-specifications.aspx,2026-12-04,unverified,,
+Tata,SFC 407 Gold 33 WB HSD,,3.07,1.962,1.835,https://trucks.tatamotors.com/tata-sfc-407-gold,2026-12-04,unverified,,
+Tata,709g LPT HD,,4.349,2.117,1.821,https://light-trucks.tatamotors.com/light-trucks/lcv-cng-trucks/7-tonne-trucks/tata-709-g-lpt-specifications.aspx,2026-12-04,derived,7300,3770
+Tata,Ultra T.7 HDLB,,4.136,1.9315,1.936,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/7-tonne-trucks/tata-t7-ultra-specifications.aspx,2026-12-04,unverified,,
+Tata,710 SFC HDLB,,3.79,2.117,1.825,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/7-tonne-trucks/tata-710-sfc-specifications.aspx,2026-12-04,unverified,,
+Tata,610 SFC HDLB,,3.07,1.965,1.835,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/5-tonne-6-tonne-trucks/tata-610-sfc-specifications.aspx,2026-12-04,unverified,,
+Mahindra,Furio 7 Cargo 2750 WB HSD,,3.2,2.005,1.025,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-cargo/furio7-cargo-specification.aspx,2026-12-04,unverified,,
+Mahindra,Furio 7 Cargo 3320 WB HSD,,4.267,2.005,1.025,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-cargo/furio7-cargo-specification.aspx,2026-12-04,unverified,,
+Mahindra,Furio 7 HD Cargo 3320 WB HSD,,4.267,2.005,1.38,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-hdcargo/furio7-hdcargo-specification.aspx,2026-12-04,unverified,,
+Ashok Leyland,Partner 6 Tyre,4885,5.261,2.2,1.845,https://www.ashokleyland.com/in/lightvehicles/smallcommercialvechicles/partner/specification?variant=lightvehicles%2Fsmallcommercialvechicles%2Fpartner&productId=1645,2026-12-04,maker,,
