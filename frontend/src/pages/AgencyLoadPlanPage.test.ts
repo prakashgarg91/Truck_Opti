@@ -679,6 +679,10 @@ describe('AgencyLoadPlanPage accessibility', () => {
             expect(region.textContent).toContain('Suggested stacking only')
             expect(region.textContent).toContain('not a loading instruction')
             expect(region.textContent).toContain('axle load')
+            // The packer now keeps both rules, so the page must not say it ignores weight on fragile cartons.
+            expect(region.textContent).toContain('Nothing is stacked on fragile or non-stackable cartons')
+            expect(region.textContent).toContain('most of its base')
+            expect(region.textContent).not.toContain('weight resting on fragile cartons')
             expect(q('[data-testid="loadplan-3d-stub"]')!.textContent).toBe('3D view of Load 1')
             expect(b.getAttribute('aria-expanded')).toBe('true')
             expect(b.textContent).toContain('Hide 3D view')

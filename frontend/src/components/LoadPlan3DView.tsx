@@ -99,7 +99,9 @@ export default function LoadPlan3DView({ title, bodyDimsM, lines }: Props) {
             ))}
           </ul>
           <p className="mt-1 text-xs text-amber-900 dark:text-amber-200">
-            The plan still counts them on this truck by weight and volume. A different stacking by hand may fit them.
+            The plan still counts them on this truck by weight and volume. Nothing is stacked on fragile or
+            non-stackable cartons here, so those often need floor space of their own. A different stacking by hand
+            may fit them.
           </p>
         </div>
       )}

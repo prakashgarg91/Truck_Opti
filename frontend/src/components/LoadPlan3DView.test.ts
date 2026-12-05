@@ -66,6 +66,7 @@ describe('LoadPlan3DView', () => {
         const unplaced = container!.querySelector('[data-testid="loadplan-3d-unplaced"]')!.textContent
         expect(unplaced).toContain('2 units could not be placed in this stacking')
         expect(unplaced).toContain('Order SO-1 line 1: 2 units')
+        expect(unplaced).toContain('Nothing is stacked on fragile or non-stackable cartons here')
         expect(text).not.toContain('Only the first')
     })
 

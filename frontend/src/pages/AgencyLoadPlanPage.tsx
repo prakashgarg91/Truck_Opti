@@ -47,7 +47,8 @@ const LoadPlan3DView = lazy(() => import('../components/LoadPlan3DView'))
 // the body, the share boxes usually fill. A truck with no body size uses its catalog model's size.
 // The server re-checks weight only, so size and volume guide the proposal and are not saved.
 // Each proposed load can open a 3D view (#67): its units placed in the truck body by the packing
-// engine. That is a suggested stacking for the eye, not a loading instruction.
+// engine, with nothing on top of fragile or non-stackable units and every unit on the floor or on at
+// least 70% support. That is a suggested stacking for the eye, not a loading instruction.
 
 /** Said in place of the 3D view when it fails to load or draw; the load's lines stay on the page. */
 const VIEW_3D_UNAVAILABLE_TEXT = "3D view isn't available on this device. The list above shows every box and its place."
@@ -884,8 +885,9 @@ export default function AgencyLoadPlanPage() {
                         {viewOpen && viewInput.bodyDimsM && (
                           <div id={viewId} role="region" aria-label={`Load ${i + 1} in 3D`} className="space-y-2" data-testid={viewId}>
                             <p className="text-xs text-slate-700 dark:text-slate-300">
-                              Suggested stacking only, worked out from carton sizes. It is not a loading instruction: it does not check
-                              axle load, weight resting on fragile cartons or which side must stay up.
+                              Suggested stacking only, worked out from carton sizes. Nothing is stacked on fragile or non-stackable
+                              cartons, and every carton stands on the floor or on cartons under most of its base. It is not a loading
+                              instruction: it does not check axle load, how much weight a carton can carry or which side must stay up.
                             </p>
                             <View3DBoundary message={VIEW_3D_UNAVAILABLE_TEXT}>
                               <Suspense

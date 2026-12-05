@@ -50,6 +50,15 @@ export interface PackingResult {
 
 const POSITION_EPSILON = 1e-9
 
+/**
+ * Share of a box's base that must rest on the tops of boxes right under it. A box stands either on the
+ * floor or on supports covering at least this share of its base; anything less would tip or crush an edge.
+ */
+export const MIN_SUPPORT_FRACTION = 0.7
+
+/** Tolerance when matching a box's bottom to the tops under it; coordinates are kept to the centimetre. */
+const SUPPORT_EPSILON = 1e-6
+
 interface Rotation {
   l: number
   w: number
@@ -88,6 +97,8 @@ interface ExtremePointPlacement {
 interface ScoredExtremePointPlacement {
   placement: ExtremePointPlacement
   waste: number
+  /** Space above the unit that no other unit can use, in cubic metres: set for units that take nothing on top. */
+  deadSpace?: number
 }
 
 interface ExtremePointPackingAttempt {
@@ -106,6 +117,12 @@ interface PackerOptions {
   gridFallback?: boolean
   onProgress?: (progress: number) => void
   random?: () => number
+}
+
+/** Boxes placed so far, and which of them take nothing on top (their unit is fragile or not stackable). */
+interface Layout {
+  packed: PackedBox[]
+  closedTops: Set<PackedBox>
 }
 
 interface PackingRuntime {
@@ -127,8 +144,12 @@ function getVolume(length: number, width: number, height: number): number {
   return length * width * height
 }
 
+/**
+ * Clears floating-point noise (0.30000000000000004 becomes 0.3) without moving anything: rounds to the
+ * micrometre. Rounding to the centimetre moved units with sides like 33.3 cm into the unit below them.
+ */
 function snapCoordinate(value: number): number {
-  return Math.round(value * 100) / 100
+  return Math.round(value * 1_000_000) / 1_000_000
 }
 
 function createAxisPositions(limit: number, step: number): number[] {
@@ -182,6 +203,91 @@ function fitsAt(truck: TruckType, packed: PackedBox[], x: number, y: number, z: 
   }
 
   return true
+}
+
+function takesNothingOnTop(item: SaleOrderItem): boolean {
+  return item.fragile || !item.stackable
+}
+
+function createLayout(): Layout {
+  return { packed: [], closedTops: new Set() }
+}
+
+function addToLayout(layout: Layout, box: PackedBox, item: SaleOrderItem): void {
+  layout.packed.push(box)
+  if (takesNothingOnTop(item)) layout.closedTops.add(box)
+}
+
+/**
+ * True when a base of length x width at (x, y, z) stands on the floor, or on the tops of boxes right under
+ * it that cover at least MIN_SUPPORT_FRACTION of it and none of which takes nothing on top.
+ */
+function isSupportedAt(layout: Layout, x: number, y: number, z: number, length: number, width: number): boolean {
+  if (y <= SUPPORT_EPSILON) return true
+
+  const maxX = x + length
+  const maxZ = z + width
+  let supportedArea = 0
+
+  for (const box of layout.packed) {
+    if (Math.abs(box.y + box.height - y) > SUPPORT_EPSILON) continue
+    const overlapX = Math.min(maxX, box.x + box.width) - Math.max(x, box.x)
+    const overlapZ = Math.min(maxZ, box.z + box.depth) - Math.max(z, box.z)
+    if (overlapX <= SUPPORT_EPSILON || overlapZ <= SUPPORT_EPSILON) continue
+    if (layout.closedTops.has(box)) return false
+    supportedArea += overlapX * overlapZ
+  }
+
+  return supportedArea >= MIN_SUPPORT_FRACTION * length * width - SUPPORT_EPSILON
+}
+
+/** True when no placed box rests on a top of length x width at height top (x, z its corner). */
+function isTopClearAt(layout: Layout, x: number, top: number, z: number, length: number, width: number): boolean {
+  const maxX = x + length
+  const maxZ = z + width
+
+  for (const box of layout.packed) {
+    if (Math.abs(box.y - top) > SUPPORT_EPSILON) continue
+    const overlapX = Math.min(maxX, box.x + box.width) - Math.max(x, box.x)
+    const overlapZ = Math.min(maxZ, box.z + box.depth) - Math.max(z, box.z)
+    if (overlapX > SUPPORT_EPSILON && overlapZ > SUPPORT_EPSILON) return false
+  }
+
+  return true
+}
+
+/**
+ * A place the box fits (inside the body, clear of other boxes) and stands on firm support. A unit that
+ * takes nothing on top also may not slide in under a box already placed, since that box would rest on it.
+ */
+function canPlaceAt(
+  truck: TruckType,
+  layout: Layout,
+  x: number,
+  y: number,
+  z: number,
+  rotation: Rotation,
+  closedTop: boolean,
+): boolean {
+  return (
+    fitsAt(truck, layout.packed, x, y, z, rotation.l, rotation.w, rotation.h) &&
+    isSupportedAt(layout, x, y, z, rotation.l, rotation.w) &&
+    (!closedTop || isTopClearAt(layout, x, y + rotation.h, z, rotation.l, rotation.w))
+  )
+}
+
+/**
+ * Heights a box can stand at: the floor and every distinct top of a placed box, lowest first, up to limit.
+ * A box at any other height would rest on nothing, so grid searches only try these.
+ */
+function supportLevels(layout: Layout, limit: number): number[] {
+  const levels = [0]
+  const tops = layout.packed.map(box => box.y + box.height).sort((a, b) => a - b)
+  for (const top of tops) {
+    if (top > limit + POSITION_EPSILON) break
+    if (top - levels[levels.length - 1] > SUPPORT_EPSILON) levels.push(top)
+  }
+  return limit < -POSITION_EPSILON ? [] : levels
 }
 
 function getRotations(length: number, width: number, height: number): Rotation[] {
@@ -275,9 +381,20 @@ function getItemRotations(item: SaleOrderItem): Rotation[] {
     return cachedRotations
   }
 
-  const rotations = getRotationsForItemDimensions(getItemDimensionsInMeters(item))
+  // A unit with equal sides has repeated turns (a cube has one); trying a turn twice changes nothing.
+  const rotations = getRotationsForItemDimensions(getItemDimensionsInMeters(item)).filter((rotation, index, all) =>
+    all.findIndex(other => other.l === rotation.l && other.w === rotation.w && other.h === rotation.h) === index,
+  )
   itemRotationCache.set(item, rotations)
   return rotations
+}
+
+/**
+ * Units that take nothing on top (fragile or not stackable) go after the others, so they cap the stacks
+ * instead of taking floor space that other units could have been stacked on.
+ */
+function compareClosedTopLast(a: SaleOrderItem, b: SaleOrderItem): number {
+  return Number(takesNothingOnTop(a)) - Number(takesNothingOnTop(b))
 }
 
 function sortSkylineItems(items: SaleOrderItem[]): ExpandedItem[] {
@@ -286,8 +403,7 @@ function sortSkylineItems(items: SaleOrderItem[]): ExpandedItem[] {
   expandedItems.sort((a, b) => {
     const volumeA = getVolume(a.item.length, a.item.width, a.item.height)
     const volumeB = getVolume(b.item.length, b.item.width, b.item.height)
-    if (a.item.stackable !== b.item.stackable) return a.item.stackable ? 1 : -1
-    return volumeB - volumeA
+    return compareClosedTopLast(a.item, b.item) || volumeB - volumeA
   })
 
   return expandedItems
@@ -304,6 +420,8 @@ function sortExtremePointItems(items: SaleOrderItem[]): ExpandedItem[] {
     const heightA = a.item.height
     const heightB = b.item.height
 
+    const byTop = compareClosedTopLast(a.item, b.item)
+    if (byTop !== 0) return byTop
     if (Math.abs(volumeA - volumeB) > 1000) return volumeB - volumeA
     if (heightA !== heightB) return heightA - heightB
     return footprintB - footprintA
@@ -314,12 +432,13 @@ function sortExtremePointItems(items: SaleOrderItem[]): ExpandedItem[] {
 
 function findBestSkylinePlacementForRotation(
   truck: TruckType,
-  packed: PackedBox[],
+  layout: Layout,
   rotation: Rotation,
   step: number,
+  closedTop: boolean,
 ): SkylinePlacementCandidate | null {
   const { length, width, height } = truck.dimensions
-  const yPositions = createAxisPositions(height - rotation.h, step)
+  const yPositions = supportLevels(layout, height - rotation.h)
   const zPositions = createAxisPositions(width - rotation.w, step)
   const xPositions = createAxisPositions(length - rotation.l, step)
   let bestPlacement: SkylinePlacementCandidate | null = null
@@ -327,7 +446,7 @@ function findBestSkylinePlacementForRotation(
   for (const y of yPositions) {
     for (const z of zPositions) {
       for (const x of xPositions) {
-        if (fitsAt(truck, packed, x, y, z, rotation.l, rotation.w, rotation.h)) {
+        if (canPlaceAt(truck, layout, x, y, z, rotation, closedTop)) {
           const candidate = { x, y, z, rotation }
           if (isBetterSkylineCandidate(candidate, bestPlacement)) {
             bestPlacement = candidate
@@ -340,13 +459,13 @@ function findBestSkylinePlacementForRotation(
   return bestPlacement
 }
 
-function findBestSkylinePlacement(truck: TruckType, packed: PackedBox[], item: SaleOrderItem): SkylinePlacementCandidate | null {
+function findBestSkylinePlacement(truck: TruckType, layout: Layout, item: SaleOrderItem): SkylinePlacementCandidate | null {
   const rotations = getItemRotations(item)
   const step = 0.1
   let bestPlacement: SkylinePlacementCandidate | null = null
 
   for (const rotation of rotations) {
-    const candidate = findBestSkylinePlacementForRotation(truck, packed, rotation, step)
+    const candidate = findBestSkylinePlacementForRotation(truck, layout, rotation, step, takesNothingOnTop(item))
     if (candidate && isBetterSkylineCandidate(candidate, bestPlacement)) {
       bestPlacement = candidate
     }
@@ -382,22 +501,41 @@ function selectBetterExtremePointPlacement(
   return candidate
 }
 
+/**
+ * For a unit that takes nothing on top, the column above it is lost. Prefer the place and turn that loses
+ * the least (high up on a stack, or standing on its smallest face), then the usual waste score.
+ */
+function selectBetterClosedTopPlacement(
+  bestPlacement: ScoredExtremePointPlacement | null,
+  candidate: ScoredExtremePointPlacement,
+): ScoredExtremePointPlacement {
+  if (!bestPlacement) return candidate
+  const candidateDead = candidate.deadSpace ?? 0
+  const bestDead = bestPlacement.deadSpace ?? 0
+  if (candidateDead < bestDead - SUPPORT_EPSILON) return candidate
+  if (bestDead < candidateDead - SUPPORT_EPSILON) return bestPlacement
+  return selectBetterExtremePointPlacement(bestPlacement, candidate)
+}
+
 function findBestExtremePointPlacementForRotation(
   truck: TruckType,
-  packed: PackedBox[],
+  layout: Layout,
   extremePoints: Point3D[],
   rotation: Rotation,
+  closedTop: boolean,
 ): ScoredExtremePointPlacement | null {
   let bestPlacement: ScoredExtremePointPlacement | null = null
+  const select = closedTop ? selectBetterClosedTopPlacement : selectBetterExtremePointPlacement
 
   for (const point of extremePoints) {
-    if (fitsAt(truck, packed, point.x, point.y, point.z, rotation.l, rotation.w, rotation.h)) {
-      bestPlacement = selectBetterExtremePointPlacement(bestPlacement, {
+    if (canPlaceAt(truck, layout, point.x, point.y, point.z, rotation, closedTop)) {
+      bestPlacement = select(bestPlacement, {
         placement: {
           point: { ...point },
           rotation: { ...rotation },
         },
         waste: calculatePointWaste(point, rotation),
+        deadSpace: closedTop ? rotation.l * rotation.w * (truck.dimensions.height - point.y - rotation.h) : undefined,
       })
     }
   }
@@ -416,19 +554,21 @@ function sortRotationsByHeight(rotations: Rotation[]): Rotation[] {
 
 function findBestExtremePointPlacement(
   truck: TruckType,
-  packed: PackedBox[],
+  layout: Layout,
   extremePoints: Point3D[],
   item: SaleOrderItem,
   gridFallback = true,
 ): ExtremePointPlacement | null {
   const rotations = getItemRotations(item)
   const sortedRotations = sortRotationsByHeight(rotations)
+  const closedTop = takesNothingOnTop(item)
+  const select = closedTop ? selectBetterClosedTopPlacement : selectBetterExtremePointPlacement
   let bestPlacement: ScoredExtremePointPlacement | null = null
 
   for (const rotation of sortedRotations) {
-    const candidate = findBestExtremePointPlacementForRotation(truck, packed, extremePoints, rotation)
+    const candidate = findBestExtremePointPlacementForRotation(truck, layout, extremePoints, rotation, closedTop)
     if (candidate) {
-      bestPlacement = selectBetterExtremePointPlacement(bestPlacement, candidate)
+      bestPlacement = select(bestPlacement, candidate)
     }
   }
 
@@ -437,7 +577,8 @@ function findBestExtremePointPlacement(
 
   const fallbackStep = 0.05
   const { length, width, height } = truck.dimensions
-  const yPositions = createAxisPositions(height - 0.01, fallbackStep)
+  // Only the floor and box tops: at any other height a unit would rest on nothing.
+  const yPositions = supportLevels(layout, height - 0.01)
   const zPositions = createAxisPositions(width - 0.01, fallbackStep)
   const xPositions = createAxisPositions(length - 0.01, fallbackStep)
 
@@ -445,7 +586,7 @@ function findBestExtremePointPlacement(
     for (const y of yPositions) {
       for (const z of zPositions) {
         for (const x of xPositions) {
-          if (fitsAt(truck, packed, x, y, z, rotation.l, rotation.w, rotation.h)) {
+          if (canPlaceAt(truck, layout, x, y, z, rotation, closedTop)) {
             return { point: { x, y, z }, rotation }
           }
         }
@@ -471,12 +612,12 @@ function formatUnpackedItemLabel(item: SaleOrderItem, index: number): string {
 function createExtremePointPackingAttempt(
   itemColorIndex: Map<SaleOrderItem, number>,
   truck: TruckType,
-  packed: PackedBox[],
+  layout: Layout,
   extremePoints: Point3D[],
   expandedItem: ExpandedItem,
   gridFallback = true,
 ): ExtremePointPackingAttempt {
-  const bestPlacement = findBestExtremePointPlacement(truck, packed, extremePoints, expandedItem.item, gridFallback)
+  const bestPlacement = findBestExtremePointPlacement(truck, layout, extremePoints, expandedItem.item, gridFallback)
 
   if (!bestPlacement) {
     return {
@@ -496,21 +637,71 @@ function createExtremePointPackingAttempt(
       bestPlacement.point.z,
       bestPlacement.rotation,
     ),
-    nextExtremePoints: updateExtremePoints(truck, extremePoints, bestPlacement.point, bestPlacement.rotation),
+    nextExtremePoints: updateExtremePoints(
+      truck,
+      layout,
+      extremePoints,
+      bestPlacement.point,
+      bestPlacement.rotation,
+      takesNothingOnTop(expandedItem.item),
+    ),
   }
 }
 
-function updateExtremePoints(truck: TruckType, extremePoints: Point3D[], bestPoint: Point3D, bestRotation: Rotation): Point3D[] {
+/**
+ * The point dropped straight down onto the highest top under it (or the floor). A unit cannot stand at a
+ * point in mid-air, but often can where the point lands.
+ */
+function dropToSupport(layout: Layout, point: Point3D): Point3D {
+  let level = 0
+  for (const box of layout.packed) {
+    const top = box.y + box.height
+    if (
+      top > level &&
+      top <= point.y + SUPPORT_EPSILON &&
+      point.x >= box.x - POSITION_EPSILON && point.x < box.x + box.width - POSITION_EPSILON &&
+      point.z >= box.z - POSITION_EPSILON && point.z < box.z + box.depth - POSITION_EPSILON
+    ) {
+      level = top
+    }
+  }
+  return { x: point.x, y: level, z: point.z }
+}
+
+function updateExtremePoints(
+  truck: TruckType,
+  layout: Layout,
+  extremePoints: Point3D[],
+  bestPoint: Point3D,
+  bestRotation: Rotation,
+  closedTop: boolean,
+): Point3D[] {
   const { length, width, height } = truck.dimensions
+  // A point inside the new box can never take a unit any more (the unit would overlap the box).
   const remainingPoints = extremePoints.filter(point =>
-    !(point.x === bestPoint.x && point.y === bestPoint.y && point.z === bestPoint.z),
+    !(point.x === bestPoint.x && point.y === bestPoint.y && point.z === bestPoint.z) &&
+    !(
+      point.x >= bestPoint.x - POSITION_EPSILON && point.x < bestPoint.x + bestRotation.l - POSITION_EPSILON &&
+      point.y >= bestPoint.y - POSITION_EPSILON && point.y < bestPoint.y + bestRotation.h - POSITION_EPSILON &&
+      point.z >= bestPoint.z - POSITION_EPSILON && point.z < bestPoint.z + bestRotation.w - POSITION_EPSILON
+    ),
   )
 
+  const besideX = { x: bestPoint.x + bestRotation.l, y: bestPoint.y, z: bestPoint.z }
+  const besideZ = { x: bestPoint.x, y: bestPoint.y, z: bestPoint.z + bestRotation.w }
   const newPoints = [
-    { x: bestPoint.x + bestRotation.l, y: bestPoint.y, z: bestPoint.z },
-    { x: bestPoint.x, y: bestPoint.y + bestRotation.h, z: bestPoint.z },
-    { x: bestPoint.x, y: bestPoint.y, z: bestPoint.z + bestRotation.w },
+    besideX,
+    // Nothing goes on top of a fragile or non-stackable unit, so its top is no place to try.
+    ...(closedTop ? [] : [{ x: bestPoint.x, y: bestPoint.y + bestRotation.h, z: bestPoint.z }]),
+    besideZ,
   ]
+  if (bestPoint.y > SUPPORT_EPSILON) {
+    // Beside a box up on a stack there may be nothing to stand on; also try where those points land.
+    for (const point of [besideX, besideZ]) {
+      const dropped = dropToSupport(layout, point)
+      if (dropped.y < point.y - SUPPORT_EPSILON) newPoints.push(dropped)
+    }
+  }
 
   for (const point of newPoints) {
     if (point.x < length && point.y < height && point.z < width && !pointExists(remainingPoints, point)) {
@@ -531,15 +722,22 @@ function createPackingRuntime(truck: TruckType, items: SaleOrderItem[], options:
 }
 
 function packExpandedItemsWithExtremePoints(runtime: PackingRuntime, expandedItems: ExpandedItem[]): PackingResult {
-  const packed: PackedBox[] = []
+  const layout = createLayout()
   const unpacked: string[] = []
   let extremePoints: Point3D[] = [{ x: 0, y: 0, z: 0 }]
+  // A unit just like one that found no place, tried while nothing has changed, finds none either.
+  let failedItem: SaleOrderItem | null = null
 
   for (const expandedItem of expandedItems) {
+    if (expandedItem.item === failedItem) {
+      unpacked.push(formatUnpackedItemLabel(expandedItem.item, expandedItem.index))
+      continue
+    }
+
     const attempt = createExtremePointPackingAttempt(
       runtime.itemColorIndex,
       runtime.truck,
-      packed,
+      layout,
       extremePoints,
       expandedItem,
       runtime.options.gridFallback ?? true,
@@ -547,14 +745,16 @@ function packExpandedItemsWithExtremePoints(runtime: PackingRuntime, expandedIte
 
     if (!attempt.packedBox) {
       unpacked.push(attempt.unpackedLabel ?? formatUnpackedItemLabel(expandedItem.item, expandedItem.index))
+      failedItem = expandedItem.item
       continue
     }
 
-    packed.push(attempt.packedBox)
+    failedItem = null
+    addToLayout(layout, attempt.packedBox, expandedItem.item)
     extremePoints = attempt.nextExtremePoints
   }
 
-  return { packed, unpacked }
+  return { packed: layout.packed, unpacked }
 }
 
 function executePackingStrategy(runtime: PackingRuntime, algorithm: string): PackingResult {
@@ -569,21 +769,23 @@ function executePackingStrategy(runtime: PackingRuntime, algorithm: string): Pac
 }
 
 function packSkylineBL(runtime: PackingRuntime): PackingResult {
-  const packed: PackedBox[] = []
+  const layout = createLayout()
   const unpacked: string[] = []
   const expandedItems = sortSkylineItems(runtime.items)
+  let failedItem: SaleOrderItem | null = null
 
   for (const { item, index } of expandedItems) {
-    const bestPlacement = findBestSkylinePlacement(runtime.truck, packed, item)
+    const bestPlacement: SkylinePlacementCandidate | null = item === failedItem ? null : findBestSkylinePlacement(runtime.truck, layout, item)
+    failedItem = bestPlacement ? null : item
 
     if (bestPlacement) {
-      packed.push(createPackedBox(runtime.itemColorIndex, item, index, bestPlacement.x, bestPlacement.y, bestPlacement.z, bestPlacement.rotation))
+      addToLayout(layout, createPackedBox(runtime.itemColorIndex, item, index, bestPlacement.x, bestPlacement.y, bestPlacement.z, bestPlacement.rotation), item)
     } else {
       unpacked.push(formatUnpackedItemLabel(item, index))
     }
   }
 
-  return { packed, unpacked }
+  return { packed: layout.packed, unpacked }
 }
 
 function packExtremePoints(runtime: PackingRuntime): PackingResult {
@@ -609,7 +811,7 @@ function packGenetic(runtime: PackingRuntime): PackingResult {
       { items: shuffledItems, weight: 0.4 },
       { items: sortedByHeight, weight: 0.3 },
       { items: sortedByVolume, weight: 0.3 },
-    ]
+    ].map(variant => ({ ...variant, items: [...variant.items].sort(compareClosedTopLast) }))
 
     for (const variant of variants) {
       const shuffledExpandedItems = expandItems(variant.items)
