@@ -6,6 +6,7 @@ import {
   computeGstFreight,
   gstServiceLabel,
   gstTreatmentLabel,
+  invoiceRecipientGstin,
   planGstFreight,
 } from './gstFreight'
 
@@ -98,5 +99,30 @@ describe('gstFreight plans', () => {
     expect(planGstFreight({ treatment: 'forward_5_no_itc', sacCode: '996511', consigneeRegistered: true }).serviceLabel).toBe(
       'Goods Transport Agency services, SAC 996511',
     )
+  })
+})
+
+describe('invoiceRecipientGstin (issue #92)', () => {
+  const CLIENT_NOW = { client_gstin: '27PQRST6789K1Z2' }
+
+  it('uses the GSTIN stored on the invoice at issue over the client current GSTIN', () => {
+    expect(invoiceRecipientGstin({ recipient_gstin: '27ABCDE1234F1Z5' }, CLIENT_NOW)).toBe('27ABCDE1234F1Z5')
+  })
+
+  it('keeps the issued GSTIN when the client GSTIN was cleared after issue', () => {
+    expect(invoiceRecipientGstin({ recipient_gstin: '27ABCDE1234F1Z5' }, { client_gstin: null })).toBe('27ABCDE1234F1Z5')
+    expect(invoiceRecipientGstin({ recipient_gstin: '27ABCDE1234F1Z5' }, undefined)).toBe('27ABCDE1234F1Z5')
+  })
+
+  it('falls back to the client current GSTIN when the invoice has none stored (issued before the column existed)', () => {
+    expect(invoiceRecipientGstin({ recipient_gstin: null }, CLIENT_NOW)).toBe('27PQRST6789K1Z2')
+    expect(invoiceRecipientGstin({}, CLIENT_NOW)).toBe('27PQRST6789K1Z2')
+    expect(invoiceRecipientGstin({ recipient_gstin: '  ' }, CLIENT_NOW)).toBe('27PQRST6789K1Z2')
+  })
+
+  it('is null when neither the invoice nor the client has a GSTIN', () => {
+    expect(invoiceRecipientGstin({ recipient_gstin: null }, { client_gstin: null })).toBeNull()
+    expect(invoiceRecipientGstin({ recipient_gstin: null }, { client_gstin: ' ' })).toBeNull()
+    expect(invoiceRecipientGstin({ recipient_gstin: null }, undefined)).toBeNull()
   })
 })

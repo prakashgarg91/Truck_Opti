@@ -213,6 +213,18 @@ describe('AgencyTallyExportPage states', () => {
         expect(file.content).not.toContain('<PARTYGSTIN>')
     })
 
+    it('the Tally party GSTIN is the one stored on the invoice at issue, not the client GSTIN edited since (issue #92)', async () => {
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: '07ABCDE1234F1Z5' })])
+        await mountPage()
+        await act(async () => {
+            ;(byTestId('tally-download-xml') as HTMLButtonElement).click()
+        })
+        const file = h.download.mock.calls[0][0] as { content: string }
+        expect(file.content).toContain('07ABCDE1234F1Z5')
+        expect(file.content).not.toContain('07PQRST6789K1Z2')
+    })
+
     it('exports the TDS stored on the invoice by default: the stored total is read-only here and reduces the party line', async () => {
         h.listInvoices.mockResolvedValue([invoice({ tds_paise: 2360 })])
         const c = await mountPage()
@@ -289,6 +301,49 @@ describe('AgencyTallyExportPage GSTR-1 export (issue #72)', () => {
         const docs = sheets.find((s: { name: string }) => s.name === 'docs')
         expect(docs.rows[4]).toEqual(['Invoices for outward supply', 'INV/2026-27/000001', 'INV/2026-27/000002', 2, 1])
         expect(byTestId('gstr3b-summary')?.textContent).toContain('1,000')
+    })
+
+    it('reports the GSTIN stored on the invoice at issue, not the client GSTIN edited since (issue #92)', async () => {
+        h.downloadWorkbook.mockResolvedValue(undefined)
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: '07ABCDE1234F1Z5' })])
+        await mountPage()
+        await act(async () => {
+            ;(byTestId('gstr1-download') as HTMLButtonElement).click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        const [sheets] = h.downloadWorkbook.mock.calls[0]
+        const b2b = sheets.find((s: { name: string }) => s.name === 'b2b,sez,de')
+        expect(b2b.rows[4][0]).toBe('07ABCDE1234F1Z5')
+    })
+
+    it('keeps an invoice issued to a registered client in b2b after the client GSTIN is cleared (issue #92)', async () => {
+        h.downloadWorkbook.mockResolvedValue(undefined)
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: null }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: '07ABCDE1234F1Z5' })])
+        await mountPage()
+        await act(async () => {
+            ;(byTestId('gstr1-download') as HTMLButtonElement).click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        const [sheets] = h.downloadWorkbook.mock.calls[0]
+        const b2b = sheets.find((s: { name: string }) => s.name === 'b2b,sez,de')
+        expect(b2b.rows).toHaveLength(5)
+        expect(b2b.rows[4][0]).toBe('07ABCDE1234F1Z5')
+    })
+
+    it('falls back to the client current GSTIN for an invoice issued before the GSTIN was stored (issue #92)', async () => {
+        h.downloadWorkbook.mockResolvedValue(undefined)
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: null })])
+        await mountPage()
+        await act(async () => {
+            ;(byTestId('gstr1-download') as HTMLButtonElement).click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        const [sheets] = h.downloadWorkbook.mock.calls[0]
+        const b2b = sheets.find((s: { name: string }) => s.name === 'b2b,sez,de')
+        expect(b2b.rows[4][0]).toBe('07PQRST6789K1Z2')
     })
 
     it('disables the GSTR-1 download when the period has no invoices', async () => {

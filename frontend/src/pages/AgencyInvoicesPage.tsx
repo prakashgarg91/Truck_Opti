@@ -27,6 +27,7 @@ import {
   gstTreatmentLabel,
   planGstFreight,
   type GstPlan,
+  invoiceRecipientGstin,
   type GstTreatment,
 } from '../lib/gstFreight'
 import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
@@ -232,6 +233,7 @@ export default function AgencyInvoicesPage() {
   }, [selectedId, fetchDetail])
 
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.client_name])), [clients])
+  const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
   const selected = useMemo(() => invoices.find((i) => i.id === selectedId) ?? null, [invoices, selectedId])
 
   // The one live (not cancelled) invoice that bills each consignment; a cancelled invoice frees its GR.
@@ -1056,6 +1058,12 @@ export default function AgencyInvoicesPage() {
             <div>
               <dt className="text-xs text-slate-600">Agency GSTIN</dt>
               <dd className="break-all text-slate-900">{selected.supplier_gstin ?? 'Not registered for GST'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">Client GSTIN</dt>
+              <dd className="break-all text-slate-900" data-testid="invoice-client-gstin">
+                {invoiceRecipientGstin(selected, clientById.get(selected.client_id)) ?? 'No GSTIN recorded'}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-slate-600">GST treatment</dt>

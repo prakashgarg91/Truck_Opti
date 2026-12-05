@@ -114,3 +114,16 @@ export function computeGstFreight(plan: GstPlan, input: GstFreightInput): Invoic
 export function gstTreatmentLabel(treatment: GstTreatment): string {
   return GST_TREATMENT_OPTIONS.find((o) => o.value === treatment)?.label ?? treatment
 }
+
+/**
+ * The client GSTIN to report or print for an issued invoice (issue #92). The server stores the client's GSTIN on
+ * the invoice at issue (agency_invoices.recipient_gstin, 20261209010000), so a later edit to the client record does
+ * not change how the invoice is reported. Invoices issued before that migration have none stored (no backfill) and
+ * fall back to the client's current GSTIN, which is what every reader used before.
+ */
+export function invoiceRecipientGstin(
+  invoice: { recipient_gstin?: string | null },
+  client: { client_gstin: string | null } | null | undefined
+): string | null {
+  return invoice.recipient_gstin?.trim() || client?.client_gstin?.trim() || null
+}
