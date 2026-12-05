@@ -1,6 +1,6 @@
 # Accessibility audit: staging (WCAG 2.1 AA, axe-core)
 
-Generated: 2026-12-04T04:07:32.525Z (finished 2026-12-04T04:09:41.702Z). Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5301`.
+Generated: 2026-12-04T04:37:54.563Z (finished 2026-12-04T04:39:59.389Z). Staging project ref `ydkhgclfjdksicpwqzmw`. Origin `http://localhost:5301`.
 
 ## Method
 
@@ -17,7 +17,7 @@ Generated: 2026-12-04T04:07:32.525Z (finished 2026-12-04T04:09:41.702Z). Staging
 | Impact | Rules | Instances (nodes) |
 | --- | --- | --- |
 | critical | 0 | 0 |
-| serious | 1 | 52 |
+| serious | 1 | 54 |
 | moderate | 2 | 10 |
 | minor | 0 | 0 |
 | unknown | 0 | 0 |
@@ -28,7 +28,7 @@ Pages audited: 48 (errored: 0, redirected: 0). Keyboard issue entries: 5 across 
 
 | Impact | Rule | Help | Instances | Pages | Example selector (page, viewport) |
 | --- | --- | --- | --- | --- | --- |
-| serious | `color-contrast` | Elements must meet minimum color contrast ratio thresholds | 52 | 10 | `.dark\:bg-slate-800.border-slate-200.p-7:nth-child(1) > .gap-4.items-center.flex > .text-s` (/, mobile) |
+| serious | `color-contrast` | Elements must meet minimum color contrast ratio thresholds | 54 | 10 | `.dark\:bg-slate-800.border-slate-200.p-7:nth-child(1) > .gap-4.items-center.flex > .text-s` (/, mobile) |
 | moderate | `region` | All page content should be contained by landmarks | 8 | 4 | `span` (/terms, mobile) |
 | moderate | `landmark-unique` | Landmarks should have a unique role or role/label/title (i.e. accessible name) combination | 2 | 2 | `.space-y-1\.5` (/admin, mobile) |
 
