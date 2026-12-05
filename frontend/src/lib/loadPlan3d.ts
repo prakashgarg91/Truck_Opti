@@ -4,8 +4,10 @@
  * The load planner only checks weight, volume and that one unit fits the body. This adapter expands
  * each line of one load into its units and places them with the existing positional packer
  * (AdvancedBinPacker, extreme points, which is deterministic) inside the truck body, so the page can
- * show a suggested stacking. It is not a loading instruction: the packer turns units any way, and
- * checks neither axle load nor weight on fragile units.
+ * show a suggested stacking. The packer puts nothing on top of a fragile or non-stackable unit and stands
+ * every unit on the floor or on boxes under at least MIN_SUPPORT_FRACTION of its base; units it cannot
+ * place that way are listed in unplaced. It is not a loading instruction: the packer turns units any way,
+ * and checks neither axle load nor how much weight a unit can carry.
  *
  * Units: the packer takes unit sides in centimetres and the body in metres; this file takes metres
  * for both and converts. Boxes come back in metres, ready for TruckViewer.
