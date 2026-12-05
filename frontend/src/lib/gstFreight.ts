@@ -117,13 +117,18 @@ export function gstTreatmentLabel(treatment: GstTreatment): string {
 
 /**
  * The client GSTIN to report or print for an issued invoice (issue #92). The server stores the client's GSTIN on
- * the invoice at issue (agency_invoices.recipient_gstin, 20261209010000), so a later edit to the client record does
- * not change how the invoice is reported. Invoices issued before that migration have none stored (no backfill) and
- * fall back to the client's current GSTIN, which is what every reader used before.
+ * the invoice at issue (agency_invoices.recipient_gstin, 20261209010000) and marks the invoice
+ * recipient_gstin_recorded, so a later edit to the client record does not change how the invoice is reported:
+ *   - recorded: the stored value is the answer, null included (the client was unregistered at issue, even if it
+ *     has registered since);
+ *   - not recorded (issued before that migration, no backfill): fall back to the client's current GSTIN, which is
+ *     what every reader used before. A stored value without the marker is still preferred over the fallback.
  */
 export function invoiceRecipientGstin(
-  invoice: { recipient_gstin?: string | null },
+  invoice: { recipient_gstin?: string | null; recipient_gstin_recorded?: boolean },
   client: { client_gstin: string | null } | null | undefined
 ): string | null {
-  return invoice.recipient_gstin?.trim() || client?.client_gstin?.trim() || null
+  const stored = invoice.recipient_gstin?.trim() || null
+  if (invoice.recipient_gstin_recorded === true) return stored
+  return stored || client?.client_gstin?.trim() || null
 }

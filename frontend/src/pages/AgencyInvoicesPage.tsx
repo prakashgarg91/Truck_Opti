@@ -1062,7 +1062,8 @@ export default function AgencyInvoicesPage() {
             <div>
               <dt className="text-xs text-slate-600">Client GSTIN</dt>
               <dd className="break-all text-slate-900" data-testid="invoice-client-gstin">
-                {invoiceRecipientGstin(selected, clientById.get(selected.client_id)) ?? 'No GSTIN recorded'}
+                {invoiceRecipientGstin(selected, clientById.get(selected.client_id)) ??
+                  (selected.recipient_gstin_recorded ? 'Unregistered at issue' : 'No GSTIN recorded')}
               </dd>
             </div>
             <div>

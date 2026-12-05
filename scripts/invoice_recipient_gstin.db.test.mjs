@@ -16,6 +16,10 @@
  *   - Drafts are never stored by the server: a refused issue writes no row, so there is nothing to carry a GSTIN.
  *   - An idempotent replay after a client edit returns the same invoice with its original recipient_gstin.
  *   - A signed-in user cannot write recipient_gstin directly (agency_invoices is SELECT-only for authenticated).
+ *   - recipient_gstin_recorded marks an invoice issued with the snapshot: true for every invoice the issue command
+ *     writes (registered or not), false for a row written before the migration (the column default), so readers
+ *     can tell "unregistered at issue" (recorded, NULL) from "issued before the snapshot" (not recorded, NULL).
+ *   - Both columns are frozen after issue by agency_invoice_guard_frozen, even for a superuser write.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour.
  *
@@ -141,6 +145,32 @@ const issueAs = (userId, clientId, key, { rate = 5, reverse = true, lines = LINE
 const recipientGstin = async (invoiceId) =>
   (await suOne(`SELECT recipient_gstin FROM public.agency_invoices WHERE id = $1`, [invoiceId])).recipient_gstin
 
+const snapshotOf = (invoiceId) =>
+  suOne(`SELECT recipient_gstin, recipient_gstin_recorded FROM public.agency_invoices WHERE id = $1`, [invoiceId])
+
+/** A row as it stood before 20261209010000: written directly (superuser), without either snapshot column. */
+const OLD_ROW_INSERT = `INSERT INTO public.agency_invoices
+  (id, agency_id, client_id, invoice_number, status, supplier_state_code, place_of_supply_state_code,
+   gst_rate_pct, reverse_charge, subtotal_paise, cgst_paise, sgst_paise, igst_paise, round_off_paise,
+   total_paise, paid_paise, version, idempotency_key)
+VALUES ($1, $2, $3, $4, 'issued', '27', '27', 5, true, 100000, 0, 0, 0, 0, 100000, 0, 1, $5)`
+
+async function seedOldRow(agencyId, clientId) {
+  const id = uid()
+  await su(OLD_ROW_INSERT, [id, agencyId, clientId, nx('INV/OLD'), nx('old-inv')])
+  return id
+}
+
+/** True when the statement raised; the first line of the error is returned for matching. */
+async function raisedWith(fn) {
+  try {
+    await fn()
+    return null
+  } catch (error) {
+    return firstLine(error)
+  }
+}
+
 /** Edit the client's GSTIN through the finance command, as the clients page does. */
 async function setClientGstin(userId, clientId, gstin) {
   const { version } = await suOne(`SELECT version FROM public.agency_client_agreements WHERE id = $1`, [clientId])
@@ -244,13 +274,82 @@ async function main() {
   })
 
   await testCase('R9. the column accepts only a well-formed GSTIN (same CHECK as client_gstin)', async () => {
-    let rejected = false
-    try {
-      await su(`UPDATE public.agency_invoices SET recipient_gstin = 'NOT-A-GSTIN' WHERE id = $1`, [first.invoice_id])
-    } catch (error) {
-      rejected = /check constraint/i.test(firstLine(error))
-    }
-    expect(rejected, 'a malformed GSTIN was accepted')
+    // Checked on a raw insert: an UPDATE of an issued invoice is refused earlier by the freeze guard (R14).
+    const e = await raisedWith(() =>
+      su(
+        `INSERT INTO public.agency_invoices
+           (id, agency_id, client_id, invoice_number, status, supplier_state_code, place_of_supply_state_code,
+            gst_rate_pct, reverse_charge, subtotal_paise, cgst_paise, sgst_paise, igst_paise, round_off_paise,
+            total_paise, paid_paise, version, idempotency_key, recipient_gstin, recipient_gstin_recorded)
+         VALUES ($1, $2, $3, $4, 'issued', '27', '27', 5, true, 100000, 0, 0, 0, 0, 100000, 0, 1, $5, 'NOT-A-GSTIN', true)`,
+        [uid(), agency, registered, nx('INV/BAD'), nx('bad-inv')]
+      )
+    )
+    expect(e && /check constraint/i.test(e), `a malformed GSTIN was accepted (${e})`)
+  })
+
+  await testCase('R10. recipient_gstin_recorded is a NOT NULL boolean defaulting to false', async () => {
+    const col = await suOne(
+      `SELECT data_type, is_nullable, column_default FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'agency_invoices' AND column_name = 'recipient_gstin_recorded'`
+    )
+    expect(col, 'agency_invoices.recipient_gstin_recorded does not exist')
+    expect(col.data_type === 'boolean' && col.is_nullable === 'NO' && col.column_default === 'false', JSON.stringify(col))
+  })
+
+  await testCase('R11. issuing to an unregistered client records the snapshot: recorded true, recipient_gstin NULL', async () => {
+    const r = await issueAs(owner, unregistered, nx('r11'), { rate: 0, reverse: false })
+    expect(r.ok === true, JSON.stringify(r))
+    const snap = await snapshotOf(r.invoice_id)
+    expect(snap.recipient_gstin_recorded === true && snap.recipient_gstin === null, JSON.stringify(snap))
+  })
+
+  await testCase('R12. issuing to a registered client records the snapshot: recorded true with the GSTIN', async () => {
+    const fresh = await seedClient(agency, 'Registered client R12', GSTIN_A)
+    const r = await issueAs(owner, fresh, nx('r12'))
+    expect(r.ok === true, JSON.stringify(r))
+    const snap = await snapshotOf(r.invoice_id)
+    expect(snap.recipient_gstin_recorded === true && snap.recipient_gstin === GSTIN_A, JSON.stringify(snap))
+  })
+
+  await testCase('R13. a row written before the snapshot (no snapshot columns given) reads recorded false, GSTIN NULL', async () => {
+    const id = await seedOldRow(agency, registered)
+    const snap = await snapshotOf(id)
+    expect(snap.recipient_gstin_recorded === false && snap.recipient_gstin === null, JSON.stringify(snap))
+  })
+
+  await testCase('R14. the freeze guard refuses changing recipient_gstin on an issued invoice (superuser write)', async () => {
+    const fresh = await seedClient(agency, 'Registered client R14', GSTIN_A)
+    const r = await issueAs(owner, fresh, nx('r14'))
+    expect(r.ok === true, JSON.stringify(r))
+    const changed = await raisedWith(() => su(`UPDATE public.agency_invoices SET recipient_gstin = $2 WHERE id = $1`, [r.invoice_id, GSTIN_B]))
+    expect(changed && /cannot be changed/i.test(changed), `change: ${changed}`)
+    const cleared = await raisedWith(() => su(`UPDATE public.agency_invoices SET recipient_gstin = NULL WHERE id = $1`, [r.invoice_id]))
+    expect(cleared && /cannot be changed/i.test(cleared), `clear: ${cleared}`)
+    const oldRow = await seedOldRow(agency, registered)
+    const set = await raisedWith(() => su(`UPDATE public.agency_invoices SET recipient_gstin = $2 WHERE id = $1`, [oldRow, GSTIN_A]))
+    expect(set && /cannot be changed/i.test(set), `backfill of an old row: ${set}`)
+    expect((await recipientGstin(r.invoice_id)) === GSTIN_A, 'the stored GSTIN changed')
+  })
+
+  await testCase('R15. the freeze guard refuses flipping recipient_gstin_recorded either way', async () => {
+    const r = await issueAs(owner, unregistered, nx('r15'), { rate: 0, reverse: false })
+    expect(r.ok === true, JSON.stringify(r))
+    const off = await raisedWith(() => su(`UPDATE public.agency_invoices SET recipient_gstin_recorded = false WHERE id = $1`, [r.invoice_id]))
+    expect(off && /cannot be changed/i.test(off), `true -> false: ${off}`)
+    const oldRow = await seedOldRow(agency, registered)
+    const on = await raisedWith(() => su(`UPDATE public.agency_invoices SET recipient_gstin_recorded = true WHERE id = $1`, [oldRow]))
+    expect(on && /cannot be changed/i.test(on), `false -> true: ${on}`)
+    expect((await snapshotOf(r.invoice_id)).recipient_gstin_recorded === true, 'recorded flag changed')
+  })
+
+  await testCase('R16. an update that leaves both snapshot columns alone is still allowed by the guard', async () => {
+    const r = await issueAs(owner, registered, nx('r16'))
+    expect(r.ok === true, JSON.stringify(r))
+    const e = await raisedWith(() =>
+      su(`UPDATE public.agency_invoices SET recipient_gstin = recipient_gstin, recipient_gstin_recorded = recipient_gstin_recorded WHERE id = $1`, [r.invoice_id])
+    )
+    expect(e === null, `same-value update refused: ${e}`)
   })
 
   const failed = results.filter((r) => !r.pass)

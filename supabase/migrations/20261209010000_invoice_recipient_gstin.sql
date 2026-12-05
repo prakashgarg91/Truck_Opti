@@ -7,23 +7,35 @@
 --
 -- Contents:
 --   1. agency_invoices.recipient_gstin: nullable TEXT, no default, with the same GSTIN format CHECK as
---      agency_client_agreements.client_gstin (20261011000000_agency_members_clients_tariffs.sql). NULL means the
---      consignee had no GSTIN at issue, or the invoice was issued before this migration.
---   2. agency_invoice_issue: the 20261206010000_invoice_gst_from_treatment.sql definition copied whole; the only
---      change is that the INSERT also writes recipient_gstin from v_client_gstin. Same 9-argument signature,
---      SECURITY DEFINER, search_path and grants. The request hash and the replay answer are unchanged.
+--      agency_client_agreements.client_gstin (20261011000000_agency_members_clients_tariffs.sql). NULL alone does
+--      not say why: read it with the marker below.
+--   2. agency_invoices.recipient_gstin_recorded: BOOLEAN NOT NULL DEFAULT false. True on every invoice the issue
+--      command writes from now on, whether or not the client had a GSTIN; false on every row that existed before
+--      this migration (the default), which is exactly "issued before the snapshot". So:
+--        recorded = true,  recipient_gstin set  -> the client's GSTIN at issue (B2B);
+--        recorded = true,  recipient_gstin NULL -> the client was unregistered at issue, even if it registers later;
+--        recorded = false (recipient_gstin NULL) -> issued before this migration: fall back to the client's current
+--                                                   GSTIN, the behaviour every reader had before.
+--   3. agency_invoice_guard_frozen: the 20261042000000_invoice_consignment_link.sql definition copied whole; the
+--      only change is that recipient_gstin and recipient_gstin_recorded are frozen too, so neither can change after
+--      issue (not even by a service-role write, and no later backfill can make an old row look recorded).
+--   4. agency_invoice_issue: the 20261206010000_invoice_gst_from_treatment.sql definition copied whole; the only
+--      change is that the INSERT also writes recipient_gstin from v_client_gstin and recipient_gstin_recorded =
+--      true. Same 9-argument signature, SECURITY DEFINER, search_path and grants. The request hash and the replay
+--      answer are unchanged.
 --
--- NO BACKFILL. Existing invoices keep recipient_gstin NULL: the client's current GSTIN is today's value, not the
--- one that applied at issue, so it is not written into history. Readers (frontend/src/lib/gstFreight.ts
--- invoiceRecipientGstin) use recipient_gstin when it is set and fall back to the client's current GSTIN only when
--- it is NULL, which is exactly the behaviour before this migration for those old invoices.
+-- NO BACKFILL. Existing invoices keep recipient_gstin NULL and recipient_gstin_recorded false: the client's current
+-- GSTIN is today's value, not the one that applied at issue, so it is not written into history. Readers
+-- (frontend/src/lib/gstFreight.ts invoiceRecipientGstin) use the stored value, NULL included, when recorded is
+-- true, and fall back to the client's current GSTIN only when recorded is false.
 --
--- Additive only: one new nullable column, one new CHECK constraint, and the CREATE OR REPLACE above. Nothing is
--- dropped, updated or rewritten. agency_invoices stays SELECT-only for authenticated (20261021000000), so the
--- column is written only by the issue command.
+-- Additive only: two new columns (one nullable, one NOT NULL with a constant default, so no table rewrite and no
+-- UPDATE trigger fires), one new CHECK constraint, and the two CREATE OR REPLACE above. Nothing is dropped,
+-- updated or rewritten. agency_invoices stays SELECT-only for authenticated (20261021000000), so both columns are
+-- written only by the issue command. CREATE OR REPLACE keeps the guard's EXECUTE revokes (20261036000000).
 
 -- ---------------------------------------------------------------------------
--- 1. Column
+-- 1-2. Columns
 -- ---------------------------------------------------------------------------
 ALTER TABLE public.agency_invoices
   ADD COLUMN IF NOT EXISTS recipient_gstin TEXT;
@@ -41,10 +53,47 @@ END;
 $$;
 
 COMMENT ON COLUMN public.agency_invoices.recipient_gstin IS
-  'Client GSTIN as it stood at issue (issue #92). NULL: no GSTIN at issue, or issued before 20261209010000 (readers then fall back to the client''s current GSTIN).';
+  'Client GSTIN as it stood at issue (issue #92). Read with recipient_gstin_recorded: when recorded, NULL means the client was unregistered at issue; when not recorded, the invoice predates 20261209010000 and readers fall back to the client''s current GSTIN.';
+
+ALTER TABLE public.agency_invoices
+  ADD COLUMN IF NOT EXISTS recipient_gstin_recorded BOOLEAN NOT NULL DEFAULT false;
+
+COMMENT ON COLUMN public.agency_invoices.recipient_gstin_recorded IS
+  'True when recipient_gstin was snapshotted at issue (every invoice issued from 20261209010000 on); false for invoices issued before it. Frozen after issue.';
 
 -- ---------------------------------------------------------------------------
--- 2. agency_invoice_issue: 20261206010000_invoice_gst_from_treatment.sql copied whole, plus recipient_gstin
+-- 3. Freeze guard: 20261042000000_invoice_consignment_link.sql copied whole, plus the two snapshot columns
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.agency_invoice_guard_frozen()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'agency_invoices rows cannot be deleted.' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF NEW.subtotal_paise IS DISTINCT FROM OLD.subtotal_paise
+     OR NEW.cgst_paise IS DISTINCT FROM OLD.cgst_paise
+     OR NEW.sgst_paise IS DISTINCT FROM OLD.sgst_paise
+     OR NEW.igst_paise IS DISTINCT FROM OLD.igst_paise
+     OR NEW.round_off_paise IS DISTINCT FROM OLD.round_off_paise
+     OR NEW.total_paise IS DISTINCT FROM OLD.total_paise
+     OR NEW.invoice_number IS DISTINCT FROM OLD.invoice_number
+     OR NEW.client_id IS DISTINCT FROM OLD.client_id
+     OR NEW.consignment_id IS DISTINCT FROM OLD.consignment_id
+     OR NEW.recipient_gstin IS DISTINCT FROM OLD.recipient_gstin
+     OR NEW.recipient_gstin_recorded IS DISTINCT FROM OLD.recipient_gstin_recorded
+     OR NEW.agency_id IS DISTINCT FROM OLD.agency_id THEN
+    RAISE EXCEPTION 'An issued invoice''s amounts, number, client, client GSTIN, consignment and agency cannot be changed.' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. agency_invoice_issue: 20261206010000_invoice_gst_from_treatment.sql copied whole, plus recipient_gstin and
+--    recipient_gstin_recorded
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.agency_invoice_issue(
   p_client_id uuid,
@@ -190,8 +239,8 @@ BEGIN
   -- GST derivation (issue #71 follow-up). The rate and reverse-charge flag come from the agency's confirmed
   -- treatment and the client's GSTIN, never from the caller. A caller value that differs is overridden and kept
   -- on the invoice in gst_client_override, so the stored invoice shows what was charged and what was asked for.
-  -- The same client GSTIN is stored on the invoice as recipient_gstin (issue #92), so later edits to the client
-  -- record do not change how this invoice is reported.
+  -- The same client GSTIN is stored on the invoice as recipient_gstin (issue #92), with recipient_gstin_recorded =
+  -- true even when it is NULL, so later edits to the client record do not change how this invoice is reported.
   SELECT nullif(btrim(coalesce(c.client_gstin, '')), '') INTO v_client_gstin
   FROM public.agency_client_agreements c
   WHERE c.id = p_client_id AND c.agency_id = v_agency_id;
@@ -334,13 +383,13 @@ BEGIN
     agency_id, client_id, invoice_number, status, supplier_state_code, place_of_supply_state_code,
     gst_rate_pct, reverse_charge, subtotal_paise, cgst_paise, sgst_paise, igst_paise, round_off_paise,
     total_paise, paid_paise, version, idempotency_key, request_hash, created_by, consignment_id,
-    supplier_gstin, sac_code, gst_treatment, gst_client_override, recipient_gstin
+    supplier_gstin, sac_code, gst_treatment, gst_client_override, recipient_gstin, recipient_gstin_recorded
   )
   VALUES (
     v_agency_id, p_client_id, v_number, 'issued', v_supplier, v_place,
     v_rate_pct, v_reverse, v_subtotal, v_cgst, v_sgst, v_igst, v_round,
     v_total, 0, 1, v_key, v_hash, auth.uid(), p_consignment_id,
-    v_supplier_gstin, v_sac_code, v_gst_treatment, v_override, v_client_gstin
+    v_supplier_gstin, v_sac_code, v_gst_treatment, v_override, v_client_gstin, true
   )
   RETURNING id INTO v_invoice;
 

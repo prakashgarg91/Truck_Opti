@@ -27,6 +27,7 @@ const invoice = (over: Partial<InvoiceRow> & Pick<InvoiceRow, 'id' | 'client_id'
   sac_code: null,
   supplier_gstin: null,
   recipient_gstin: null,
+  recipient_gstin_recorded: false,
   invoice_number: 'INV/1',
   status: 'issued',
   supplier_state_code: '27',

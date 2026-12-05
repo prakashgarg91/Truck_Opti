@@ -346,6 +346,27 @@ describe('AgencyTallyExportPage GSTR-1 export (issue #72)', () => {
         expect(b2b.rows[4][0]).toBe('07PQRST6789K1Z2')
     })
 
+    it('reports an invoice issued to an unregistered client as unregistered after the client registers (snapshot marker)', async () => {
+        h.downloadWorkbook.mockResolvedValue(undefined)
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([
+            invoice({ recipient_gstin: null, recipient_gstin_recorded: true, gst_rate_pct: 0, igst_paise: 0, total_paise: 100000 }),
+        ])
+        await mountPage()
+        await act(async () => {
+            ;(byTestId('gstr1-download') as HTMLButtonElement).click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        const [sheets] = h.downloadWorkbook.mock.calls[0]
+        const b2b = sheets.find((s: { name: string }) => s.name === 'b2b,sez,de')
+        expect(b2b.rows).toHaveLength(4)
+        // Table 8 splits by the recipient's registration: the supply is to an unregistered person (inter-state).
+        const exemp = sheets.find((s: { name: string }) => s.name === 'exemp')
+        const rowFor = (label: string) => exemp.rows.find((r: unknown[]) => r[0] === label)
+        expect(rowFor('Inter-State supplies to registered persons')[2]).toBe(0)
+        expect(rowFor('Inter-State supplies to unregistered persons')[2]).toBe(1000)
+    })
+
     it('disables the GSTR-1 download when the period has no invoices', async () => {
         h.listInvoices.mockResolvedValue([])
         await mountPage()

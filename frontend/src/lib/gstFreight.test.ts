@@ -125,4 +125,23 @@ describe('invoiceRecipientGstin (issue #92)', () => {
     expect(invoiceRecipientGstin({ recipient_gstin: null }, { client_gstin: ' ' })).toBeNull()
     expect(invoiceRecipientGstin({ recipient_gstin: null }, undefined)).toBeNull()
   })
+
+  describe('with the snapshot marker (recipient_gstin_recorded)', () => {
+    it('recorded with a GSTIN: uses the stored GSTIN whatever the client holds now', () => {
+      const inv = { recipient_gstin: '27ABCDE1234F1Z5', recipient_gstin_recorded: true }
+      expect(invoiceRecipientGstin(inv, CLIENT_NOW)).toBe('27ABCDE1234F1Z5')
+      expect(invoiceRecipientGstin(inv, { client_gstin: null })).toBe('27ABCDE1234F1Z5')
+    })
+
+    it('recorded without a GSTIN: stays unregistered even after the client registers (no fallback)', () => {
+      expect(invoiceRecipientGstin({ recipient_gstin: null, recipient_gstin_recorded: true }, CLIENT_NOW)).toBeNull()
+      expect(invoiceRecipientGstin({ recipient_gstin: '  ', recipient_gstin_recorded: true }, CLIENT_NOW)).toBeNull()
+      expect(invoiceRecipientGstin({ recipient_gstin: null, recipient_gstin_recorded: true }, undefined)).toBeNull()
+    })
+
+    it('not recorded (issued before the snapshot): falls back to the client current GSTIN', () => {
+      expect(invoiceRecipientGstin({ recipient_gstin: null, recipient_gstin_recorded: false }, CLIENT_NOW)).toBe('27PQRST6789K1Z2')
+      expect(invoiceRecipientGstin({ recipient_gstin: null, recipient_gstin_recorded: false }, { client_gstin: null })).toBeNull()
+    })
+  })
 })

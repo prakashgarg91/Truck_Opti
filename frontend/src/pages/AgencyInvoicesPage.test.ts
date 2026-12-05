@@ -813,6 +813,16 @@ describe('AgencyInvoicesPage GST treatment (issue #71)', () => {
         expect(q('[data-testid="invoice-client-gstin"]')!.textContent).toContain('07ABCDE1234F1Z5')
     })
 
+    it('says the client was unregistered at issue, not its current GSTIN, when the snapshot recorded none', async () => {
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: null, recipient_gstin_recorded: true })])
+        await mountPage()
+        await openInvoice()
+        const gstin = q('[data-testid="invoice-client-gstin"]')!.textContent!
+        expect(gstin).toContain('Unregistered at issue')
+        expect(gstin).not.toContain('07PQRST6789K1Z2')
+    })
+
     it('says no client GSTIN is recorded when neither the invoice nor the client has one', async () => {
         h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: null }])
         h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: null })])
