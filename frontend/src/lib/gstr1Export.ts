@@ -24,6 +24,7 @@ export interface Gstr1Invoice {
     /** The Indian calendar date of issue, YYYY-MM-DD. */
     issuedOn: string
     status: 'issued' | 'partly_paid' | 'paid' | 'cancelled'
+    /** The client GSTIN stored on the invoice at issue; the client's current one only for an older invoice (issue #92). */
     recipientGstin: string | null
     recipientName: string
     supplierStateCode: string
@@ -221,9 +222,10 @@ export function planGstr1(invoices: Gstr1Invoice[]): Gstr1Plan {
         if (i.gstRatePct <= 0 && tax !== 0) {
             throw new Gstr1ExportError(`Invoice ${i.invoiceNumber} has GST but no GST rate. Check it before exporting.`)
         }
-        // The invoice does not keep the client's GSTIN from the day it was issued, so the current one is used.
-        // Reverse charge is only ever set for a registered client, so a missing GSTIN here means the client
-        // record changed after issue: stop rather than silently report the invoice as a B2C supply.
+        // recipientGstin is the GSTIN stored on the invoice at issue (issue #92); only an invoice issued before
+        // that column existed falls back to the client's current GSTIN. Reverse charge is only ever set for a
+        // registered client, so a missing GSTIN here means such an old invoice's client record was cleared after
+        // issue: stop rather than silently report the invoice as a B2C supply.
         if (i.reverseCharge && !i.recipientGstin?.trim()) {
             throw new Gstr1ExportError(
                 `Invoice ${i.invoiceNumber} was issued under reverse charge, but the client has no GSTIN now. Add the client's GSTIN back before exporting.`

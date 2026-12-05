@@ -796,6 +796,41 @@ describe('AgencyInvoicesPage GST treatment (issue #71)', () => {
         expect(button(/Print invoice/)).toBeDefined()
     })
 
+    it('prints the client GSTIN stored on the invoice at issue, not the client GSTIN edited since (issue #92)', async () => {
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: '07ABCDE1234F1Z5' })])
+        await mountPage()
+        await openInvoice()
+        const gstin = q('[data-testid="invoice-client-gstin"]')!.textContent!
+        expect(gstin).toContain('07ABCDE1234F1Z5')
+        expect(gstin).not.toContain('07PQRST6789K1Z2')
+    })
+
+    it('prints the client current GSTIN for an invoice issued before the GSTIN was stored (issue #92)', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: null })])
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-client-gstin"]')!.textContent).toContain('07ABCDE1234F1Z5')
+    })
+
+    it('says the client was unregistered at issue, not its current GSTIN, when the snapshot recorded none', async () => {
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: '07PQRST6789K1Z2' }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: null, recipient_gstin_recorded: true })])
+        await mountPage()
+        await openInvoice()
+        const gstin = q('[data-testid="invoice-client-gstin"]')!.textContent!
+        expect(gstin).toContain('Unregistered at issue')
+        expect(gstin).not.toContain('07PQRST6789K1Z2')
+    })
+
+    it('says no client GSTIN is recorded when neither the invoice nor the client has one', async () => {
+        h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: null }])
+        h.listInvoices.mockResolvedValue([invoice({ recipient_gstin: null })])
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-client-gstin"]')!.textContent).toContain('No GSTIN recorded')
+    })
+
     it('puts no GST on the lines of an unregistered consignee', async () => {
         h.listClients.mockResolvedValue([{ ...CLIENT, client_gstin: null }])
         await mountPage()

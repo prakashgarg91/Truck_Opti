@@ -27,7 +27,7 @@ import { paiseToPlain } from '../lib/payrollCsv'
 import { downloadAccountingFile } from '../components/accounting/AccountingExportMenu'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 import { Gstr1ExportError, buildGstr1Sheets, planGstr1, type Gstr1Invoice, type Gstr1Plan } from '../lib/gstr1Export'
-import { DEFAULT_SAC_CODE } from '../lib/gstFreight'
+import { DEFAULT_SAC_CODE, invoiceRecipientGstin } from '../lib/gstFreight'
 import { downloadWorkbook } from '../utils/dataExport'
 
 // Tally and Busy export of freight invoices (issue #71). Owner and finance only. The export is built here, in the
@@ -234,7 +234,7 @@ export default function AgencyTallyExportPage() {
                 invoiceNumber: inv.invoice_number,
                 issuedOn: istDate(inv.created_at),
                 partyName: partyNameOf(inv.client_id) ?? '',
-                partyGstin: client?.client_gstin ?? null,
+                partyGstin: invoiceRecipientGstin(inv, client),
                 consignmentNumbers: inv.consignment_id ? [consignmentNo.get(inv.consignment_id) ?? ''].filter((n) => n !== '') : [],
                 reverseCharge: inv.reverse_charge,
                 subtotalPaise: inv.subtotal_paise,
@@ -276,7 +276,7 @@ export default function AgencyTallyExportPage() {
                 invoiceNumber: inv.invoice_number,
                 issuedOn: istDate(inv.created_at),
                 status: inv.status,
-                recipientGstin: client?.client_gstin ?? null,
+                recipientGstin: invoiceRecipientGstin(inv, client),
                 recipientName: client?.client_name ?? '',
                 supplierStateCode: inv.supplier_state_code,
                 placeOfSupplyStateCode: inv.place_of_supply_state_code,
