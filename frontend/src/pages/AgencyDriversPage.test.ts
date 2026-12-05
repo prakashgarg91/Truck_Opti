@@ -43,6 +43,13 @@ vi.mock('../stores/authStore', () => ({
 
 vi.mock('../components/DriverInvitationsPanel', () => ({ default: () => null }))
 
+// The page loads WhatsApp consents on mount. Left unmocked, that call reaches the real client and
+// its rejection lands after the test environment is torn down ("window is not defined").
+vi.mock('../services/messagingConsentApi', async (importOriginal) => {
+    const real = await importOriginal<typeof import('../services/messagingConsentApi')>()
+    return { ...real, messagingConsentApi: { ...real.messagingConsentApi, listConsents: vi.fn(async () => []) } }
+})
+
 vi.mock('../utils/logger', () => ({ logger: { log: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import AgencyDriversPage from './AgencyDriversPage'

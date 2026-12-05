@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import TruckViewer from './TruckViewer'
-import { MAX_VIEW_UNITS, buildLoadView, type LoadView, type LoadViewLine } from '../lib/loadPlan3d'
+import View3DBoundary from './View3DBoundary'
+import { MAX_VIEW_UNITS, type LoadView, type LoadViewLine } from '../lib/loadPlan3d'
+import { buildLoadViewOffThread } from '../lib/loadPlan3dAsync'
 
 // 3D view of one proposed load on the Load Plan page (roadmap #67). The page loads this module lazily,
-// so three.js stays out of the page's own bundle. Working out the stacking takes up to about a second
-// for MAX_VIEW_UNITS units, so it runs after the "working" state has painted.
+// so three.js stays out of the page's own bundle. Working out the stacking takes about 2 s for
+// MAX_VIEW_UNITS units, so it runs in a web worker (on this thread after the "Building" state has
+// painted, where there is no worker). Without WebGL, or when the canvas fails, the summary, colours
+// and left-over units below still show.
+
+const UNAVAILABLE = "3D view isn't available on this device. The list above shows every box and its place."
+const EMPTY = 'No boxes to show for this load'
 
 type Props = {
   /** For example "Load 1". */
@@ -23,18 +30,24 @@ export default function LoadPlan3DView({ title, bodyDimsM, lines }: Props) {
   useEffect(() => {
     setDone(false)
     setView(null)
-    const timer = setTimeout(() => {
-      setView(buildLoadView(bodyDimsM, lines))
+    let live = true
+    const job = buildLoadViewOffThread(bodyDimsM, lines)
+    void job.result.then((built) => {
+      if (!live) return
+      setView(built)
       setDone(true)
-    }, 0)
-    return () => clearTimeout(timer)
+    })
+    return () => {
+      live = false
+      job.cancel()
+    }
   }, [bodyDimsM, lines])
 
   if (!done) {
     return (
       <div role="status" aria-busy="true" data-testid="loadplan-3d-working" className="flex min-h-[44px] items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
         <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
-        Working out a suggested stacking…
+        Building 3D view…
       </div>
     )
   }
@@ -60,7 +73,9 @@ export default function LoadPlan3DView({ title, bodyDimsM, lines }: Props) {
           This load has {units(view.totalUnits)}. Only the first {units(MAX_VIEW_UNITS)} are shown, to keep the view quick.
         </p>
       )}
-      <TruckViewer truckDimensions={view.truckDimensions} packedBoxes={view.boxes} />
+      <View3DBoundary message={UNAVAILABLE}>
+        <TruckViewer truckDimensions={view.truckDimensions} packedBoxes={view.boxes} emptyMessage={EMPTY} unavailableMessage={UNAVAILABLE} />
+      </View3DBoundary>
       {view.legend.length > 0 && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-800 dark:text-slate-200" aria-label={`${title} colours`}>
           {view.legend.map((entry) => (
