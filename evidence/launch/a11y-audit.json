@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-04T04:07:32.525Z",
-  "finished_at": "2026-12-04T04:09:41.702Z",
+  "generated_at": "2026-12-04T04:37:54.563Z",
+  "finished_at": "2026-12-04T04:39:59.389Z",
   "staging_project_ref": "ydkhgclfjdksicpwqzmw",
   "app_origin": "http://localhost:5301",
   "method": {
@@ -45,7 +45,7 @@
     "violations_by_impact": {
       "instances": {
         "critical": 0,
-        "serious": 52,
+        "serious": 54,
         "moderate": 10,
         "minor": 0,
         "unknown": 0
@@ -68,7 +68,7 @@
         "wcag2aa",
         "wcag143"
       ],
-      "instances": 52,
+      "instances": 54,
       "pagesAffected": [
         "agency-owner desktop /agency/drivers",
         "agency-owner desktop /agency/jobs",
@@ -524,7 +524,7 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 10,
+          "nodes": 11,
           "selector": ".shadow-sm.rounded-2xl.p-4:nth-child(4) > .mt-3.gap-2 > .bg-green-600.py-2\\.5.gap-1\\.5",
           "html": "<button class=\"flex-1 flex items-ce...\">"
         }
@@ -1277,7 +1277,7 @@
             "wcag2aa",
             "wcag143"
           ],
-          "nodes": 10,
+          "nodes": 11,
           "selector": ".shadow-sm.rounded-2xl.p-4:nth-child(4) > .mt-3.gap-2 > .bg-green-600.py-2\\.5.gap-1\\.5",
           "html": "<button class=\"flex-1 flex items-ce...\">"
         }
