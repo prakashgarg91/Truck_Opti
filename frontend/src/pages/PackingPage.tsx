@@ -19,6 +19,7 @@ import { AdvancedBinPacker, PACKING_COLORS, createTruckRecommendation, recommend
 import { isUsableTruck, mapCloudTruck, type CloudTruckRow } from '../lib/cloudTruck'
 import { logger } from '../utils/logger'
 import { formatPercent, formatCurrency } from '../utils/formatters'
+import { recommendationReason } from '../lib/recommendationReason'
 import { generateShipmentId } from '../utils/shipmentId'
 
 // ============= LABELS =============
@@ -38,7 +39,7 @@ const text = {
   itemsPacked: 'Items Packed',
   volumeUsed: 'Volume Used',
   weightUsed: 'Weight Used',
-  estCost: 'Est. Cost',
+  estCost: 'Est. cost (100 km)',
   itemsWontFit: "Items That Won't Fit",
   additionalTruck: 'Consider using an additional truck or larger vehicle',
   book: 'Book',
@@ -129,11 +130,13 @@ PackingStats.displayName = 'PackingStats'
 const RecommendationCard = memo(({
   rec,
   index,
+  reason,
   isSelected,
   onSelect
 }: {
   rec: TruckRecommendation
   index: number
+  reason: string
   isSelected: boolean
   onSelect: () => void
 }) => {
@@ -154,6 +157,7 @@ const RecommendationCard = memo(({
         <Truck className={`w-5 h-5 ${index === 0 ? 'text-amber-500' : 'text-slate-400'}`} />
         <span className="font-semibold text-slate-900 dark:text-white">{rec.truck.name}</span>
       </div>
+      <p className="text-xs text-slate-600 dark:text-slate-400 mb-2">{reason}</p>
       <div className="space-y-2">
         <div className="flex justify-between text-sm">
           <span className="text-slate-500">{text.itemsFit}</span>
@@ -1095,6 +1099,7 @@ export default function PackingPage() {
                       key={rec.truck.id}
                       rec={rec}
                       index={idx}
+                      reason={recommendationReason(rec, recommendations[0], idx === 0)}
                       isSelected={selectedRecommendation?.truck.id === rec.truck.id}
                       onSelect={() => {
                         setSelectedRecommendation(rec)
