@@ -33,6 +33,7 @@ import {
   type UnmetReason,
 } from '../lib/loadPlanner'
 import { loadViewBlocker, type LoadViewBlocker, type LoadViewLine } from '../lib/loadPlan3d'
+import View3DBoundary from '../components/View3DBoundary'
 
 // The 3D view pulls in three.js, so it loads only when someone opens it.
 const LoadPlan3DView = lazy(() => import('../components/LoadPlan3DView'))
@@ -47,6 +48,9 @@ const LoadPlan3DView = lazy(() => import('../components/LoadPlan3DView'))
 // The server re-checks weight only, so size and volume guide the proposal and are not saved.
 // Each proposed load can open a 3D view (#67): its units placed in the truck body by the packing
 // engine. That is a suggested stacking for the eye, not a loading instruction.
+
+/** Said in place of the 3D view when it fails to load or draw; the load's lines stay on the page. */
+const VIEW_3D_UNAVAILABLE_TEXT = "3D view isn't available on this device. The list above shows every box and its place."
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
@@ -883,16 +887,18 @@ export default function AgencyLoadPlanPage() {
                               Suggested stacking only, worked out from carton sizes. It is not a loading instruction: it does not check
                               axle load, weight resting on fragile cartons or which side must stay up.
                             </p>
-                            <Suspense
-                              fallback={
-                                <div role="status" aria-busy="true" className="flex min-h-[44px] items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                                  <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
-                                  Loading 3D view…
-                                </div>
-                              }
-                            >
-                              <LoadPlan3DView title={`Load ${i + 1}`} bodyDimsM={viewInput.bodyDimsM} lines={viewInput.lines} />
-                            </Suspense>
+                            <View3DBoundary message={VIEW_3D_UNAVAILABLE_TEXT}>
+                              <Suspense
+                                fallback={
+                                  <div role="status" aria-busy="true" className="flex min-h-[44px] items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                    <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
+                                    Loading 3D view…
+                                  </div>
+                                }
+                              >
+                                <LoadPlan3DView title={`Load ${i + 1}`} bodyDimsM={viewInput.bodyDimsM} lines={viewInput.lines} />
+                              </Suspense>
+                            </View3DBoundary>
                           </div>
                         )}
                       </div>

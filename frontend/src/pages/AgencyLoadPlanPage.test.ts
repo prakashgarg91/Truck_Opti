@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
     viewProps: [] as unknown[],
+    viewThrows: false,
 }))
 
 // jsdom cannot draw WebGL, so the lazily loaded 3D view is a stub that records its props.
@@ -30,6 +31,7 @@ vi.mock('../components/LoadPlan3DView', async () => {
     const { createElement: el } = await vi.importActual<typeof import('react')>('react')
     return {
         default: (props: { title: string }) => {
+            if (h.viewThrows) throw new Error('Failed to fetch dynamically imported module')
             h.viewProps.push(props)
             return el('div', { 'data-testid': 'loadplan-3d-stub' }, `3D view of ${props.title}`)
         },
@@ -110,6 +112,7 @@ beforeEach(() => {
     h.listTariffs.mockResolvedValue([])
     h.getPlanDetail.mockResolvedValue({ loads: [], lines: [], unmet: [] })
     h.viewProps.length = 0
+    h.viewThrows = false
 })
 
 afterEach(async () => {
@@ -617,6 +620,14 @@ describe('AgencyLoadPlanPage accessibility', () => {
         const sized = (id: string, ln: number, qty: number, unit = 'carton') => ({
             ...line(id, 'o-1', ln, qty, 10, unit), length_m: 0.6, width_m: 0.4, height_m: 0.3,
         })
+        // The 3D view is loaded lazily; under a busy test run the import can take more than one tick.
+        const settleLazyView = async () => {
+            for (let i = 0; i < 50 && !q('[data-testid="loadplan-3d-stub"], [data-testid="view3d-unavailable"]'); i++) {
+                await act(async () => {
+                    await new Promise((r) => setTimeout(r, 10))
+                })
+            }
+        }
         const viewButton = (truckId: string) => q(`[data-testid="loadplan-3d-button-${truckId}"]`) as HTMLButtonElement
         const reason = (truckId: string) => q(`[data-testid="loadplan-3d-reason-${truckId}"]`)?.textContent
 
@@ -661,9 +672,7 @@ describe('AgencyLoadPlanPage accessibility', () => {
             expect(q('[data-testid="loadplan-3d-stub"]')).toBeNull()
 
             await click(b)
-            await act(async () => {
-                await new Promise((r) => setTimeout(r, 0))
-            })
+            await settleLazyView()
             const region = q('[data-testid="loadplan-3d-t-2"]')!
             expect(region.getAttribute('role')).toBe('region')
             expect(region.getAttribute('aria-label')).toBe('Load 1 in 3D')
@@ -688,15 +697,34 @@ describe('AgencyLoadPlanPage accessibility', () => {
             expect(b.textContent).toContain('View in 3D')
         })
 
+        it('shows a plain message in place of the 3D view when it fails, and the rest of the page keeps working', async () => {
+            h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5), sized('l-2', 2, 30)])
+            h.viewThrows = true
+            await mountPage()
+            await pickAndPropose(['o-1'], ['t-1', 't-2'])
+            const b = viewButton('t-2')
+            const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+            await click(b)
+            await settleLazyView()
+            spy.mockRestore()
+            const region = q('[data-testid="loadplan-3d-t-2"]')!
+            expect(region.querySelector('[data-testid="view3d-unavailable"]')!.textContent).toBe(
+                "3D view isn't available on this device. The list above shows every box and its place.",
+            )
+            expect(region.textContent).toContain('Suggested stacking only')
+            expect(q('[data-testid="loadplan-export"]')).not.toBeNull()
+            await click(b)
+            expect(q('[data-testid="loadplan-3d-t-2"]')).toBeNull()
+            expect(b.textContent).toContain('View in 3D')
+        })
+
         it('uses the truck\'s own body size and closes when a new plan is proposed', async () => {
             h.listOrderLines.mockResolvedValue([sized('l-1', 1, 5)])
             h.listTrucks.mockResolvedValue([truck('t-5', 'MH01-5', 500, { body_length_m: 6, body_width_m: 2, body_height_m: 2.2 })])
             await mountPage()
             await pickAndPropose(['o-1'], ['t-5'])
             await click(viewButton('t-5'))
-            await act(async () => {
-                await new Promise((r) => setTimeout(r, 0))
-            })
+            await settleLazyView()
             expect((h.viewProps.at(-1) as { bodyDimsM: number[] }).bodyDimsM).toEqual([6, 2, 2.2])
             await click(button(/Propose plan/))
             expect(q('[data-testid="loadplan-3d-t-5"]')).toBeNull()
