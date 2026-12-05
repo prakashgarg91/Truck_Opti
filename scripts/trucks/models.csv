@@ -20,14 +20,16 @@
 # Mahindra Furio 7 HD Cargo, 3320 mm WB, HSD body: 4267 x 2005 x 1380 mm. GVW 6950 kg.
 # Ashok Leyland Partner 6 Tyre: "Rated Payload (Kg) 4885 Upto"; "Load Body/ Cargo Deck (LxBxH) 5261 X 2200X 1845 mm Upto";
 #   GVW 7490 kg. Both figures are "upto" maxima for the range and may not be the same variant.
-maker,model,payload_kg,cargo_length_m,cargo_width_m,cargo_height_m,source_url,checked_on,payload_source_hint,gvw_kg,kerb_weight_kg
-Tata,407 Gold SFC 29 WB HDLB,,2.532,1.962,1.835,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/4-tonne-trucks/tata-407-gold-29-wb-specifications.aspx,2026-12-04,unverified,,
-Tata,SFC 407 Gold 33 WB HSD,,3.07,1.962,1.835,https://trucks.tatamotors.com/tata-sfc-407-gold,2026-12-04,unverified,,
-Tata,709g LPT HD,,4.349,2.117,1.821,https://light-trucks.tatamotors.com/light-trucks/lcv-cng-trucks/7-tonne-trucks/tata-709-g-lpt-specifications.aspx,2026-12-04,derived,7300,3770
-Tata,Ultra T.7 HDLB,,4.136,1.9315,1.936,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/7-tonne-trucks/tata-t7-ultra-specifications.aspx,2026-12-04,unverified,,
-Tata,710 SFC HDLB,,3.79,2.117,1.825,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/7-tonne-trucks/tata-710-sfc-specifications.aspx,2026-12-04,unverified,,
-Tata,610 SFC HDLB,,3.07,1.965,1.835,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/5-tonne-6-tonne-trucks/tata-610-sfc-specifications.aspx,2026-12-04,unverified,,
-Mahindra,Furio 7 Cargo 2750 WB HSD,,3.2,2.005,1.025,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-cargo/furio7-cargo-specification.aspx,2026-12-04,unverified,,
-Mahindra,Furio 7 Cargo 3320 WB HSD,,4.267,2.005,1.025,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-cargo/furio7-cargo-specification.aspx,2026-12-04,unverified,,
-Mahindra,Furio 7 HD Cargo 3320 WB HSD,,4.267,2.005,1.38,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-hdcargo/furio7-hdcargo-specification.aspx,2026-12-04,unverified,,
-Ashok Leyland,Partner 6 Tyre,4885,5.261,2.2,1.845,https://www.ashokleyland.com/in/lightvehicles/smallcommercialvechicles/partner/specification?variant=lightvehicles%2Fsmallcommercialvechicles%2Fpartner&productId=1645,2026-12-04,maker,,
+# cost_per_km: one-way full-truck hire rate in rupees per km, tolls included, mid-haul (300-800 km), Dec 2026.
+# Taken from published competitor fares (TruckGuru route fares, FR8, NoBroker 407 reports) read 2026-12-05; see issue #65.
+maker,model,payload_kg,cargo_length_m,cargo_width_m,cargo_height_m,source_url,checked_on,payload_source_hint,gvw_kg,kerb_weight_kg,cost_per_km
+Tata,407 Gold SFC 29 WB HDLB,,2.532,1.962,1.835,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/4-tonne-trucks/tata-407-gold-29-wb-specifications.aspx,2026-12-04,unverified,,,30
+Tata,SFC 407 Gold 33 WB HSD,,3.07,1.962,1.835,https://trucks.tatamotors.com/tata-sfc-407-gold,2026-12-04,unverified,,,32
+Tata,709g LPT HD,,4.349,2.117,1.821,https://light-trucks.tatamotors.com/light-trucks/lcv-cng-trucks/7-tonne-trucks/tata-709-g-lpt-specifications.aspx,2026-12-04,derived,7300,3770,37
+Tata,Ultra T.7 HDLB,,4.136,1.9315,1.936,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/7-tonne-trucks/tata-t7-ultra-specifications.aspx,2026-12-04,unverified,,,38
+Tata,710 SFC HDLB,,3.79,2.117,1.825,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/7-tonne-trucks/tata-710-sfc-specifications.aspx,2026-12-04,unverified,,,36
+Tata,610 SFC HDLB,,3.07,1.965,1.835,https://light-trucks.tatamotors.com/light-trucks/lcv-diesel-trucks/5-tonne-6-tonne-trucks/tata-610-sfc-specifications.aspx,2026-12-04,unverified,,,34
+Mahindra,Furio 7 Cargo 2750 WB HSD,,3.2,2.005,1.025,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-cargo/furio7-cargo-specification.aspx,2026-12-04,unverified,,,34
+Mahindra,Furio 7 Cargo 3320 WB HSD,,4.267,2.005,1.025,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-cargo/furio7-cargo-specification.aspx,2026-12-04,unverified,,,38
+Mahindra,Furio 7 HD Cargo 3320 WB HSD,,4.267,2.005,1.38,https://www.mahindratruckandbus.com/english/light-commercial-vehicles/furio7-hdcargo/furio7-hdcargo-specification.aspx,2026-12-04,unverified,,,38
+Ashok Leyland,Partner 6 Tyre,4885,5.261,2.2,1.845,https://www.ashokleyland.com/in/lightvehicles/smallcommercialvechicles/partner/specification?variant=lightvehicles%2Fsmallcommercialvechicles%2Fpartner&productId=1645,2026-12-04,maker,,,42
