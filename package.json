@@ -20,6 +20,7 @@
     "types:drift": "node scripts/db_types_drift.check.mjs",
     "test:journey": "node scripts/harness/run.mjs",
     "test:race": "node scripts/race/postgres_race.test.mjs",
+    "test:race:shipments": "node scripts/race/shipment_lifecycle.race.mjs",
     "test:edge-writes": "node scripts/edge_write_paths.test.mjs",
     "test:edge-harness": "node scripts/edge-harness/typecheck.mjs && node --test \"scripts/edge-harness/*.test.mjs\"",
     "test:live-auth": "node scripts/live-auth-proof.cjs",
