@@ -178,3 +178,22 @@ describe('SignupPage method availability (TO-123)', () => {
         root.unmount()
     })
 })
+
+// AUTH-6: a signed-in user on /signup is sent on instead of creating a second account.
+describe('SignupPage sends a signed-in user on (AUTH-6)', () => {
+    it('a signed-in agency owner on /signup goes to the agency home', async () => {
+        h.caps = capabilities({ google: true })
+        const Page = await freshPage()
+        const { useAuthStore } = await import('../../stores/authStore')
+        useAuthStore.setState({
+            user: { id: 'u-1', email: 'a@b.c', name: null, phone: null, phone_verified: false, google_linked: true, profile_picture: null, role: 'agency' },
+            isAuthenticated: true,
+            isLoading: false,
+            authMode: 'supabase',
+        } as never)
+        const { container, root } = renderPage(Page)
+        await act(async () => { await Promise.resolve() })
+        expect(container.textContent).toContain('landed=/agency/dashboard')
+        root.unmount()
+    })
+})

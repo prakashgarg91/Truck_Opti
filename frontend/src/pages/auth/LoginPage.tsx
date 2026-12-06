@@ -12,6 +12,7 @@ import { buildAuthReturnTo, peekAuthReturnTo, storeAuthReturnTo, type AuthRouteS
 import { isSupabaseReachable } from '../../lib/supabase'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
+import { useSendSignedInUserOn } from '../../hooks/useSendSignedInUserOn'
 
 const features = [
   { icon: '📦', text: '3D Smart Packing' },
@@ -125,6 +126,7 @@ export default function LoginPage() {
   // router state. Fall back to that saved path instead of clearing it.
   const stateReturnTo = buildAuthReturnTo(location.state as AuthRouteState)
   const returnTo = stateReturnTo ?? peekAuthReturnTo()
+  useSendSignedInUserOn(returnTo)
   const requestedMode = new URLSearchParams(location.search).get('mode')
   const surfaceMode = resolveSurfaceMode(requestedMode, returnTo)
   const surface = SURFACE_CONFIG[surfaceMode]

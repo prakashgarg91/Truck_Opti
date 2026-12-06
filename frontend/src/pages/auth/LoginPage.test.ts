@@ -471,3 +471,47 @@ describe('LoginPage keeps the return path saved by a register page (AUTH-2)', ()
         root.unmount()
     })
 })
+
+// AUTH-6: a signed-in user who reaches /login (a slow callback, a Login link) is sent on to the
+// saved return path or their role home instead of being left on the sign-in form.
+describe('LoginPage sends a signed-in user on (AUTH-6)', () => {
+    async function pageWithAuth(state: Record<string, unknown>) {
+        h.caps = capabilities({ google: true })
+        const Page = await freshPage()
+        const { useAuthStore } = await import('../../stores/authStore')
+        useAuthStore.setState(state as never)
+        return Page
+    }
+    const cloudUser = (role: string) => ({
+        user: { id: 'u-1', email: 'a@b.c', name: null, phone: null, phone_verified: false, google_linked: true, profile_picture: null, role },
+        isAuthenticated: true,
+        isLoading: false,
+        authMode: 'supabase',
+    })
+
+    it('a signed-in driver on /login goes to the driver home', async () => {
+        const Page = await pageWithAuth(cloudUser('driver'))
+        const { container, root } = renderPage(Page, '/login')
+        await flush()
+        expect(container.textContent).toContain('landed=/driver/dashboard')
+        root.unmount()
+    })
+
+    it('a signed-in user with a saved return path goes there and the path is used up', async () => {
+        window.sessionStorage.setItem('truckopti-auth-return-to', '/driver/register')
+        const Page = await pageWithAuth(cloudUser('user'))
+        const { container, root } = renderPage(Page, '/login?mode=driver')
+        await flush()
+        expect(container.textContent).toContain('landed=/driver/register')
+        expect(window.sessionStorage.getItem('truckopti-auth-return-to')).toBeNull()
+        root.unmount()
+    })
+
+    it('stays on the form while the auth state is still loading', async () => {
+        const Page = await pageWithAuth({ ...cloudUser('driver'), isLoading: true })
+        const { container, root } = renderPage(Page, '/login')
+        await flush()
+        expect(container.textContent).not.toContain('landed=')
+        root.unmount()
+    })
+})

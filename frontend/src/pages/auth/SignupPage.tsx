@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, KeyRound, Send, Shield, Sparkles, UserPlus } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -9,6 +9,8 @@ import { emailSchema, passwordSchema } from '../../utils/validators'
 import { UserFacingError, toUserFacingErrorMessage } from '../../utils/userFacingError'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
+import { useSendSignedInUserOn } from '../../hooks/useSendSignedInUserOn'
+import { buildAuthReturnTo, peekAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
 
 const features = [
   { icon: '📦', text: '3D Smart Packing' },
@@ -20,7 +22,10 @@ type SignupMode = 'otp' | 'password'
 
 export default function SignupPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { setPendingPhone } = useAuthStore()
+  const returnTo = buildAuthReturnTo(location.state as AuthRouteState) ?? peekAuthReturnTo()
+  useSendSignedInUserOn(returnTo)
   // Canonical method availability (TO-123): the signup surface renders only
   // the methods the capability model calls enabled.
   const isEmailOtpEnabled = authSurfaceMethods.emailOtp.enabled
