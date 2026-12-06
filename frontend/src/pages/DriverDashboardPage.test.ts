@@ -662,6 +662,37 @@ describe('DriverDashboardPage loading, empty and status states', () => {
         await expectGatedDriver('suspended', 'Account Suspended', 'Contact support for more information.')
     })
 
+    // AUTH-14: a pending or rejected driver is pointed to Documents & KYC, the only in-app path
+    // to complete or fix the application.
+    it.each(['pending', 'rejected'] as const)('a %s driver gets an Upload documents button that opens /driver/kyc', async (status) => {
+        h.getByUserId.mockResolvedValue({ ...DRIVER, status })
+        const view = await mountWithRoutes()
+        await waitFor(() => hasButton(view, /Upload documents/), 'upload documents button')
+        await clickEl(requireButton(view, /Upload documents/))
+        await waitFor(() => lastPath === '/driver/kyc', 'navigation to KYC')
+    })
+
+    it('AUTH-7: a pending driver reads the status banner in Hindi', async () => {
+        const { useLanguageStore } = await import('../stores/languageStore')
+        useLanguageStore.setState({ language: 'hi' })
+        try {
+            h.getByUserId.mockResolvedValue({ ...DRIVER, status: 'pending' })
+            const view = await mountWithRoutes()
+            await waitFor(() => (view.textContent || '').includes('जांच बाकी है'), 'hindi pending banner')
+            expect(view.textContent || '').toContain('आपका आवेदन जांच में है')
+            expect(hasButton(view, /दस्तावेज़ अपलोड करें/)).toBe(true)
+        } finally {
+            useLanguageStore.setState({ language: 'en' })
+        }
+    })
+
+    it('a suspended driver gets no Upload documents button', async () => {
+        h.getByUserId.mockResolvedValue({ ...DRIVER, status: 'suspended' })
+        const view = await mountWithRoutes()
+        await waitFor(() => (view.textContent || '').includes('Account Suspended'), 'suspended banner')
+        expect(hasButton(view, /Upload documents/)).toBe(false)
+    })
+
     it('the active trip card links to the trip route', async () => {
         h.getByUserId.mockResolvedValue({ ...DRIVER, active_job_id: 'job-42' })
         const view = await mountWithRoutes()

@@ -6,8 +6,10 @@ import toast from 'react-hot-toast'
 import { authSupabaseApi } from '../../services/supabaseApi'
 import { useAuthStore } from '../../stores/authStore'
 import { toUserFacingErrorMessage } from '../../utils/userFacingError'
-import { storeAuthReturnTo } from '../../utils/authReturnTo'
+import { isSafeAuthReturnTo, storeAuthReturnTo } from '../../utils/authReturnTo'
 
+
+const OTP_BACK_MODES = new Set(['driver', 'agency', 'admin', 'partner'])
 export default function OTPPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -24,6 +26,13 @@ export default function OTPPage() {
   const contact = (location.state as { contact?: string })?.contact || pendingPhone
   const isSignup = (location.state as { isSignup?: boolean } | null)?.isSignup === true
   const returnTo = (location.state as { returnTo?: string } | null)?.returnTo || null
+  // AUTH-10: Back returns to the same sign-in mode (or signup) and keeps a safe return path.
+  const requestedMode = (location.state as { mode?: string } | null)?.mode
+  const backMode = requestedMode && OTP_BACK_MODES.has(requestedMode) ? requestedMode : null
+  const goBack = () => {
+    const target = isSignup ? '/signup' : `/login${backMode ? `?mode=${backMode}` : ''}`
+    navigate(target, { state: isSafeAuthReturnTo(returnTo) ? { from: { pathname: returnTo } } : undefined })
+  }
 
   // Redirect if no pending phone/email
   useEffect(() => {
@@ -148,7 +157,7 @@ export default function OTPPage() {
     <div className="p-6 animate-fade-in">
       {/* Back Button */}
       <button
-        onClick={() => navigate('/login')}
+        onClick={goBack}
         className="flex items-center gap-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 mb-6 transition-colors active:scale-95"
       >
         <ArrowLeft className="w-5 h-5" />

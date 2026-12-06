@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
     savePan: vi.fn(),
     getUser: vi.fn(),
     updateUser: vi.fn(),
+    storeUpdateUser: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -22,7 +23,7 @@ vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), inf
 vi.mock('../lib/supabase', () => ({ supabase: { storage: { from: vi.fn() }, auth: { updateUser: h.updateUser, getUser: h.getUser } } }))
 vi.mock('../services/agencyIdentityApi', () => ({ agencyIdentityApi: { load: h.load, savePan: h.savePan } }))
 vi.mock('../stores/authStore', () => ({
-    useAuthStore: () => ({ user: h.user, logout: vi.fn(async () => {}), updateUser: vi.fn() }),
+    useAuthStore: () => ({ user: h.user, logout: vi.fn(async () => {}), updateUser: h.storeUpdateUser }),
 }))
 
 import ProfilePage from './ProfilePage'
@@ -173,5 +174,44 @@ describe('ProfilePage PAN', () => {
         h.load.mockReturnValue(new Promise(() => {}))
         await mountProfile()
         expect(container!.querySelector('[data-testid="profile-pan-value"]')?.textContent).not.toBe('Added by the agency owner')
+    })
+
+    // AUTH-8: the card read the store's user_metadata, which nobody updated after the save,
+    // so it kept showing the old values; GSTIN was saved with no format check.
+    async function typeInto(selector: string, value: string) {
+        const input = container!.querySelector(selector) as HTMLInputElement
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+    }
+
+    it('after a save the store holds the new company details, so the card shows them', async () => {
+        await mountProfile()
+        await openCompanyEdit()
+        await typeInto('#profile-field-3', 'New Name Co')
+        await typeInto('#profile-field-4', '27aabcu9603r1zx')
+        await act(async () => {
+            buttonByText('Save').click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.toastSuccess).toHaveBeenCalledWith('Company info updated!')
+        expect(h.storeUpdateUser).toHaveBeenCalledTimes(1)
+        const meta = (h.storeUpdateUser.mock.calls[0][0] as { user_metadata: { company: Record<string, unknown> } }).user_metadata
+        expect(meta.company).toMatchObject({ name: 'New Name Co', gstin: '27AABCU9603R1ZX' })
+        expect(meta.company).not.toHaveProperty('pan')
+    })
+
+    it('refuses a malformed GSTIN and saves nothing', async () => {
+        await mountProfile()
+        await openCompanyEdit()
+        await typeInto('#profile-field-4', '12345')
+        await act(async () => {
+            buttonByText('Save').click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.toastError).toHaveBeenCalledWith('Invalid GSTIN format')
+        expect(h.updateUser).not.toHaveBeenCalled()
+        expect(h.storeUpdateUser).not.toHaveBeenCalled()
     })
 })

@@ -8,6 +8,30 @@ import { consumeAuthReturnTo, storeAuthReturnTo } from '../../utils/authReturnTo
 import { getAuthCallbackErrorMessage } from '../../utils/authCallbackError'
 import { useAuthStore } from '../../stores/authStore'
 
+// Upper bound for the role lookup after a session exists; afterwards the target route's own
+// loading / retry states take over.
+const STORE_WAIT_MS = 20000
+
+function waitForAuthStore(timeoutMs: number): Promise<void> {
+  const ready = () => {
+    const { isAuthenticated, isLoading } = useAuthStore.getState()
+    return isAuthenticated && !isLoading
+  }
+  if (ready()) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      unsubscribe()
+      resolve()
+    }, timeoutMs)
+    const unsubscribe = useAuthStore.subscribe(() => {
+      if (!ready()) return
+      window.clearTimeout(timer)
+      unsubscribe()
+      resolve()
+    })
+  })
+}
+
 export default function AuthCallbackPage() {
   const navigate = useNavigate()
   const [, setIsProcessing] = useState(true)
@@ -92,14 +116,16 @@ export default function AuthCallbackPage() {
             duration: 2000
           })
 
-          // The auth store resolves the verified user and their server-side
-          // role asynchronously; give it a short window so the landing route
-          // renders as authenticated instead of bouncing back to /login.
-          for (let i = 0; i < 20 && !useAuthStore.getState().isAuthenticated; i++) {
-            await new Promise(resolve => setTimeout(resolve, 100))
-          }
-
+          // A session exists, so the sign-in itself worked: the hard timeout must not
+          // send the user to /login while the role lookup is still running.
           window.clearTimeout(timeoutId)
+
+          // AUTH-6: the auth store resolves the verified user and their server-side
+          // role asynchronously (profile upsert plus four role queries). Wait for it
+          // instead of a fixed 2 s window, so a slow network does not open the
+          // protected target too early and bounce back to /login.
+          await waitForAuthStore(STORE_WAIT_MS)
+
           navigate(consumeAuthReturnTo() || '/', { replace: true })
         } else {
           // No session found - might be a direct visit to this page

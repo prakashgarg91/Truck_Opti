@@ -12,6 +12,9 @@ import { buildAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../..
 import { isSupabaseReachable } from '../../lib/supabase'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
+import { useSendSignedInUserOn } from '../../hooks/useSendSignedInUserOn'
+import { useLanguageStore } from '../../stores/languageStore'
+import LanguageToggle from '../../components/LanguageToggle'
 
 const features = [
   { icon: '📦', text: '3D Smart Packing' },
@@ -34,6 +37,15 @@ type SurfaceConfig = {
   supportText: string | null
   passwordHint: string
   showTrustBadges: boolean
+}
+
+// AUTH-7: Hindi copy for the driver login, used when the driver picks Hindi.
+const DRIVER_SURFACE_HI: Partial<SurfaceConfig> = {
+  badge: '🚚 ड्राइवर यात्राएं, कमाई और डिस्पैच',
+  title: 'ड्राइवर लॉग इन',
+  subtitle: 'लाइव यात्राएं, कमाई और डिलीवरी अपडेट देखें।',
+  signupIntro: 'ड्राइवर के रूप में जुड़ना है?',
+  signupAction: 'ड्राइवर पंजीकरण',
 }
 
 const SURFACE_CONFIG: Record<LoginSurfaceMode, SurfaceConfig> = {
@@ -121,10 +133,21 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { setPendingPhone } = useAuthStore()
+  // AUTH-2: the return path comes only from router state (the driver and agency register pages
+  // pass it). Save it for every method (Google returns through the callback); with no state,
+  // clear any path saved by an earlier visit so a plain Login is not relabelled or redirected.
+  // This effect runs before useSendSignedInUserOn's, which uses the path up for a signed-in user.
   const returnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  useEffect(() => {
+    storeAuthReturnTo(returnTo)
+  }, [returnTo])
+  useSendSignedInUserOn(returnTo)
   const requestedMode = new URLSearchParams(location.search).get('mode')
   const surfaceMode = resolveSurfaceMode(requestedMode, returnTo)
-  const surface = SURFACE_CONFIG[surfaceMode]
+  const { language } = useLanguageStore()
+  const surface: SurfaceConfig = surfaceMode === 'driver' && language === 'hi'
+    ? { ...SURFACE_CONFIG.driver, ...DRIVER_SURFACE_HI }
+    : SURFACE_CONFIG[surfaceMode]
   const SurfaceIcon = surface.icon
   const modeParam = surfaceMode === 'default' ? '' : `?mode=${surfaceMode === 'office' ? 'admin' : surfaceMode}`
   // Canonical method availability (TO-123): every surface renders only the
@@ -174,12 +197,6 @@ export default function LoginPage() {
   useEffect(() => {
     document.title = `${surface.title} - TruckOpti`
   }, [surface.title])
-
-  useEffect(() => {
-    if (!returnTo) {
-      storeAuthReturnTo(null)
-    }
-  }, [returnTo])
 
   useEffect(() => {
     if (!hasOtpChannel && isPasswordEnabled) {
@@ -249,7 +266,7 @@ export default function LoginPage() {
         icon: data.channel === 'email' ? '📧' : '📱',
         duration: 3000
       })
-      navigate('/otp', { state: { channel, contact, returnTo } })
+      navigate('/otp', { state: { channel, contact, returnTo, mode: surfaceMode === 'default' ? undefined : (surfaceMode === 'office' ? 'admin' : surfaceMode) } })
     },
     onError: (error: unknown) => {
       logger.error('[LoginPage] OTP error:', error)
@@ -380,6 +397,9 @@ export default function LoginPage() {
 
       {/* Header */}
       <div className="text-center mb-8">
+        {surfaceMode === 'driver' && (
+          <div className="flex justify-end mb-2"><LanguageToggle /></div>
+        )}
         <div className={`w-14 h-14 bg-gradient-to-br ${surface.iconClasses} rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg`}>
           <SurfaceIcon className="w-7 h-7 text-white" />
         </div>
@@ -757,7 +777,7 @@ export default function LoginPage() {
         <div className="mt-6 text-center animate-fade-in" style={{ animationDelay: '650ms' }}>
           <p className="text-slate-500 dark:text-slate-400">
             {surface.signupIntro}{' '}
-            <Link to={surface.signupHref} className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
+            <Link to={surface.signupHref} state={returnTo ? { from: { pathname: returnTo } } : undefined} className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
               {surface.signupAction}
             </Link>
           </p>

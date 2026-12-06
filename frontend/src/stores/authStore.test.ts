@@ -283,6 +283,20 @@ describe('authStore', () => {
             expect(store.getState().isAuthenticated).toBe(true)
         })
 
+        // AUTH-3: an account that already holds two agency or driver rows (a double registration
+        // submit before the one-profile guard) must still get its role, not "Account access unavailable".
+        // supabase-js maybeSingle() reports more than one row as PGRST116.
+        it.each([
+            { table: 'transport_agencies', role: 'agency' },
+            { table: 'drivers', role: 'driver' },
+        ])('duplicate $table rows (PGRST116) still resolve the $role role', async ({ table, role }) => {
+            h.tableError[table] = { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' } as never
+            const store = await signInWithSession()
+
+            expect(store.getState().user?.role).toBe(role)
+            expect(store.getState().accessError).toBeNull()
+        })
+
         it('no role row in any table is the customer role, and only a successful lookup gives that', async () => {
             const store = await signInWithSession()
 

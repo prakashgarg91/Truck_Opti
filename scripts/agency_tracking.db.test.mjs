@@ -1309,7 +1309,17 @@ async function main() {
     await requireFunction('tracking_ping_record')
     const u = await createUser('at-driver-two')
     const first = await createDriver(u, 'Two first')
-    const second = await createDriver(u, 'Two second')
+    // AUTH-3 (20261211010000) refuses a second driver row per account. Two rows now exist only as
+    // legacy data from before that migration (where the unique index is skipped), so this last case
+    // simulates them: drop the index and bypass the guard trigger for the second insert only.
+    await su('DROP INDEX IF EXISTS public.drivers_one_per_user')
+    await su('ALTER TABLE public.drivers DISABLE TRIGGER trg_one_driver_per_user')
+    let second
+    try {
+      second = await createDriver(u, 'Two second')
+    } finally {
+      await su('ALTER TABLE public.drivers ENABLE TRIGGER trg_one_driver_per_user')
+    }
     await employ(agencyA, second)
     const job = await seedJob(agencyA, 'accepted', second, 'two74')
     const r = await pingAs(u, job, 12, 12, 12, pastIso())
