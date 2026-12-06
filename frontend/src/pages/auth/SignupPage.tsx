@@ -26,6 +26,8 @@ export default function SignupPage() {
   const { setPendingPhone } = useAuthStore()
   const returnTo = buildAuthReturnTo(location.state as AuthRouteState) ?? peekAuthReturnTo()
   useSendSignedInUserOn(returnTo)
+  // AUTH-10: keep the return path on every link out of signup.
+  const returnState = returnTo ? { from: { pathname: returnTo } } : undefined
   // Canonical method availability (TO-123): the signup surface renders only
   // the methods the capability model calls enabled.
   const isEmailOtpEnabled = authSurfaceMethods.emailOtp.enabled
@@ -91,13 +93,13 @@ export default function SignupPage() {
         }
 
         toast.success('Account created. Check your email to confirm your new password.')
-        navigate('/login', { replace: true })
+        navigate('/login', { replace: true, state: returnState })
         return
       }
 
       setPendingPhone(email)
       toast.success('Verification code sent to your email 📧', { duration: 3000 })
-      navigate('/otp', { state: { channel: 'email', contact: email, isSignup: true } })
+      navigate('/otp', { state: { channel: 'email', contact: email, isSignup: true, returnTo } })
     },
     onError: (error: unknown) => {
       toast.error(toUserFacingErrorMessage(error, 'Failed to create account'))
@@ -376,8 +378,20 @@ export default function SignupPage() {
       <div className="mt-6 text-center animate-fade-in" style={{ animationDelay: '600ms' }}>
         <p className="text-slate-500 dark:text-slate-400">
           Already have an account?{' '}
-          <Link to="/login" className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
+          <Link to="/login" state={returnState} className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
             Log In
+          </Link>
+        </p>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          Run a transport agency?{' '}
+          <Link to="/agency/register" className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
+            Register your agency
+          </Link>
+        </p>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Drive a truck?{' '}
+          <Link to="/driver/register" className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
+            Register as a driver
           </Link>
         </p>
       </div>

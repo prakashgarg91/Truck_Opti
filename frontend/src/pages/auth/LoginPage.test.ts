@@ -71,7 +71,8 @@ function capabilities(toggles: MethodToggles = {}) {
 
 const Landed = () => {
     const location = useLocation()
-    return createElement('div', { id: 'landed' }, `landed=${location.pathname}`)
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+    return createElement('div', { id: 'landed' }, `landed=${location.pathname}${from ? ` from=${from}` : ''}`)
 }
 
 async function freshPage() {
@@ -80,7 +81,7 @@ async function freshPage() {
     return mod.default as ComponentType
 }
 
-function renderPage(Page: ComponentType, initialEntry = '/login') {
+function renderPage(Page: ComponentType, initialEntry: string | { pathname: string; search?: string; state?: unknown } = '/login') {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root: Root = createRoot(container)
@@ -541,6 +542,21 @@ describe('LoginPage driver surface in Hindi', () => {
         const { container, root } = renderPage(Page, '/login?mode=office')
         await flush()
         expect(container.querySelector('[data-testid="language-toggle"]')).toBeNull()
+        root.unmount()
+    })
+})
+
+// AUTH-10: the return path survives the trip from login to signup and to the OTP screen.
+describe('LoginPage keeps the return path (AUTH-10)', () => {
+    it('Create Account carries the invite path to signup', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, { pathname: '/login', state: { from: { pathname: '/invite/abc' } } })
+        await flush()
+        const link = [...container.querySelectorAll('a')].find((a) => a.textContent?.includes('Create Account')) as HTMLAnchorElement
+        expect(link).toBeTruthy()
+        await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+        expect(container.textContent).toContain('landed=/signup from=/invite/abc')
         root.unmount()
     })
 })

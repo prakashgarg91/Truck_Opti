@@ -62,7 +62,10 @@ function capabilities(toggles: MethodToggles = {}) {
 
 const Landed = () => {
     const location = useLocation()
-    return createElement('div', { id: 'landed' }, `landed=${location.pathname}`)
+    const st = location.state as { from?: { pathname?: string }; returnTo?: string } | null
+    const from = st?.from?.pathname
+    const rt = st?.returnTo
+    return createElement('div', { id: 'landed' }, `landed=${location.pathname}${from ? ` from=${from}` : ''}${rt ? ` returnTo=${rt}` : ''}`)
 }
 
 async function freshPage() {
@@ -71,7 +74,7 @@ async function freshPage() {
     return mod.default as ComponentType
 }
 
-function renderPage(Page: ComponentType) {
+function renderPage(Page: ComponentType, initialEntry: string | { pathname: string; state?: unknown } = '/signup') {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root: Root = createRoot(container)
@@ -82,7 +85,7 @@ function renderPage(Page: ComponentType) {
                 { client: new QueryClient() },
                 createElement(
                     MemoryRouter,
-                    { initialEntries: ['/signup'] },
+                    { initialEntries: [initialEntry] },
                     createElement(
                         Routes,
                         null,
@@ -194,6 +197,61 @@ describe('SignupPage sends a signed-in user on (AUTH-6)', () => {
         const { container, root } = renderPage(Page)
         await act(async () => { await Promise.resolve() })
         expect(container.textContent).toContain('landed=/agency/dashboard')
+        root.unmount()
+    })
+})
+
+// AUTH-10: signup keeps the return path and points agencies and drivers to their own sign-up.
+describe('SignupPage keeps the return path and offers role sign-up (AUTH-10)', () => {
+    it('Log In carries the invite path back to login', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, { pathname: '/signup', state: { from: { pathname: '/invite/abc' } } })
+        await act(async () => { await Promise.resolve() })
+        const link = [...container.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Log In') as HTMLAnchorElement
+        await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+        expect(container.textContent).toContain('landed=/login from=/invite/abc')
+        root.unmount()
+    })
+
+    it('links to agency and driver registration', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page)
+        await act(async () => { await Promise.resolve() })
+        const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+        expect(hrefs).toContain('/agency/register')
+        expect(hrefs).toContain('/driver/register')
+        expect(container.textContent).toContain('Register your agency')
+        expect(container.textContent).toContain('Register as a driver')
+        root.unmount()
+    })
+
+    it('email OTP signup passes the return path to the OTP screen', async () => {
+        h.caps = capabilities({ email: true })
+        h.signUpWithEmail.mockResolvedValue(undefined)
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, { pathname: '/signup', state: { from: { pathname: '/invite/abc' } } })
+        await act(async () => { await Promise.resolve() })
+        const setValue = (input: HTMLInputElement, value: string) => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value)
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        const inputs = [...container.querySelectorAll('input')] as HTMLInputElement[]
+        const nameInput = inputs.find((i) => i.autocomplete === 'name')
+        const emailInput = inputs.find((i) => i.autocomplete === 'email') as HTMLInputElement
+        await act(async () => {
+            if (nameInput) setValue(nameInput, 'Asha Verma')
+            setValue(emailInput, 'asha@example.com')
+        })
+        const form = container.querySelector('form') as HTMLFormElement
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(container.textContent).toContain('landed=/otp')
+        expect(container.textContent).toContain('returnTo=/invite/abc')
         root.unmount()
     })
 })

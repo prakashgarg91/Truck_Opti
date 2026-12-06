@@ -269,7 +269,7 @@ export default function LoginPage() {
         icon: data.channel === 'email' ? '📧' : '📱',
         duration: 3000
       })
-      navigate('/otp', { state: { channel, contact, returnTo } })
+      navigate('/otp', { state: { channel, contact, returnTo, mode: surfaceMode === 'default' ? undefined : (surfaceMode === 'office' ? 'admin' : surfaceMode) } })
     },
     onError: (error: unknown) => {
       logger.error('[LoginPage] OTP error:', error)
@@ -780,7 +780,7 @@ export default function LoginPage() {
         <div className="mt-6 text-center animate-fade-in" style={{ animationDelay: '650ms' }}>
           <p className="text-slate-500 dark:text-slate-400">
             {surface.signupIntro}{' '}
-            <Link to={surface.signupHref} className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
+            <Link to={surface.signupHref} state={returnTo ? { from: { pathname: returnTo } } : undefined} className="text-primary-600 hover:text-primary-700 font-semibold hover:underline">
               {surface.signupAction}
             </Link>
           </p>
