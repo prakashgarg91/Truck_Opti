@@ -11,6 +11,8 @@
  *   - UI-shaped: the same signed-in user inserting the registration payload twice gets one row; the second insert
  *     fails with SQLSTATE 23505 and agency_profile_exists / driver_profile_exists.
  *   - Two different users each register once.
+ *   - A non-admin writing another account's row gets the RLS refusal, not a hint that the account has a profile;
+ *     an admin cannot add a second row either.
  *   - Rows with a NULL user_id are not restricted; re-pointing a row to a user who already has one is refused.
  *   - Existing duplicates are tolerated: they stay, can still be edited, and re-running the migration over them
  *     succeeds without creating the unique index or deleting any row.
@@ -205,15 +207,15 @@ async function main() {
     // Simulate hosted data from before this migration: drop the indexes, bypass the triggers, insert duplicates.
     await su('DROP INDEX public.transport_agencies_one_per_user')
     await su('DROP INDEX public.drivers_one_per_user')
-    await su('ALTER TABLE public.transport_agencies DISABLE TRIGGER trg_transport_agencies_one_per_user')
-    await su('ALTER TABLE public.drivers DISABLE TRIGGER trg_drivers_one_per_user')
+    await su('ALTER TABLE public.transport_agencies DISABLE TRIGGER trg_transport_agencies_unique_owner')
+    await su('ALTER TABLE public.drivers DISABLE TRIGGER trg_one_driver_per_user')
     const u = await createUser('op-dup')
     await su(AGENCY_INSERT, agencyPayload(u, 'op6a'))
     await su(AGENCY_INSERT, agencyPayload(u, 'op6b'))
     await su(DRIVER_INSERT, driverPayload(u, 'op6c'))
     await su(DRIVER_INSERT, driverPayload(u, 'op6d'))
-    await su('ALTER TABLE public.transport_agencies ENABLE TRIGGER trg_transport_agencies_one_per_user')
-    await su('ALTER TABLE public.drivers ENABLE TRIGGER trg_drivers_one_per_user')
+    await su('ALTER TABLE public.transport_agencies ENABLE TRIGGER trg_transport_agencies_unique_owner')
+    await su('ALTER TABLE public.drivers ENABLE TRIGGER trg_one_driver_per_user')
     const before = Number((await su('SELECT (SELECT count(*) FROM public.transport_agencies) + (SELECT count(*) FROM public.drivers) AS n')).rows[0].n)
 
     await actAsService()
@@ -230,6 +232,24 @@ async function main() {
     const err = await sqlstateOf(() => su(AGENCY_INSERT, agencyPayload(u, 'op6e')))
     expect(err && err.code === '23505', `third insert: ${JSON.stringify(err)}`)
     expect((await count('transport_agencies', u)) === 2 && (await count('drivers', u)) === 2, 'duplicates kept')
+  })
+
+  await testCase('OP08. a non-admin writing a row for another account gets the RLS refusal, never driver_profile_exists', async () => {
+    const owner = await createUser('op-victim')
+    await su(DRIVER_INSERT, driverPayload(owner, 'op8a'))
+    const attacker = await createUser('op-attacker')
+    const err = await sqlstateOf(() => asUser(attacker, DRIVER_INSERT, driverPayload(owner, 'op8b')))
+    expect(err && err.code === '42501' && !/profile_exists/.test(err.message), `cross-account insert: ${JSON.stringify(err)}`)
+    expect((await count('drivers', owner)) === 1, 'row count changed')
+  })
+
+  await testCase('OP09. an admin cannot add a second driver row for an account that already has one', async () => {
+    const admin = await createUser('op-admin')
+    await su(`UPDATE public.users SET role = 'admin' WHERE id = $1`, [admin])
+    const owner = await createUser('op-owner9')
+    await su(DRIVER_INSERT, driverPayload(owner, 'op9a'))
+    const err = await sqlstateOf(() => asUser(admin, DRIVER_INSERT, driverPayload(owner, 'op9b')))
+    expect(err && err.code === '23505', `admin second row: ${JSON.stringify(err)}`)
   })
 
   await testCase('OP07. guard functions: SECURITY DEFINER, pinned search_path, no EXECUTE for anon or authenticated', async () => {

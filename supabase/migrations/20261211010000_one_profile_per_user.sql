@@ -20,6 +20,10 @@
 --      trigger alone is the guarantee; nothing is deleted or rewritten.
 --   Rows with a NULL user_id (unlinked drivers) are not restricted.
 --
+-- Trigger names sort after the existing row guards (trg_guard_driver_protected_columns,
+-- trg_transport_agencies_row_guard / _status_writes / _pan_number), so a forbidden column
+-- write is still refused with 42501 before the duplicate check answers 23505.
+--
 -- The trigger functions are SECURITY DEFINER so an existing row is seen even
 -- when RLS would hide it from the caller (for example a suspended agency). They
 -- read only rows of NEW.user_id, return nothing but an error, are not callable
@@ -37,6 +41,12 @@ BEGIN
     RETURN NEW;
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
+    RETURN NEW;
+  END IF;
+  -- Caller check: a signed-in non-admin writing a row for another account is refused by RLS
+  -- (WITH CHECK runs after BEFORE triggers). Do not answer first, so this trigger never tells
+  -- one user whether another account has a profile.
+  IF auth.uid() IS NOT NULL AND NEW.user_id IS DISTINCT FROM auth.uid() AND NOT public.is_admin_user() THEN
     RETURN NEW;
   END IF;
 
@@ -58,8 +68,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public.guard_one_agency_per_user() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS trg_transport_agencies_one_per_user ON public.transport_agencies;
-CREATE TRIGGER trg_transport_agencies_one_per_user
+DROP TRIGGER IF EXISTS trg_transport_agencies_unique_owner ON public.transport_agencies;
+CREATE TRIGGER trg_transport_agencies_unique_owner
   BEFORE INSERT OR UPDATE OF user_id ON public.transport_agencies
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_one_agency_per_user();
@@ -75,6 +85,12 @@ BEGIN
     RETURN NEW;
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
+    RETURN NEW;
+  END IF;
+  -- Caller check: a signed-in non-admin writing a row for another account is refused by RLS
+  -- (WITH CHECK runs after BEFORE triggers). Do not answer first, so this trigger never tells
+  -- one user whether another account has a profile.
+  IF auth.uid() IS NOT NULL AND NEW.user_id IS DISTINCT FROM auth.uid() AND NOT public.is_admin_user() THEN
     RETURN NEW;
   END IF;
 
@@ -96,8 +112,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public.guard_one_driver_per_user() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS trg_drivers_one_per_user ON public.drivers;
-CREATE TRIGGER trg_drivers_one_per_user
+DROP TRIGGER IF EXISTS trg_one_driver_per_user ON public.drivers;
+CREATE TRIGGER trg_one_driver_per_user
   BEFORE INSERT OR UPDATE OF user_id ON public.drivers
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_one_driver_per_user();
