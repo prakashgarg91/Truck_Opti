@@ -877,6 +877,16 @@ describe('customerSupabaseApi', () => {
                 .rejects.toThrow('This job offer has expired.')
         })
 
+        it('tells the driver when another driver already took the shipment (BOOK-3)', async () => {
+            rpcMock.mockResolvedValue({
+                data: null,
+                error: { message: 'This shipment has already been accepted by another driver.' },
+            })
+
+            await expect(driverDashboardApi.respondToJobOffer('offer_1', true))
+                .rejects.toThrow('Another driver has already accepted this shipment.')
+        })
+
         it('never surfaces unmapped provider error internals', async () => {
             rpcMock.mockResolvedValue({
                 data: null,

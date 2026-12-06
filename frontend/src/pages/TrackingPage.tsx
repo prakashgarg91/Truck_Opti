@@ -330,8 +330,18 @@ export default function TrackingPage() {
     setPendingCancel(null)
     setUpdatingStatus(shipment.id)
     try {
-      await shipmentsSupabaseApi.updateStatus(shipment.id, 'cancelled')
+      const result = await shipmentsSupabaseApi.cancel(shipment.id)
       queryClient.invalidateQueries({ queryKey: ['shipments'] })
+      if (!result.ok) {
+        toast.error(
+          result.error === 'trip_started'
+            ? 'The driver has already started this trip, so it can no longer be cancelled.'
+            : result.error === 'already_delivered'
+              ? 'This shipment has already been delivered.'
+              : 'Failed to cancel shipment'
+        )
+        return
+      }
       setSelectedId(null)
       toast.success('Shipment cancelled')
     } catch (err: unknown) {
@@ -655,7 +665,7 @@ export default function TrackingPage() {
                             {'Invoice'}
                           </button>
                         </div>
-                        {(s.status === 'pending' || s.status === 'in_transit') && (
+                        {s.status === 'pending' && (
                           <button
                             onClick={(e) => { e.stopPropagation(); handleCancelShipment(s) }}
                             disabled={updatingStatus === s.id}

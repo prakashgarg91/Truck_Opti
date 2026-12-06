@@ -3091,6 +3091,9 @@ isOneToOne: false
 "agency_vehicle_set_payload":
 { Args: { "p_expected_version": number,"p_payload_kg": number,"p_vehicle_id": string }; Returns: Json
                            },
+"cancel_shipment":
+{ Args: { "p_shipment_id": string }; Returns: Json
+                           },
           }
           Enums: {
             [_ in never]: never

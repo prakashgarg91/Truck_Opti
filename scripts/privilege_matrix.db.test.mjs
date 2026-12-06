@@ -76,6 +76,10 @@ const AUTHENTICATED_RPC = [
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
+  // customer shipment lifecycle (20261210040000-20261210043000), each caller-bound through auth.uid():
+  // booking dispatch and cancel (shipment owner or admin), tracking reader (owner or admin), and the
+  // driver's own trip step (offer's driver.user_id = auth.uid(), or admin)
+  'dispatch_job_to_drivers', 'cancel_shipment', 'get_shipment_job_offer_tracking', 'persist_driver_job_offer_progress',
   // driver app: the delivery proof of an assigned trip, caller-bound (drivers.user_id = auth.uid()); never the code (20261208050000)
   'agency_driver_consignment_for_job', 'agency_driver_consignment_deliver',
   // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,
@@ -155,6 +159,8 @@ const TRIGGER_FN = [
   'admin_sensitive_reveals_block_mutation', // P1-5 audit table append-only guard (20261204020000)
   'driver_trip_location_consent_audit_fn', // consent audit trigger (20261205040000)
   'agency_messaging_consents_guard', // messaging consent append-only guard (20261206030000)
+  'propagate_trip_delivery_status', // trip step -> shipment / agency job status and driver fields (20261210042000)
+  'close_offers_on_shipment_cancel', // shipment cancel closes its offers, refuses a started trip (20261210041000)
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
 ]

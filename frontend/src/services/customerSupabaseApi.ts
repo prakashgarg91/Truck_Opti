@@ -711,6 +711,7 @@ const JOB_OFFER_RESPONSE_ERROR_MESSAGES: Readonly<Record<string, string>> = Obje
     'Job offer has already been declined': 'This job offer was already declined.',
     'Job offer is no longer available': 'This job offer is no longer available.',
     'Driver already has an active trip': 'You already have an active trip. Complete it before accepting a new one.',
+    'This shipment has already been accepted by another driver.': 'Another driver has already accepted this shipment.',
 })
 
 function resolveJobOfferResponseMessage(error: unknown): string {

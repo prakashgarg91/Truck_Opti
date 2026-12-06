@@ -12,6 +12,7 @@ import {
   resolveJobProgressFailureMessage,
   JOB_PROGRESS_RESULT_OTP_INCORRECT,
   JOB_PROGRESS_RESULT_OTP_LOCKED,
+  JOB_PROGRESS_RESULT_SHIPMENT_CANCELLED,
   persistDriverJobProgressRpc,
   type JobProgressResult,
 } from '../services/driverTripProgress'
@@ -512,6 +513,12 @@ export default function DriverTripPage() {
   /** Shows the bounded server rejection and returns the user to the OTP step. */
   const handleProgressRejection = (result: JobProgressResult | null, otpStep: TripStep) => {
     toast.error(resolveJobProgressFailureMessage(result))
+    if (result?.result_code === JOB_PROGRESS_RESULT_SHIPMENT_CANCELLED) {
+      // The server closed this offer and freed the driver; leave the trip screen.
+      setDriver(current => current ? { ...current, active_job_id: null } : current)
+      navigate('/driver/dashboard')
+      return
+    }
     if (
       result?.result_code === JOB_PROGRESS_RESULT_OTP_INCORRECT ||
       result?.result_code === JOB_PROGRESS_RESULT_OTP_LOCKED

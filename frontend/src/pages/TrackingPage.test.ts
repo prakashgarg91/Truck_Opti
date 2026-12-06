@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
     getAll: vi.fn(),
     updateStatus: vi.fn(),
+    cancel: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -25,7 +26,7 @@ vi.mock('../services/tripPhotoUrl', () => ({ resolveTripPhotoUrl: vi.fn(async ()
 vi.mock('../stores/languageStore', () => ({ useLanguageStore: () => ({ language: 'en' }) }))
 vi.mock('../lib/supabase', () => ({ supabase: { removeChannel: vi.fn(), channel: vi.fn() }, isSupabaseConfigured: false }))
 vi.mock('../services/supabaseApi', () => ({
-    shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus },
+    shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus, cancel: h.cancel },
     customerTrackingApi: { getActiveOfferDrivers: vi.fn(async () => []) },
     notificationsSupabaseApi: { getAll: vi.fn(async () => []) },
     saleOrdersSupabaseApi: { getAll: vi.fn(async () => []) },
@@ -96,6 +97,7 @@ describe('TrackingPage resilience and accessibility', () => {
         vi.clearAllMocks()
         h.getAll.mockResolvedValue([pendingRow()])
         h.updateStatus.mockResolvedValue(undefined)
+        h.cancel.mockResolvedValue({ ok: true, state: 'cancelled' })
     })
 
     it('shows a loading status while shipments are fetched, not the empty state', async () => {
@@ -153,8 +155,37 @@ describe('TrackingPage resilience and accessibility', () => {
 
         await click(buttonByText('Cancel Shipment')!)
         await click(buttonByText('Cancel shipment')!)
-        expect(h.updateStatus).toHaveBeenCalledWith('ship-1', 'cancelled')
+        // BOOK-4: cancel goes through the server command that also closes the driver offers,
+        // never a direct status write.
+        expect(h.cancel).toHaveBeenCalledWith('ship-1')
+        expect(h.updateStatus).not.toHaveBeenCalled()
+        expect(h.toastSuccess).toHaveBeenCalledWith('Shipment cancelled')
         expect(container!.querySelector('[role="alertdialog"]')).toBeNull()
         nativeConfirm.mockRestore()
+    })
+
+    it('a cancel refused because the trip started says so and does not claim success', async () => {
+        h.cancel.mockResolvedValue({ ok: false, error: 'trip_started' })
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Cancel Shipment')!)
+        await click(buttonByText('Cancel shipment')!)
+        expect(h.cancel).toHaveBeenCalledWith('ship-1')
+        expect(h.toastSuccess).not.toHaveBeenCalled()
+        expect(h.toastError).toHaveBeenCalledWith('The driver has already started this trip, so it can no longer be cancelled.')
+    })
+
+    it('an in-transit shipment offers no Cancel Shipment button', async () => {
+        h.getAll.mockResolvedValue([pendingRow({ status: 'in_transit' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        expect(buttonByText('View Details')).toBeDefined()
+        expect(buttonByText('Cancel Shipment')).toBeUndefined()
     })
 })
