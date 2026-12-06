@@ -123,6 +123,19 @@ describe('DriverInvitationsPanel', () => {
         expect(q('input[name="driver-phone"]')?.getAttribute('aria-invalid')).toBe('true')
     })
 
+    it.each([
+        ['09876543212', '+919876543212'],
+        ['919876543213', '+919876543213'],
+        ['+91 98765-43214', '+919876543214'],
+    ])('stores %s as the E.164 number %s that the driver profile matches (AUTH-1)', async (typed, stored) => {
+        h.create.mockResolvedValue({ ok: true, state: 'created', token: 'DRV-CODE-E164', invitation: { ...PENDING, id: 'di-e164' } })
+        await mountPanel()
+        await click(buttons(/Invite driver/)[0])
+        await type(q('input[name="driver-phone"]') as HTMLInputElement, typed)
+        await click(buttons(/Create invitation/)[0])
+        expect(h.create.mock.calls[0][0].phone).toBe(stored)
+    })
+
     it('normalises a 10-digit Indian mobile to +91, shows the code once and never lists it', async () => {
         h.create.mockResolvedValue({ ok: true, state: 'created', token: 'DRV-CODE-9X8Y', invitation: { ...PENDING, id: 'di-3' } })
         await mountPanel()

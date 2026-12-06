@@ -6,6 +6,7 @@ import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { agencyDriverInvitationApi, type DriverInvitationRow } from '../services/agencyOrganizationApi'
 import { buildInviteLink } from '../services/agencyInvitesApi'
+import { normaliseIndianPhone } from '../lib/whatsappLink'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from './billing/BillingGate'
@@ -19,12 +20,14 @@ const FOCUS_RING =
 
 const PHONE_ERROR = 'Driver phone is invalid.'
 
-/** 10-digit Indian mobile -> +91...; otherwise digits with optional leading +, 10-15 long. */
+/**
+ * E.164, the same shape driver registration stores (AUTH-1): a 10-digit Indian mobile, with or without a leading
+ * 0 or 91, becomes +91XXXXXXXXXX. Other numbers must carry their country code. The server CHECK also needs 10-15
+ * digits, so shorter E.164 numbers are refused here.
+ */
 function normalisePhone(raw: string): string | null {
-  const compact = raw.replace(/[\s-]/g, '')
-  if (/^[6-9][0-9]{9}$/.test(compact)) return `+91${compact}`
-  if (/^\+?[0-9]{10,15}$/.test(compact)) return compact.startsWith('+') ? compact : `+${compact}`
-  return null
+  const e164 = normaliseIndianPhone(raw)
+  return e164 && /^\+[0-9]{10,15}$/.test(e164) ? e164 : null
 }
 
 function displayPhone(phone: string): string {
