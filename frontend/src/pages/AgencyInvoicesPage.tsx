@@ -301,6 +301,9 @@ export default function AgencyInvoicesPage() {
 
   // GST treatment for the chosen client (issue #71). No GSTIN on the client means no GST on its lines.
   const gstConfirmed = gst?.confirmed === true
+  // MONEY-3: an agency with no GSTIN may not charge GST itself; the server refuses forward charge for it.
+  const agencyRegistered = Boolean(gst?.gstin?.trim())
+  const forwardWithoutGstin = gst !== null && !agencyRegistered && (gst.treatment === 'forward_5_no_itc' || gst.treatment === 'forward_18_itc')
   const selectedClient = clients.find((c) => c.id === clientId) ?? null
   const gstPlan: GstPlan | null = useMemo(() => {
     if (!gst) return null
@@ -335,6 +338,8 @@ export default function AgencyInvoicesPage() {
       ? 'Loading your GST treatment…'
       : !gstConfirmed
         ? 'Confirm your GST treatment before issuing. You can keep filling in this form.'
+      : forwardWithoutGstin
+        ? 'Your agency has no GSTIN, so it cannot charge GST. Change the GST treatment to reverse charge, or add your GSTIN.'
       : !clientId
       ? 'Choose the client to bill.'
       : !linesValid
@@ -695,6 +700,7 @@ export default function AgencyInvoicesPage() {
         current={gst}
         onClose={() => setGstDialogOpen(false)}
         onSave={handleSaveGst}
+        agencyRegistered={gst === null ? true : agencyRegistered}
       />
 
       {limitInfo && <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />}

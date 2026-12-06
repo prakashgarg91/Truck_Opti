@@ -632,6 +632,45 @@ describe('AgencyInvoicesPage consignment link', () => {
     })
 })
 
+describe('AgencyInvoicesPage agency with no GSTIN (MONEY-3)', () => {
+    const UNREGISTERED = { ...GST_CONFIRMED, gstin: null }
+
+    it('offers only reverse charge in the GST dialog and says why', async () => {
+        h.getGstSettings.mockResolvedValue({ ...UNREGISTERED, treatment: 'rcm_5', confirmed: false, confirmedAt: null })
+        await mountPage()
+        await click(button(/Review GST treatment/)!)
+        const values = Array.from(document.querySelectorAll('input[name="gst-treatment"]')).map((r) => (r as HTMLInputElement).value)
+        expect(values).toEqual(['rcm_5'])
+        expect(q('[data-testid="gst-forward-needs-gstin"]')?.textContent).toContain('GSTIN')
+    })
+
+    it('pre-selects reverse charge when a forward treatment was confirmed without a GSTIN', async () => {
+        h.getGstSettings.mockResolvedValue(UNREGISTERED)
+        await mountPage()
+        await click(button(/New invoice/)!)
+        await click(button(/Change GST treatment/)!)
+        expect((q('input[name="gst-treatment"]:checked') as HTMLInputElement | null)?.value).toBe('rcm_5')
+    })
+
+    it('blocks Issue while the confirmed treatment charges GST and the agency has no GSTIN', async () => {
+        h.getGstSettings.mockResolvedValue(UNREGISTERED)
+        await mountPage()
+        await fillValidForm()
+        expect(button(/^Issue invoice/)!.disabled).toBe(true)
+        expect(text()).toContain('Your agency has no GSTIN')
+        await submit(q('[data-testid="invoice-form"]')!)
+        expect(h.issueInvoice).not.toHaveBeenCalled()
+    })
+
+    it('a registered agency still sees all three treatments', async () => {
+        h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, confirmed: false, confirmedAt: null })
+        await mountPage()
+        await click(button(/Review GST treatment/)!)
+        expect(document.querySelectorAll('input[name="gst-treatment"]').length).toBe(3)
+        expect(q('[data-testid="gst-forward-needs-gstin"]')).toBeNull()
+    })
+})
+
 describe('AgencyInvoicesPage printed invoice (MONEY-5)', () => {
     const PRINTABLE = {
         supplier_gstin: '27ABCDE1234F1Z5', recipient_gstin: '07ABCDE1234F1Z5', recipient_gstin_recorded: true,

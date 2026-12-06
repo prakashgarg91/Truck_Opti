@@ -361,6 +361,10 @@ describe('agencyInvoicesApi GST treatment (issue #71)', () => {
     })
 
     it('maps a typed refusal and an unknown one', async () => {
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'gstin_required_for_forward_charge' }, error: null })
+        const noGstin = await agencyInvoicesApi.confirmGstTreatment({ treatment: 'forward_18_itc', sacCode: '9965' })
+        expect(noGstin.ok === false && noGstin.error).toBe('gstin_required_for_forward_charge')
+        expect(noGstin.ok === false && noGstin.message).toContain('GSTIN')
         rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'invalid_sac_code' }, error: null })
         expect(await agencyInvoicesApi.confirmGstTreatment({ treatment: 'rcm_5', sacCode: '1' })).toEqual({
             ok: false, error: 'invalid_sac_code', message: 'The SAC code must be 4 to 8 digits.',
@@ -373,6 +377,7 @@ describe('agencyInvoicesApi GST treatment (issue #71)', () => {
 
     it('carries the not-confirmed refusal of issue with its plain message', () => {
         expect(ISSUE_ERROR_MESSAGES.gst_treatment_not_confirmed).toContain('Confirm your GST treatment')
+        expect(ISSUE_ERROR_MESSAGES.gstin_required_for_forward_charge).toContain('GSTIN')
     })
 })
 

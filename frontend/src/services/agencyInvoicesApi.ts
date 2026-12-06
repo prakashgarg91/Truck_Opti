@@ -168,6 +168,7 @@ export interface LineProblem {
 
 export type IssueErrorCode =
     | 'gst_treatment_not_confirmed'
+    | 'gstin_required_for_forward_charge'
     | 'idempotency_key_required'
     | 'idempotency_key_reused'
     | 'no_lines'
@@ -239,6 +240,8 @@ export type CancelResult =
 export const ISSUE_ERROR_MESSAGES: Readonly<Record<Exclude<IssueErrorCode, 'unknown'>, string>> = Object.freeze({
     gst_treatment_not_confirmed:
         'Confirm your GST treatment before issuing an invoice. Nothing was saved. Your entries are still on this screen.',
+    gstin_required_for_forward_charge:
+        'Your agency has no GSTIN, so it cannot charge GST. Change the GST treatment to reverse charge, or add your GSTIN. Nothing was saved.',
     idempotency_key_required: 'This request could not be identified. Reload the page and try again.',
     idempotency_key_reused: 'This request was already used for a different invoice. Review the form and issue it again.',
     no_lines: 'Add at least one line item before issuing the invoice.',
@@ -276,13 +279,14 @@ export const CANCEL_ERROR_MESSAGES: Readonly<Record<Exclude<CancelErrorCode, 'un
     has_payments: 'This invoice has recorded payments, so it cannot be cancelled.',
 })
 
-export type GstConfirmErrorCode = 'invalid_treatment' | 'invalid_sac_code' | 'unknown'
+export type GstConfirmErrorCode = 'invalid_treatment' | 'invalid_sac_code' | 'gstin_required_for_forward_charge' | 'unknown'
 
 export type GstConfirmResult = { ok: true; confirmed: GstConfirmed } | { ok: false; error: GstConfirmErrorCode; message: string }
 
 export const GST_CONFIRM_ERROR_MESSAGES: Readonly<Record<Exclude<GstConfirmErrorCode, 'unknown'>, string>> = Object.freeze({
     invalid_treatment: 'Choose one of the three GST treatments.',
     invalid_sac_code: 'The SAC code must be 4 to 8 digits.',
+    gstin_required_for_forward_charge: 'Only a GST-registered agency can charge GST itself. Add your GSTIN first, or choose reverse charge.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */

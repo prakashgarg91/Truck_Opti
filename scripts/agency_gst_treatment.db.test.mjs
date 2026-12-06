@@ -302,6 +302,49 @@ async function main() {
     expect(b.ok === true && b.address === null && b.pincode === null, `agency B must not see A's address: ${JSON.stringify(b)}`)
   })
 
+  // MONEY-3: an agency with no GSTIN may not collect GST (s.32 CGST Act). Forward charge is refused on confirm and on
+  // issue; reverse charge (the client pays the tax) stays open to it.
+  const ownerC = await createUser('gst-owner-c')
+  const agencyC = await createAgency(ownerC, 'Gst C')
+  await su(`UPDATE public.transport_agencies SET gstin = NULL WHERE id = $1`, [agencyC])
+  const clientC = await seedClient(agencyC, 'Unreg Agency Client')
+
+  await testCase('G14. MONEY-3: an agency with no GSTIN cannot confirm a forward-charge treatment', async () => {
+    for (const treatment of ['forward_5_no_itc', 'forward_18_itc']) {
+      const r = (await asUser(ownerC, `SELECT public.agency_gst_treatment_confirm($1, '9965') AS r`, [treatment])).rows[0].r
+      expect(r.ok === false && r.error === 'gstin_required_for_forward_charge', `${treatment}: ${JSON.stringify(r)}`)
+    }
+    const g = await gstOf(agencyC)
+    expect(g.gst_treatment_confirmed_at === null, `a refused confirm must not stamp: ${JSON.stringify(g)}`)
+    await su(`UPDATE public.transport_agencies SET gstin = '   ' WHERE id = $1`, [agencyC])
+    const blank = (await asUser(ownerC, `SELECT public.agency_gst_treatment_confirm('forward_18_itc', '9965') AS r`)).rows[0].r
+    expect(blank.ok === false && blank.error === 'gstin_required_for_forward_charge', `blank GSTIN: ${JSON.stringify(blank)}`)
+    await su(`UPDATE public.transport_agencies SET gstin = NULL WHERE id = $1`, [agencyC])
+  })
+
+  await testCase('G15. MONEY-3: reverse charge is still confirmed by an agency with no GSTIN', async () => {
+    const r = (await asUser(ownerC, `SELECT public.agency_gst_treatment_confirm('rcm_5', '9965') AS r`)).rows[0].r
+    expect(r.ok === true && r.gst_treatment === 'rcm_5', JSON.stringify(r))
+  })
+
+  await testCase('G16. MONEY-3: a forward-charge invoice from an agency with no GSTIN is refused before a number is used', async () => {
+    // A forward treatment confirmed earlier (or a GSTIN removed after confirming) must not reach an invoice.
+    await su(`UPDATE public.transport_agencies SET gst_treatment = 'forward_18_itc' WHERE id = $1`, [agencyC])
+    const before = await invoiceCount(agencyC)
+    const r = await issueAs(ownerC, clientC, 'gst-k-unreg-fwd', 18, false)
+    expect(r.ok === false && r.error === 'gstin_required_for_forward_charge', JSON.stringify(r))
+    expect((await invoiceCount(agencyC)) === before, 'no invoice row may be written')
+    expect((await sequenceRows(agencyC)) === 0, 'no invoice number may be consumed')
+  })
+
+  await testCase('G17. MONEY-3: with reverse charge the same agency issues, and no tax is charged', async () => {
+    await su(`UPDATE public.transport_agencies SET gst_treatment = 'rcm_5' WHERE id = $1`, [agencyC])
+    const r = await issueAs(ownerC, clientC, 'gst-k-unreg-rcm', 5, true)
+    expect(r.ok === true, JSON.stringify(r))
+    const inv = await suOne(`SELECT supplier_gstin, cgst_paise, sgst_paise, igst_paise FROM public.agency_invoices WHERE id = $1`, [r.invoice_id])
+    expect(inv.supplier_gstin === null && Number(inv.cgst_paise) + Number(inv.sgst_paise) + Number(inv.igst_paise) === 0, JSON.stringify(inv))
+  })
+
   const failed = results.filter((r) => !r.pass)
   console.log(`\n${results.length - failed.length}/${results.length} passed`)
   process.exit(failed.length === 0 ? 0 : 1)
