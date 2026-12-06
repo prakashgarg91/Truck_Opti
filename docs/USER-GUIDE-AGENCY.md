@@ -97,9 +97,11 @@ TruckOpti never holds or moves freight money. Clients pay your own account. This
 4. Or, under **Delivered GRs ready to invoice**, press **Create invoice from consignment**.
 5. **Record payment** takes the amount, method (UPI, Bank transfer, Cash or Cheque), optional reference and date. Nothing is charged.
 6. For a UPI link, enter your UPI ID and payee name, then **Copy pay link** or **Open in UPI app**.
-7. **Cancel invoice** works only while no payment is recorded. Enter a reason, then press **Confirm cancel invoice**.
+7. **Cancel invoice** works only when no payment is left on the invoice. If a payment was recorded by mistake, reverse it first (below). Enter a reason, then press **Confirm cancel invoice**.
 
-**TDS on payments (note):** a payment can carry the TDS the client deducted, recorded with the cash it arrived with. The stored TDS then shows as "As recorded on payments" on the Tally export. A settlement of TDS alone, with zero cash, cannot be recorded yet. To correct a payment entry, record a new payment row; the original stays in the ledger.
+**TDS on payments (note):** a payment can carry the TDS the client deducted, recorded with the cash it arrived with. The stored TDS then shows as "As recorded on payments" on the Tally export. A settlement of TDS alone, with zero cash, cannot be recorded yet.
+
+**Reversing a wrong payment (owner or finance):** if a payment was recorded twice, on the wrong invoice or with the wrong amount, press **Reverse** next to it, enter the reason and press **Confirm reverse**. The original entry stays in the list, crossed out and marked **Reversed**. A reversal entry for the same amount (and the same TDS) is added with your reason. The invoice's amount received and its status go back as if the payment had not been recorded. Then record the correct payment, if there is one. A payment can be reversed once, and a reversal cannot itself be reversed. The same **Reverse** action is on the Payables page for vendor payments and for driver advance recoveries.
 
 **GST treatment (confirm once, owner or finance):** choose how GST applies to your goods transport services. SAC 9965 is the default code.
 - **5% under reverse charge** (pre-selected): your client pays the GST. The invoice shows no GST and states that the tax is payable by the recipient.
@@ -173,7 +175,7 @@ The bottom bar has Home, Fleet, Drivers, Jobs and Earnings. **More** holds the o
 | "Some order references already exist... Nothing was imported." | Change the references or remove those rows. |
 | "Some lines were rejected by the server. Nothing was imported." | Fix the lines and upload again. |
 | "This order is in an approved load plan. Cancel the plan first." | Cancel the plan, then the order. |
-| "This invoice has recorded payments, so it cannot be cancelled." | Keep the invoice. |
+| "This invoice has payments that are not reversed, so it cannot be cancelled." | Keep the invoice, or reverse the wrong payment first (section 10). |
 | "This invoice changed since you opened it. Reload to continue." | Reload and try again. |
 
 ## 18. Getting help

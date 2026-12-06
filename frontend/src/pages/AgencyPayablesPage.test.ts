@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   listEmployedDrivers: vi.fn(),
   recordPayment: vi.fn(),
   createBill: vi.fn(),
+  reversePayment: vi.fn(),
+  reverseRecovery: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }))
@@ -40,6 +42,8 @@ vi.mock('../services/agencyPayablesApi', async () => {
       giveAdvance: vi.fn(),
       recoverAdvance: vi.fn(),
       cancelAdvance: vi.fn(),
+      reversePayment: h.reversePayment,
+      reverseRecovery: h.reverseRecovery,
     },
   }
 })
@@ -201,6 +205,86 @@ describe('AgencyPayablesPage', () => {
     await click(button(/record payment/i))
     expect(text()).toContain(info!.message)
     expect(q('#payables-panel-payments [role="alert"]')).toBeNull()
+    expect(h.toastSuccess).not.toHaveBeenCalled()
+  })
+})
+
+describe('AgencyPayablesPage reversals (MONEY-4)', () => {
+  const PAYMENT = { id: 'p-1', bill_id: 'b-1', amount_paise: 200000, paid_on: '2026-11-05', mode: 'bank', reference: 'UTR1', created_at: '2026-11-05T00:00:00Z', reverses_payment_id: null, reversal_reason: null }
+  const CONTRA = { ...PAYMENT, id: 'p-2', amount_paise: -200000, reverses_payment_id: 'p-1', reversal_reason: 'Paid the wrong bill', created_at: '2026-11-06T00:00:00Z' }
+  const ADVANCE = { id: 'a-1', driver_id: 'd-1', amount_paise: 50000, given_on: '2026-11-01', reason: 'Fuel', status: 'open', recovered_paise: 20000, created_at: '2026-11-01T00:00:00Z' }
+  const RECOVERY = { id: 'r-1', advance_id: 'a-1', amount_paise: 20000, recovered_on: '2026-11-03', note: null, created_at: '2026-11-03T00:00:00Z', reverses_recovery_id: null, reversal_reason: null }
+  const tab = (i: number) => (container as HTMLElement).querySelectorAll('[role="tab"]')[i]
+
+  async function reverseWith(id: string, reason: string) {
+    await click(button(/^Reverse$/))
+    await act(async () => {
+      const el = q(`#reverse-reason-${id}`) as HTMLTextAreaElement
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(el, reason)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(button(/Confirm reverse/))
+  }
+
+  it('reverses a vendor payment with a reason and reloads the ledger', async () => {
+    h.listBills.mockResolvedValue([{ ...BILL, paid_paise: 200000, status: 'part_paid' }])
+    h.listPayments.mockResolvedValue([PAYMENT])
+    h.reversePayment.mockResolvedValue({ ok: true, paymentId: 'p-2', billStatus: 'open', balancePaise: 500000, replay: false })
+    await mount()
+    await click(tab(1))
+    const loads = h.listPayments.mock.calls.length
+    await reverseWith('p-1', 'Paid the wrong bill')
+    expect(h.reversePayment).toHaveBeenCalledWith({ paymentId: 'p-1', reason: 'Paid the wrong bill', idempotencyKey: expect.any(String) })
+    expect(h.toastSuccess).toHaveBeenCalledWith('Payment reversed')
+    expect(h.listPayments.mock.calls.length).toBe(loads + 1)
+  })
+
+  it('marks a reversed payment and its reversal row, offers Reverse on neither, and lets the bill be cancelled', async () => {
+    h.listPayments.mockResolvedValue([CONTRA, PAYMENT])
+    await mount()
+    expect(button(/^Cancel bill$/)).toBeDefined()
+    await click(tab(1))
+    const panel = q('#payables-panel-payments')?.textContent ?? ''
+    expect(panel).toContain('Reversed')
+    expect(panel).toContain('Reversal: Paid the wrong bill')
+    expect(panel).toContain('-₹2,000.00')
+    expect(button(/^Reverse$/)).toBeUndefined()
+  })
+
+  it('a bill with a payment that is not reversed cannot be cancelled', async () => {
+    h.listPayments.mockResolvedValue([PAYMENT])
+    await mount()
+    expect(button(/^Cancel bill$/)).toBeUndefined()
+  })
+
+  it('lists recoveries under driver advances and reverses one with a reason', async () => {
+    h.listAdvances.mockResolvedValue([ADVANCE])
+    h.listRecoveries.mockResolvedValue([RECOVERY])
+    h.listEmployedDrivers.mockResolvedValue([{ driverId: 'd-1', fullName: 'Asha Verma' }])
+    h.reverseRecovery.mockResolvedValue({ ok: true, recoveryId: 'r-2', advanceStatus: 'open', outstandingPaise: 50000, replay: false })
+    await mount()
+    await click(tab(2))
+    expect(q('[aria-label="Advance recoveries"]')?.textContent).toContain('Asha Verma')
+    await reverseWith('r-1', 'Typed twice')
+    expect(h.reverseRecovery).toHaveBeenCalledWith({ recoveryId: 'r-1', reason: 'Typed twice', idempotencyKey: expect.any(String) })
+    expect(h.toastSuccess).toHaveBeenCalledWith('Recovery reversed')
+  })
+
+  it('shows a refusal in place and the subscription prompt for a read-only plan', async () => {
+    h.listPayments.mockResolvedValue([PAYMENT])
+    h.reversePayment.mockResolvedValueOnce({ ok: false, error: 'already_reversed', message: 'This entry is already reversed.' })
+    await mount()
+    await click(tab(1))
+    await reverseWith('p-1', 'Wrong')
+    expect(q('#payables-panel-payments [role="alert"]')?.textContent).toContain('already reversed')
+    const info = parseSubscriptionError({
+      code: 'SB002',
+      message: 'SB002 SUBSCRIPTION',
+      details: JSON.stringify({ code: 'SB002', resource: 'settlement', limit: null, used: null, plan: 'starter', status: 'expired' }),
+    })
+    h.reversePayment.mockRejectedValueOnce(new SubscriptionLimitError(info!))
+    await click(button(/Confirm reverse/))
+    expect(text()).toContain(info!.message)
     expect(h.toastSuccess).not.toHaveBeenCalled()
   })
 })

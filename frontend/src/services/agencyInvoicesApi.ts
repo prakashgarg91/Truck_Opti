@@ -117,6 +117,10 @@ export interface InvoicePaymentRow {
     reference: string | null
     received_on: string
     created_at: string
+    /** Set on a reversal row (MONEY-4): the receipt this row cancels out. Its amounts are negative. */
+    reverses_payment_id: string | null
+    /** Why the receipt was reversed. Set only on a reversal row. */
+    reversal_reason: string | null
 }
 
 export interface InvoiceDetail {
@@ -193,6 +197,18 @@ export type PaymentErrorCode =
     | 'invalid_reference'
     | 'unknown'
 
+export type ReverseErrorCode =
+    | 'not_found'
+    | 'idempotency_key_required'
+    | 'idempotency_key_reused'
+    | 'reason_required'
+    | 'reason_too_long'
+    | 'cannot_reverse_reversal'
+    | 'already_reversed'
+    | 'invoice_cancelled'
+    | 'version_conflict'
+    | 'unknown'
+
 export type CancelErrorCode =
     | 'not_found'
     | 'already_cancelled'
@@ -227,6 +243,10 @@ export type IssueResult =
 export type PaymentResult =
     | { ok: true; paidPaise: number; status: InvoiceStatus; version: number; replay: boolean }
     | { ok: false; error: PaymentErrorCode; message: string; currentVersion?: number; outstandingPaise?: number }
+
+export type ReverseResult =
+    | { ok: true; paidPaise: number; status: InvoiceStatus; version: number; replay: boolean }
+    | { ok: false; error: ReverseErrorCode; message: string; currentVersion?: number }
 
 export type CancelResult =
     | { ok: true; version: number }
@@ -264,12 +284,24 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<Exclude<PaymentErrorCode, '
     invalid_reference: 'The reference can be at most 100 characters.',
 })
 
+export const REVERSE_ERROR_MESSAGES: Readonly<Record<Exclude<ReverseErrorCode, 'unknown'>, string>> = Object.freeze({
+    not_found: 'This payment could not be found. Reload the page.',
+    idempotency_key_required: 'This request could not be identified. Reload the page and try again.',
+    idempotency_key_reused: 'This request was already used for a different reversal. Reload the page and try again.',
+    reason_required: 'Enter a reason for the reversal.',
+    reason_too_long: 'The reason can be at most 300 characters.',
+    cannot_reverse_reversal: 'A reversal cannot be reversed. Record the payment again instead.',
+    already_reversed: 'This payment is already reversed.',
+    invoice_cancelled: 'This invoice is cancelled, so its payments cannot be changed.',
+    version_conflict: 'This invoice changed since you opened it. Reload to continue.',
+})
+
 export const CANCEL_ERROR_MESSAGES: Readonly<Record<Exclude<CancelErrorCode, 'unknown'>, string>> = Object.freeze({
     not_found: 'This invoice could not be found. Reload the page.',
     already_cancelled: 'This invoice is already cancelled.',
     reason_required: 'Enter a reason for cancelling (up to 300 characters).',
     version_conflict: 'This invoice changed since you opened it. Reload to continue.',
-    has_payments: 'This invoice has recorded payments, so it cannot be cancelled.',
+    has_payments: 'This invoice has payments that are not reversed, so it cannot be cancelled.',
 })
 
 export type GstConfirmErrorCode = 'invalid_treatment' | 'invalid_sac_code' | 'unknown'
@@ -329,6 +361,7 @@ function pick<T extends string>(raw: unknown, allowed: readonly T[]): T | null {
 const ISSUE_CODES = Object.keys(ISSUE_ERROR_MESSAGES) as Exclude<IssueErrorCode, 'unknown'>[]
 const PAYMENT_CODES = Object.keys(PAYMENT_ERROR_MESSAGES) as Exclude<PaymentErrorCode, 'unknown'>[]
 const CANCEL_CODES = Object.keys(CANCEL_ERROR_MESSAGES) as Exclude<CancelErrorCode, 'unknown'>[]
+const REVERSE_CODES = Object.keys(REVERSE_ERROR_MESSAGES) as Exclude<ReverseErrorCode, 'unknown'>[]
 const STATUSES: readonly InvoiceStatus[] = ['issued', 'partly_paid', 'paid', 'cancelled']
 
 function toProblems(raw: unknown): LineProblem[] {
@@ -411,7 +444,7 @@ const INVOICE_COLUMNS =
 const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
 const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
-const PAYMENT_COLUMNS = 'id,invoice_id,amount_paise,tds_paise,method,reference,received_on,created_at'
+const PAYMENT_COLUMNS = 'id,invoice_id,amount_paise,tds_paise,method,reference,received_on,created_at,reverses_payment_id,reversal_reason'
 
 export const agencyInvoicesApi = {
     /** The agency's GST treatment and GSTIN (owner or finance scope). Throws the fallback when it cannot be read. */
@@ -587,6 +620,38 @@ export const agencyInvoicesApi = {
             message: code ? PAYMENT_ERROR_MESSAGES[code] : fallback,
             ...(typeof envelope.current_version === 'number' ? { currentVersion: envelope.current_version } : {}),
             ...(typeof envelope.outstanding_paise === 'number' ? { outstandingPaise: envelope.outstanding_paise } : {}),
+        }
+    },
+
+    /**
+     * Reverses a wrongly recorded receipt (MONEY-4). The server adds a contra row with the same amounts negated and
+     * the reason; the original row stays. Finance scope only, like recording.
+     */
+    async reversePayment(input: { paymentId: string; expectedVersion: number; reason: string; idempotencyKey: string }): Promise<ReverseResult> {
+        const fallback = 'Failed to reverse payment'
+        const envelope = await callRpc(
+            'agency_invoice_payment_reverse',
+            {
+                p_payment_id: input.paymentId,
+                p_expected_version: input.expectedVersion,
+                p_reason: input.reason.trim(),
+                p_idempotency_key: input.idempotencyKey,
+            },
+            fallback
+        )
+        if (envelope.ok === true) {
+            const status = pick(envelope.status, STATUSES)
+            if (typeof envelope.paid_paise === 'number' && typeof envelope.version === 'number' && status) {
+                return { ok: true, paidPaise: envelope.paid_paise, status, version: envelope.version, replay: envelope.replay === true }
+            }
+            throw new UserFacingError(fallback)
+        }
+        const code = pick(envelope.error, REVERSE_CODES)
+        return {
+            ok: false,
+            error: code ?? 'unknown',
+            message: code ? REVERSE_ERROR_MESSAGES[code] : fallback,
+            ...(typeof envelope.current_version === 'number' ? { currentVersion: envelope.current_version } : {}),
         }
     },
 
