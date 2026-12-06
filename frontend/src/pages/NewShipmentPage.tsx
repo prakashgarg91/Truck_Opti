@@ -9,6 +9,7 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { generateShipmentId } from '../utils/shipmentId'
 import { useVehicleTypes } from '../lib/vehicleLabels'
+import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
 
 interface FormData {
   origin_city: string
@@ -72,6 +73,13 @@ export default function NewShipmentPage() {
       return
     }
 
+    // BOOK-15: the load must fit the chosen truck.
+    const overweight = weightProblem(formData.weight_kg, formData.vehicle_type)
+    if (overweight) {
+      toast.error(overweight)
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -123,6 +131,8 @@ export default function NewShipmentPage() {
       setIsSubmitting(false)
     }
   }
+
+  const weightIssue = formData.weight_kg > 0 ? weightProblem(formData.weight_kg, formData.vehicle_type) : null
 
   const updateField = (field: keyof FormData, value: string | number) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -445,9 +455,16 @@ export default function NewShipmentPage() {
               onChange={(e) => updateField('weight_kg', parseInt(e.target.value) || 0)}
               placeholder={'e.g., 2000'}
               min="1"
+              aria-describedby={weightIssue ? 'ship-weight-problem' : undefined}
+              aria-invalid={weightIssue ? true : undefined}
               className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent"
               required
             />
+            {weightIssue && (
+              <p id="ship-weight-problem" role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">
+                {weightIssue}
+              </p>
+            )}
           </div>
 
           {/* Pickup Date */}
@@ -460,7 +477,7 @@ export default function NewShipmentPage() {
               type="date"
               value={formData.pickup_date}
               onChange={(e) => updateField('pickup_date', e.target.value)}
-              min={new Date().toISOString().split('T')[0]}
+              min={localDateInputMin()}
               className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent"
               required
             />

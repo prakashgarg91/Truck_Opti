@@ -44,6 +44,7 @@ function fillRequiredFields() {
 }
 
 beforeEach(() => {
+    vi.clearAllMocks()
     api.createBooking.mockResolvedValue({ id: 'ship-uuid-1' })
     api.rpc.mockResolvedValue({ data: 3, error: null })
     api.updateEWayBill.mockResolvedValue(undefined)
@@ -115,4 +116,36 @@ describe('NewShipmentPage', () => {
         expect(screen.getByRole('button', { name: 'Book Now' })).toBeTruthy()
         expect(screen.queryByText('Booking Confirmed!')).toBeNull()
     })
+
+    it('refuses a weight above the chosen truck payload and suggests the next type up (BOOK-15)', async () => {
+        renderPage()
+        fillRequiredFields()
+        fireEvent.change(document.getElementById('ship-truck-type') as HTMLElement, { target: { value: 'tata_407' } })
+        fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '3000' } })
+
+        expect(screen.getByRole('alert').textContent).toBe(
+            'Tata 407 (2.5T) carries up to 2.5T. Choose Eicher 14ft (4T) or a bigger truck.'
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+            'Tata 407 (2.5T) carries up to 2.5T. Choose Eicher 14ft (4T) or a bigger truck.'
+        ))
+        expect(api.createBooking).not.toHaveBeenCalled()
+    })
+
+    it('the pickup date minimum is the local date, not the UTC date (BOOK-22)', () => {
+        // 01:30 IST on 7 Dec is still 6 Dec in UTC: the old toISOString() minimum allowed yesterday.
+        const previousTz = process.env.TZ
+        process.env.TZ = 'Asia/Kolkata'
+        vi.useFakeTimers({ toFake: ['Date'] })
+        try {
+            vi.setSystemTime(new Date('2026-12-06T20:00:00Z'))
+            renderPage()
+            expect(document.getElementById('ship-pickup-date')?.getAttribute('min')).toBe('2026-12-07')
+        } finally {
+            vi.useRealTimers()
+            process.env.TZ = previousTz
+        }
+    })
 })
+
