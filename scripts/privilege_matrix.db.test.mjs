@@ -167,6 +167,7 @@ const TRIGGER_FN = [
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
   'agency_load_plan_job_fill_fare', // OPS-7 plan job gets the load's freight (20261211032000)
+  'guard_one_agency_per_user', 'guard_one_driver_per_user', // AUTH-3 one profile per account (20261211010000)
 ]
 
 /** Internal, no grant to any API role at all. */

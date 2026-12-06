@@ -1,14 +1,19 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Building2, User, CreditCard, CheckCircle2,
   ChevronRight, ChevronLeft, ArrowLeft
 } from 'lucide-react'
 import { agencyRegistrationApi } from '../services/agencyPortalApi'
+import { BANK_ACCOUNT_PATTERN, INDIAN_MOBILE_PATTERN, PINCODE_PATTERN } from '../utils/validators'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
-import { storeAuthReturnTo } from '../utils/authReturnTo'
+import { isProfileAlreadyExistsError } from '../utils/profileAlreadyExists'
+
+// AUTH-2: the return path goes to login/signup as router state, never saved here, so a visitor
+// who leaves and later uses the plain Login link is not sent back to this page.
+const REGISTER_RETURN_STATE = { from: { pathname: '/agency/register' } }
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat',
@@ -61,10 +66,14 @@ export default function AgencyRegisterPage() {
   }, [])
 
   const navigate = useNavigate()
-  const { user, updateUser } = useAuthStore()
+  const { user, updateUser, isAgencyOwner } = useAuthStore()
   const [step, setStep] = useState(1)
   const [form, setForm] = useState<FormData>(INITIAL)
   const [submitting, setSubmitting] = useState(false)
+  // AUTH-3: one agency per account. A synchronous guard stops a double tap before React
+  // re-renders the disabled button; the database refuses any second row anyway.
+  const submittingRef = useRef(false)
+  const [alreadyRegistered, setAlreadyRegistered] = useState(user?.role === 'agency' && isAgencyOwner !== false)
 
   const set = (field: keyof FormData) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -85,12 +94,14 @@ export default function AgencyRegisterPage() {
     }
     if (step === 2) {
       if (!form.contact_name.trim()) { toast.error('Enter contact person name'); return false }
-      if (!/^\d{10}$/.test(form.contact_phone)) { toast.error('Enter a valid 10-digit phone'); return false }
+      if (!INDIAN_MOBILE_PATTERN.test(form.contact_phone.trim())) { toast.error('Enter a valid 10-digit phone'); return false }
       if (!form.city.trim()) { toast.error('Enter city'); return false }
       if (!form.state) { toast.error('Select state'); return false }
+      if (form.pincode.trim() && !PINCODE_PATTERN.test(form.pincode.trim())) { toast.error('Enter a valid 6-digit pincode'); return false }
     }
     if (step === 3) {
       if (!form.bank_account.trim()) { toast.error('Enter bank account number'); return false }
+      if (!BANK_ACCOUNT_PATTERN.test(form.bank_account.trim())) { toast.error('Enter a valid bank account number (9 to 18 digits)'); return false }
       if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.toUpperCase())) {
         toast.error('Enter a valid IFSC code (e.g. SBIN0001234)'); return false
       }
@@ -107,11 +118,12 @@ export default function AgencyRegisterPage() {
   const handleSubmit = async () => {
     if (!user?.id) {
       toast.error('Please log in before submitting your agency registration.')
-      storeAuthReturnTo('/agency/register')
-      navigate('/login?mode=agency')
+      navigate('/login?mode=agency', { state: REGISTER_RETURN_STATE })
       return
     }
 
+    if (submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
     try {
       await agencyRegistrationApi.register({
@@ -136,9 +148,15 @@ export default function AgencyRegisterPage() {
       updateUser({ role: 'agency' })
       setStep(4)
     } catch (err: unknown) {
+      if (isProfileAlreadyExistsError(err)) {
+        updateUser({ role: 'agency' })
+        setAlreadyRegistered(true)
+        return
+      }
       logger.error('[AgencyRegisterPage]', err)
       toast.error('Registration failed. Please try again.')
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
@@ -160,8 +178,7 @@ export default function AgencyRegisterPage() {
           </p>
           <button
             onClick={() => {
-              storeAuthReturnTo('/agency/register')
-              navigate('/signup')
+              navigate('/signup', { state: REGISTER_RETURN_STATE })
             }}
             className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold"
           >
@@ -169,12 +186,33 @@ export default function AgencyRegisterPage() {
           </button>
           <button
             onClick={() => {
-              storeAuthReturnTo('/agency/register')
-              navigate('/login?mode=agency')
+              navigate('/login?mode=agency', { state: REGISTER_RETURN_STATE })
             }}
             className="mt-3 w-full border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 py-3 rounded-xl font-semibold"
           >
             I Already Have A Login
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (alreadyRegistered && step !== 4) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-slate-900 dark:to-slate-800 flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 shadow-sm max-w-md w-full text-center">
+          <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 size={28} className="text-green-600 dark:text-green-400" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-3">Your agency is already registered</h1>
+          <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">
+            This account already has an agency. Open the agency portal to check its approval status.
+          </p>
+          <button
+            onClick={() => navigate('/agency/dashboard')}
+            className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold"
+          >
+            Open Agency Portal
           </button>
         </div>
       </div>

@@ -24,6 +24,8 @@ import {
 import toast from 'react-hot-toast'
 
 import { useAuthStore } from '../stores/authStore'
+import { useLanguageStore } from '../stores/languageStore'
+import LanguageToggle from '../components/LanguageToggle'
 import { getDocumentAccessUrl, getState, submit, uploadDocument } from '../services/driverKycApi'
 import {
   KYC_DOC_KINDS,
@@ -54,47 +56,61 @@ const KIND_ICONS: Record<KycDocKind, typeof Truck> = {
 
 const STATUS_PILL: Record<
   KycDocument['status'],
-  { label: string; className: string; Icon: typeof Clock; spin?: boolean }
+  { label: string; labelHi: string; className: string; Icon: typeof Clock; spin?: boolean }
 > = {
   pending: {
     label: 'Pending',
+    labelHi: 'बाकी',
     className: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
     Icon: Clock,
   },
   // Client-local transfer state — honest indeterminate wording, no invented percentage.
   uploading: {
     label: 'Uploading…',
+    labelHi: 'अपलोड हो रहा है…',
     className: 'bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300',
     Icon: Loader2,
     spin: true,
   },
   pending_review: {
     label: 'Pending review',
+    labelHi: 'जांच बाकी',
     className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
     Icon: Clock,
   },
   rejected: {
     label: 'Review Needed',
+    labelHi: 'फिर से देखें',
     className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
     Icon: AlertTriangle,
   },
   accepted: {
     label: 'Accepted',
+    labelHi: 'मंज़ूर',
     className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
     Icon: CheckCircle2,
   },
   error: {
     label: 'Upload failed',
+    labelHi: 'अपलोड नहीं हुआ',
     className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
     Icon: AlertTriangle,
   },
 }
 
 const KYC_TIPS = [
-  { Icon: Sun, label: 'Even lighting, no glare' },
-  { Icon: ScanLine, label: 'All 4 corners visible' },
-  { Icon: BadgeCheck, label: 'Original only (no copies)' },
+  { Icon: Sun, label: 'Even lighting, no glare', labelHi: 'रोशनी बराबर हो, चमक न हो' },
+  { Icon: ScanLine, label: 'All 4 corners visible', labelHi: 'चारों कोने दिखें' },
+  { Icon: BadgeCheck, label: 'Original only (no copies)', labelHi: 'सिर्फ़ असली (कॉपी नहीं)' },
 ]
+
+// AUTH-7: Hindi names for the four KYC documents, shown when the driver picks Hindi.
+const KYC_DOC_META_HI: Record<KycDocKind, { title: string; subtitle: string }> = {
+  rc_book: { title: 'RC बुक', subtitle: 'गाड़ी का रजिस्ट्रेशन' },
+  driving_license: { title: 'ड्राइविंग लाइसेंस', subtitle: 'कमर्शियल भारी वाहन' },
+  aadhaar: { title: 'आधार (आगे और पीछे)', subtitle: 'आगे और पीछे की तरफ़' },
+  truck_photo: { title: 'ट्रक की फ़ोटो', subtitle: 'आपकी गाड़ी' },
+}
 
 const KYC_UPLOAD_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
 
@@ -119,13 +135,14 @@ function formatSize(bytes: number | null): string {
 }
 
 function StatusPill({ doc }: { doc: KycDocument }) {
-  const { label, className, Icon, spin } = STATUS_PILL[doc.status]
+  const { t } = useLanguageStore()
+  const { label, labelHi, className, Icon, spin } = STATUS_PILL[doc.status]
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${className}`}
     >
       <Icon className={`h-3.5 w-3.5 ${spin ? 'animate-spin' : ''}`} aria-hidden />
-      {label}
+      {t(label, labelHi)}
     </span>
   )
 }
@@ -193,7 +210,8 @@ function DocumentCard({
   onFile: (kind: KycDocKind, file: File | undefined) => void
   onRetry: (kind: KycDocKind) => void
 }) {
-  const meta = KYC_DOC_META[doc.kind]
+  const { language } = useLanguageStore()
+  const meta = language === 'hi' ? { ...KYC_DOC_META[doc.kind], ...KYC_DOC_META_HI[doc.kind] } : KYC_DOC_META[doc.kind]
   const Icon = KIND_ICONS[doc.kind]
   const inputId = `kyc-upload-${doc.kind}`
   const canModify = !locked && !disabled
@@ -358,6 +376,7 @@ function isImageType(type: string | null): boolean {
 
 export default function DriverKycPage() {
   const { user } = useAuthStore()
+  const { t } = useLanguageStore()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   // Demo fixtures are a development/testing aid only; a production query
@@ -529,14 +548,14 @@ export default function DriverKycPage() {
     submit()
       .then((next) => {
         setState((s) => mergeServerState(s, next, KYC_DOC_KINDS))
-        toast.success('Submitted for verification')
+        toast.success(t('Submitted for verification', 'जांच के लिए भेज दिया'))
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : 'The submission failed. Please try again.'
         toast.error(message)
       })
       .finally(() => setSubmitting(false))
-  }, [isDemo, online, state, submitting])
+  }, [isDemo, online, state, submitting, t])
 
   const accepted = kycAcceptedCount(state)
   const percent = kycCompletionPercent(state)
@@ -573,7 +592,8 @@ export default function DriverKycPage() {
           >
             <ArrowLeft className="h-5 w-5" aria-hidden />
           </button>
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Documents &amp; KYC</h1>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">{t('Documents & KYC', 'दस्तावेज़ और KYC')}</h1>
+          <div className="ml-auto"><LanguageToggle /></div>
         </div>
 
         {!online && phase === 'ready' && (
@@ -588,10 +608,10 @@ export default function DriverKycPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 id="kyc-header-title" className="text-xl font-bold text-slate-900 dark:text-white">
-                Complete Your KYC
+                {t('Complete Your KYC', 'अपना KYC पूरा करें')}
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Verified by the TruckOpti team, usually within 24 hours
+                {t('Verified by the TruckOpti team, usually within 24 hours', 'TruckOpti टीम आमतौर पर 24 घंटे में जांच करती है')}
               </p>
               {driverRef && (
                 <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">
@@ -614,7 +634,7 @@ export default function DriverKycPage() {
           {phase === 'loading' && (
             <div className="mt-4 flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
               <Loader2 className="h-5 w-5 shrink-0 animate-spin text-slate-400" aria-hidden />
-              <p className="text-sm text-slate-500 dark:text-slate-400">Loading your KYC status…</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('Loading your KYC status…', 'आपका KYC स्टेटस लोड हो रहा है…')}</p>
             </div>
           )}
 
@@ -636,7 +656,7 @@ export default function DriverKycPage() {
             <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/60">
               <p className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                Sign in as a driver to view or upload KYC documents.
+                {t('Sign in as a driver to view or upload KYC documents.', 'KYC दस्तावेज़ देखने या अपलोड करने के लिए ड्राइवर के रूप में साइन इन करें।')}
               </p>
             </div>
           )}
@@ -647,7 +667,7 @@ export default function DriverKycPage() {
                 <ShieldCheck className="h-8 w-8 shrink-0 text-emerald-600 dark:text-emerald-300" aria-hidden />
                 <div>
                   <p className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
-                    KYC Verified <Lock className="h-3.5 w-3.5" aria-hidden />
+                    {t('KYC Verified', 'KYC सत्यापित')} <Lock className="h-3.5 w-3.5" aria-hidden />
                   </p>
                   <p className="text-xs text-emerald-600 dark:text-emerald-400">
                     All 4 documents accepted{lockedAtLabel ? ` · ${lockedAtLabel}` : ''}
@@ -658,9 +678,9 @@ export default function DriverKycPage() {
               <div className="mt-4 rounded-2xl bg-slate-50 p-4 dark:bg-slate-900/60">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    {accepted} of 4 documents accepted
+                    {t(`${accepted} of 4 documents accepted`, `4 में से ${accepted} दस्तावेज़ मंज़ूर`)}
                   </span>
-                  <span className="shrink-0 pl-2 text-slate-500 dark:text-slate-400">{percent}% Completed</span>
+                  <span className="shrink-0 pl-2 text-slate-500 dark:text-slate-400">{t(`${percent}% Completed`, `${percent}% पूरा`)}</span>
                 </div>
                 <div
                   className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
@@ -673,7 +693,7 @@ export default function DriverKycPage() {
                   <div className="h-full rounded-full bg-primary-600 transition-all duration-300" style={{ width: `${percent}%` }} />
                 </div>
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <Lock className="h-3.5 w-3.5" aria-hidden /> Jobs unlock once all 4 are approved.
+                  <Lock className="h-3.5 w-3.5" aria-hidden /> {t('Jobs unlock once all 4 are approved.', 'चारों मंज़ूर होने पर काम मिलना शुरू होगा।')}
                 </p>
               </div>
             ))}
@@ -682,13 +702,13 @@ export default function DriverKycPage() {
         {/* Photo-quality guidance */}
         {phase === 'ready' && (
           <section aria-label="Photo quality tips" className="mt-4 grid grid-cols-3 gap-2">
-            {KYC_TIPS.map(({ Icon, label }) => (
+            {KYC_TIPS.map(({ Icon, label, labelHi }) => (
               <div
                 key={label}
                 className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-center dark:border-slate-700 dark:bg-slate-800"
               >
                 <Icon className="h-5 w-5 text-primary-600 dark:text-primary-300" aria-hidden />
-                <span className="text-[11px] font-medium leading-tight text-slate-600 dark:text-slate-300">{label}</span>
+                <span className="text-[11px] font-medium leading-tight text-slate-600 dark:text-slate-300">{t(label, labelHi)}</span>
               </div>
             ))}
           </section>
@@ -698,9 +718,9 @@ export default function DriverKycPage() {
         <section aria-labelledby="kyc-docs-title" className="mt-6">
           <div className="flex items-baseline justify-between">
             <h3 id="kyc-docs-title" className="text-base font-bold text-slate-900 dark:text-white">
-              Uploaded Documents
+              {t('Uploaded Documents', 'अपलोड किए गए दस्तावेज़')}
             </h3>
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">4 Requirements</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{t('4 Requirements', '4 ज़रूरी दस्तावेज़')}</span>
           </div>
           <div className="mt-3 space-y-3">
             {phase !== 'ready' ? (
@@ -731,7 +751,7 @@ export default function DriverKycPage() {
 
         <p className="mt-5 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-          Your documents are stored securely and shared only with the TruckOpti verification team.
+          {t('Your documents are stored securely and shared only with the TruckOpti verification team.', 'आपके दस्तावेज़ सुरक्षित रखे जाते हैं और सिर्फ़ TruckOpti जांच टीम देखती है।')}
         </p>
       </div>
 
@@ -751,10 +771,10 @@ export default function DriverKycPage() {
                 <Send className="h-4 w-4" aria-hidden />
               )}
               {submitting
-                ? 'Submitting…'
+                ? t('Submitting…', 'भेजा जा रहा है…')
                 : state.submitted
-                  ? 'Submitted — under review'
-                  : 'Submit for verification'}
+                  ? t('Submitted — under review', 'भेज दिया — जांच जारी है')
+                  : t('Submit for verification', 'जांच के लिए भेजें')}
             </button>
             {helper && (
               <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400" aria-live="polite">

@@ -55,6 +55,14 @@ export function storeAuthReturnTo(path?: string | null) {
     window.sessionStorage.removeItem(AUTH_RETURN_TO_STORAGE_KEY)
 }
 
+/** The saved return path, without removing it (the auth callback consumes it). */
+export function peekAuthReturnTo(): string | null {
+    if (typeof window === 'undefined') return null
+
+    const value = window.sessionStorage.getItem(AUTH_RETURN_TO_STORAGE_KEY)
+    return isSafeAuthReturnTo(value) ? value : null
+}
+
 export function consumeAuthReturnTo(): string | null {
     if (typeof window === 'undefined') return null
 

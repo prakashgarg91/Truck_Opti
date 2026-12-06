@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The database CHECK regex (agency_members_clients_tariffs migration) expects uppercase.
 
 const h = vi.hoisted(() => ({
-    user: null as { id: string; email: string; name: string } | null,
+    user: null as { id: string; email: string; name: string; role?: string } | null,
     register: vi.fn(),
     updateUser: vi.fn(),
     storeAuthReturnTo: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock('../stores/authStore', () => ({
     useAuthStore: () => ({ user: h.user, updateUser: h.updateUser }),
 }))
 
-vi.mock('../utils/authReturnTo', () => ({ storeAuthReturnTo: h.storeAuthReturnTo }))
+vi.mock('../utils/authReturnTo', async (orig) => ({ ...(await orig<typeof import('../utils/authReturnTo')>()), storeAuthReturnTo: h.storeAuthReturnTo }))
 
 vi.mock('../utils/logger', () => ({ logger: { error: h.loggerError } }))
 
@@ -45,7 +45,8 @@ const USER = { id: 'user-77', email: 'owner@sharma.in', name: 'Ramesh Sharma' }
 
 function LocationProbe() {
     const location = useLocation()
-    return createElement('div', { 'data-testid': 'location-probe' }, `${location.pathname}${location.search}`)
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+    return createElement('div', { 'data-testid': 'location-probe', 'data-from': from ?? '' }, `${location.pathname}${location.search}`)
 }
 
 let root: Root | null = null
@@ -84,6 +85,7 @@ const text = () => (container as HTMLElement).textContent || ''
 const buttons = (re: RegExp) =>
     Array.from((container as HTMLElement).querySelectorAll('button')).filter((b) => re.test(b.textContent || ''))
 const probe = () => q('[data-testid="location-probe"]')?.textContent || ''
+const probeFrom = () => q('[data-testid="location-probe"]')?.getAttribute('data-from') || ''
 const field = (ph: string) =>
     (container as HTMLElement).querySelector(`input[placeholder="${ph}"]`) as HTMLInputElement | null
 
@@ -166,20 +168,24 @@ describe('AgencyRegisterPage', () => {
         expect(h.updateUser).not.toHaveBeenCalled()
     })
 
-    it('the gate sends a new visitor to sign-up with the return-to path (no loop back to agency login)', async () => {
+    // AUTH-2: the gate passes the return path as router state and saves nothing, so a visitor who
+    // leaves and later uses the plain Login or Sign Up link gets the normal page.
+    it('the gate sends a new visitor to sign-up with the return path as router state (no loop back to agency login)', async () => {
         h.user = null
         await mountPage()
         await click(buttons(/^Create Login To Continue$/)[0])
-        expect(h.storeAuthReturnTo).toHaveBeenCalledWith('/agency/register')
         expect(probe()).toBe('/signup')
+        expect(probeFrom()).toBe('/agency/register')
+        expect(h.storeAuthReturnTo).not.toHaveBeenCalled()
     })
 
-    it('the gate keeps a path for existing agency logins', async () => {
+    it('the gate opens agency login with the return path as router state', async () => {
         h.user = null
         await mountPage()
         await click(buttons(/^I Already Have A Login$/)[0])
-        expect(h.storeAuthReturnTo).toHaveBeenCalledWith('/agency/register')
         expect(probe()).toBe('/login?mode=agency')
+        expect(probeFrom()).toBe('/agency/register')
+        expect(h.storeAuthReturnTo).not.toHaveBeenCalled()
     })
 
     it('mounting sets the document title', async () => {
@@ -344,7 +350,7 @@ describe('AgencyRegisterPage', () => {
         await advance()
         await fillStep2({ contact: 'Asha Verma', phone: '9999999999', city: 'Pune', state: 'Goa' })
         await advance()
-        await fillStep3({ bank: '1', ifsc: 'HDFC0000042' })
+        await fillStep3({ bank: '100000001', ifsc: 'HDFC0000042' })
         await click(buttons(/^Submit Application$/)[0])
 
         expect(h.register).toHaveBeenCalledWith({
@@ -362,7 +368,7 @@ describe('AgencyRegisterPage', () => {
             pincode: null,
             fleet_size: 0,
             operating_routes: null,
-            bank_account: '1',
+            bank_account: '100000001',
             ifsc_code: 'HDFC0000042',
             status: 'pending',
         })
@@ -459,5 +465,80 @@ describe('AgencyRegisterPage', () => {
         await mountPage()
         await click(q('button[aria-label="Go back"]') as HTMLButtonElement)
         expect(probe()).toBe('/login?mode=agency')
+    })
+
+    // AUTH-3: a double tap, a retry or an owner reopening this page must never create a second agency row.
+    it('a double tap on Submit sends one registration', async () => {
+        h.register.mockImplementation(() => new Promise<void>(() => {}))
+        await mountPage()
+        await reachStep3()
+        await fillStep3()
+        const submit = buttons(/Submit Application/)[0]
+        await act(async () => {
+            submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.register).toHaveBeenCalledTimes(1)
+    })
+
+    it('an agency owner who opens the page again sees that the agency is already registered', async () => {
+        h.user = { ...USER, role: 'agency' }
+        await mountPage()
+        expect(text()).toContain('Your agency is already registered')
+        expect(field('Sharma Transport Co.')).toBeNull()
+        await click(buttons(/Open Agency Portal/)[0])
+        expect(probe()).toBe('/agency/dashboard')
+        expect(h.register).not.toHaveBeenCalled()
+    })
+
+    it('when the server says an agency profile already exists, the page shows the registered state, not a failure', async () => {
+        h.register.mockRejectedValueOnce(Object.assign(new Error('exists'), { name: 'ProfileAlreadyExistsError' }))
+        await mountPage()
+        await reachStep3()
+        await fillStep3()
+        await click(buttons(/Submit Application/)[0])
+        expect(h.toastError).not.toHaveBeenCalledWith('Registration failed. Please try again.')
+        expect(text()).toContain('Your agency is already registered')
+        expect(h.updateUser).toHaveBeenCalledWith({ role: 'agency' })
+    })
+})
+
+// AUTH-13: contact, pincode and bank details are checked before they reach admin review.
+describe('AgencyRegisterPage field checks (AUTH-13)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.user = USER
+        h.register.mockResolvedValue(undefined)
+    })
+
+    it('refuses a 10-digit phone that is not an Indian mobile number', async () => {
+        await mountPage()
+        await fillStep1()
+        await advance()
+        await fillStep2({ phone: '0123456789' })
+        await advance()
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid 10-digit phone')
+    })
+
+    it('refuses a pincode that is not 6 digits, and allows it blank', async () => {
+        await mountPage()
+        await fillStep1()
+        await advance()
+        await fillStep2({ pincode: '4000' })
+        await advance()
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid 6-digit pincode')
+        await fillStep2({ pincode: '' })
+        await advance()
+        expect(field('123456789012')).not.toBeNull()
+    })
+
+    it('refuses a bank account that is not 9 to 18 digits', async () => {
+        await mountPage()
+        await reachStep3()
+        await fillStep3({ bank: '12345' })
+        await click(buttons(/Submit Application/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid bank account number (9 to 18 digits)')
+        expect(h.register).not.toHaveBeenCalled()
     })
 })

@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,5 +83,45 @@ describe('OTPPage', () => {
         renderAt({ channel: 'email' })
 
         expect(await screen.findByText('Login page')).toBeTruthy()
+    })
+})
+
+// AUTH-10: Back keeps the sign-in mode and return path instead of dropping to bare /login.
+const Where = () => {
+    const location = useLocation()
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? ''
+    return createElement('p', null, `at=${location.pathname}${location.search} from=${from}`)
+}
+
+function renderWithProbe(state: Record<string, unknown>) {
+    return render(
+        createElement(
+            QueryClientProvider,
+            { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+            createElement(
+                MemoryRouter,
+                { initialEntries: [{ pathname: '/otp', state }] },
+                createElement(
+                    Routes,
+                    null,
+                    createElement(Route, { path: '/otp', element: createElement(OTPPage) }),
+                    createElement(Route, { path: '*', element: createElement(Where) }),
+                ),
+            ),
+        ),
+    )
+}
+
+describe('OTPPage Back (AUTH-10)', () => {
+    it('returns to the same login mode with the return path', () => {
+        renderWithProbe({ channel: 'email', contact: 'ada@example.com', returnTo: '/invite/abc', mode: 'driver' })
+        fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+        expect(screen.getByText('at=/login?mode=driver from=/invite/abc')).toBeTruthy()
+    })
+
+    it('returns a signup code to signup, and ignores an unknown mode or unsafe path', () => {
+        renderWithProbe({ channel: 'email', contact: 'ada@example.com', isSignup: true, returnTo: '//evil.example', mode: 'x"y' })
+        fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+        expect(screen.getByText('at=/signup from=')).toBeTruthy()
     })
 })
