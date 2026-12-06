@@ -16,6 +16,7 @@ describe('parseRedispatchReply', () => {
     expect(parseRedispatchReply({ ok: false, error: 'has_driver' })).toEqual({ ok: false, error: 'has_driver' })
     expect(parseRedispatchReply({ ok: false, error: 'not_open' })).toEqual({ ok: false, error: 'not_open' })
     expect(parseRedispatchReply({ ok: false, error: 'no_vehicle_type' })).toEqual({ ok: false, error: 'no_vehicle_type' })
+    expect(parseRedispatchReply({ ok: false, error: 'too_many_rounds' })).toEqual({ ok: false, error: 'too_many_rounds' })
     expect(parseRedispatchReply({ ok: false, error: 'weird' })).toEqual({ ok: false, error: 'unavailable' })
     expect(parseRedispatchReply(null)).toEqual({ ok: false, error: 'unavailable' })
     expect(parseRedispatchReply({ ok: true, notified: -1 })).toEqual({ ok: false, error: 'unavailable' })
@@ -36,6 +37,9 @@ describe('redispatchMessage', () => {
     })
     expect(redispatchMessage({ ok: false, error: 'has_driver' }).text).toBe('A driver has already taken this shipment.')
     expect(redispatchMessage({ ok: false, error: 'not_open' }).text).toBe('This shipment is no longer open for drivers.')
+    expect(redispatchMessage({ ok: false, error: 'too_many_rounds' }).text).toBe(
+      'We searched for drivers 5 times for this shipment. Cancel it and book again if you still need a truck.'
+    )
     expect(redispatchMessage({ ok: false, error: 'unavailable' }).text).toBe('Could not search for drivers. Please try again.')
   })
 })

@@ -13,6 +13,8 @@
  *   BOOK-8  redispatch_shipment ("Find drivers again"): owner only; pending shipment with no driver; at most once
  *           per 10 minutes per shipment (counting the booking's own dispatch); closes this shipment's expired
  *           pending marketplace offers and calls dispatch_job_to_drivers again with the shipment's truck type.
+ *           dispatch_job_to_drivers itself keeps the wait, uses the shipment's own truck type, never re-offers to a
+ *           driver who declined or whose offer was cancelled, and refuses after 5 re-dispatch rounds.
  *   BOOK-12 shipment_tracking_link gives the owner one random 64-hex token per shipment; public_track_shipment
  *           (anon) answers reference, route, pickup date, status, whether a driver is assigned and a step trail
  *           with times, never ids, names, phones, vehicle numbers, OTPs, weights or money.
@@ -304,6 +306,7 @@ async function main() {
 
   await testCase('R2. after the offers expired, it closes them and notifies the drivers again', async () => {
     await ageOffers(r1)
+    await ageAttempts(r1) // the booking's own dispatch is logged too (20261211024000)
     const before = (await offersOf(r1)).length
     const r = await redispatch(customer, r1)
     expect(r.ok === true && r.notified === before, JSON.stringify(r))
@@ -368,6 +371,73 @@ async function main() {
       asUser(customer, `DELETE FROM public.shipment_dispatch_attempts WHERE shipment_id = $1`, [r1]),
       'permission denied'
     )
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // BOOK-8 review: dispatch_job_to_drivers cannot bypass the wait, the truck type or the round cap;
+  // drivers who said no are not asked again.
+  // ---------------------------------------------------------------------------------------------
+  const ageAll = async (shipmentId) => {
+    await ageOffers(shipmentId)
+    await ageAttempts(shipmentId)
+  }
+  const decline = (driver, offerId) =>
+    asUser(driver.userId, `SELECT * FROM public.respond_to_job_offer($1::uuid, false, 'busy')`, [offerId])
+  const tataDrivers = Number(
+    (await su(`SELECT count(*)::int AS n FROM public.drivers WHERE status = 'approved' AND vehicle_type = 'tata_407'`)).rows[0].n
+  )
+
+  await testCase('R9. calling dispatch_job_to_drivers again right after booking is refused and adds no offers', async () => {
+    const s = await seedShipment(customer, 'R9')
+    expect((await dispatch(customer, s)) === tataDrivers, 'booking dispatch notifies every tata_407 driver')
+    const before = (await offersOf(s)).length
+    await expectRaises(dispatch(customer, s), 'Drivers were just contacted')
+    expect((await offersOf(s)).length === before, 'no new offers')
+  })
+
+  await testCase('R10. dispatch_job_to_drivers uses the shipment truck type, not the one the caller passes', async () => {
+    const other = await seedDriver('Chetan', 'eicher_19ft')
+    const s = await seedShipment(customer, 'R10')
+    const n = await dispatch(customer, s, 'eicher_19ft')
+    expect(n === tataDrivers, `expected ${tataDrivers} tata_407 drivers, got ${n}`)
+    expect(!(await offerOf(s, other.driverId)), 'eicher driver got an offer for a tata_407 load')
+  })
+
+  await testCase('R11. a direct re-dispatch after the wait counts as a round and starts a new wait', async () => {
+    const s = await seedShipment(customer, 'R11')
+    await dispatch(customer, s)
+    await ageAll(s)
+    await dispatch(customer, s)
+    const r = await redispatch(customer, s)
+    expect(r.ok === false && r.error === 'too_soon', JSON.stringify(r))
+  })
+
+  await testCase('R12. a driver who declined, or whose offer was cancelled, is not sent the shipment again', async () => {
+    const s = await seedShipment(customer, 'R12')
+    await dispatch(customer, s)
+    await decline(d1, (await offerOf(s, d1.driverId)).id)
+    await su(`UPDATE public.job_offers SET status = 'cancelled' WHERE shipment_id = $1 AND driver_id = $2`, [s, d2.driverId])
+    await ageAll(s)
+    const r = await redispatch(customer, s)
+    expect(r.ok === true && r.notified === tataDrivers - 2, JSON.stringify(r))
+    const mine = (await offersOf(s)).filter((o) => o.driver_id === d1.driverId || o.driver_id === d2.driverId)
+    expect(mine.length === 2 && mine.every((o) => o.status === 'declined' || o.status === 'cancelled'), JSON.stringify(mine))
+  })
+
+  await testCase('R13. after 5 rounds of finding drivers again, both paths refuse with a clear error', async () => {
+    const s = await seedShipment(customer, 'R13')
+    await dispatch(customer, s)
+    for (let i = 1; i <= 5; i++) {
+      await ageAll(s)
+      const r = await redispatch(customer, s)
+      expect(r.ok === true, `round ${i}: ${JSON.stringify(r)}`)
+    }
+    await ageAll(s)
+    const before = (await offersOf(s)).length
+    const r = await redispatch(customer, s)
+    expect(r.ok === false && r.error === 'too_many_rounds', JSON.stringify(r))
+    await expectRaises(dispatch(customer, s), 'searched for drivers 5 times')
+    expect((await offersOf(s)).length === before, 'no new offers after the cap')
   })
 
   // ---------------------------------------------------------------------------------------------

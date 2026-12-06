@@ -6,7 +6,7 @@
 export type RedispatchResult =
   | { ok: true; notified: number }
   | { ok: false; error: 'too_soon'; retryAfterSeconds: number }
-  | { ok: false; error: 'has_driver' | 'not_open' | 'no_vehicle_type' | 'unavailable' }
+  | { ok: false; error: 'has_driver' | 'not_open' | 'no_vehicle_type' | 'too_many_rounds' | 'unavailable' }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -25,6 +25,7 @@ export function parseRedispatchReply(data: unknown): RedispatchResult {
     case 'has_driver':
     case 'not_open':
     case 'no_vehicle_type':
+    case 'too_many_rounds':
       return { ok: false, error: reply.error }
     default:
       return { ok: false, error: 'unavailable' }
@@ -51,6 +52,11 @@ export function redispatchMessage(result: RedispatchResult): { tone: 'success' |
       return { tone: 'error', text: 'This shipment is no longer open for drivers.' }
     case 'no_vehicle_type':
       return { tone: 'error', text: 'This booking has no truck type, so no driver can be matched. Book again with a truck type.' }
+    case 'too_many_rounds':
+      return {
+        tone: 'error',
+        text: 'We searched for drivers 5 times for this shipment. Cancel it and book again if you still need a truck.',
+      }
     default:
       return { tone: 'error', text: 'Could not search for drivers. Please try again.' }
   }
