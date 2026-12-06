@@ -32,7 +32,7 @@ import {
   type GstTreatment,
 } from '../lib/gstFreight'
 import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
-import { STATE_CODE_PATTERN, formatInr, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
+import { STATE_CODE_PATTERN, formatInr, gstinStateCode, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
 import { csvCell, paiseToPlain } from '../lib/payrollCsv'
 import { indiaCalendarDate } from '../lib/indiaDate'
 import { placeOfSupplyLabel } from '../lib/gstr1Export'
@@ -305,6 +305,12 @@ export default function AgencyInvoicesPage() {
   const agencyRegistered = Boolean(gst?.gstin?.trim())
   const forwardWithoutGstin = gst !== null && !agencyRegistered && (gst.treatment === 'forward_5_no_itc' || gst.treatment === 'forward_18_itc')
   const selectedClient = clients.find((c) => c.id === clientId) ?? null
+  // MONEY-2: the supplier state is the agency GSTIN's state and the place of supply is the registered client's GSTIN
+  // state. Both are filled from the GSTINs and locked; without a GSTIN the code is typed. The server checks the same.
+  const supplierFromGstin = gstinStateCode(gst?.gstin)
+  const placeFromGstin = gstinStateCode(selectedClient?.client_gstin)
+  const supplierCode = supplierFromGstin ?? supplierState
+  const placeCode = placeFromGstin ?? placeState
   const gstPlan: GstPlan | null = useMemo(() => {
     if (!gst) return null
     try {
@@ -323,14 +329,14 @@ export default function AgencyInvoicesPage() {
     try {
       return computeGstFreight(gstPlan, {
         lines: parsedLines.map((l) => ({ description: l.description, quantity: l.quantity as number, ratePaise: l.ratePaise as number })),
-        supplierStateCode: supplierState,
-        placeOfSupplyStateCode: placeState,
+        supplierStateCode: supplierCode,
+        placeOfSupplyStateCode: placeCode,
         roundOff,
       })
     } catch {
       return null
     }
-  }, [linesValid, gstPlan, parsedLines, supplierState, placeState, roundOff])
+  }, [linesValid, gstPlan, parsedLines, supplierCode, placeCode, roundOff])
 
   const issueBlocker: string | null = issuing
     ? 'submitting'
@@ -344,7 +350,7 @@ export default function AgencyInvoicesPage() {
       ? 'Choose the client to bill.'
       : !linesValid
         ? 'Every line needs a description, a quantity above zero (up to 3 decimals) and a rate in rupees (up to 2 decimals).'
-        : !STATE_CODE_PATTERN.test(supplierState) || !STATE_CODE_PATTERN.test(placeState)
+        : !STATE_CODE_PATTERN.test(supplierCode) || !STATE_CODE_PATTERN.test(placeCode)
           ? 'Enter two-digit state codes (01 to 38) for the supplier and the place of supply.'
           : preview && preview.subtotalPaise <= 0
             ? 'The invoice total must be more than zero.'
@@ -445,8 +451,8 @@ export default function AgencyInvoicesPage() {
     const payload = {
       clientId,
       lines: parsedLines.map((l) => ({ description: l.description, quantity: l.quantity as number, ratePaise: l.ratePaise as number })),
-      supplierState,
-      placeOfSupplyState: placeState,
+      supplierState: supplierCode,
+      placeOfSupplyState: placeCode,
       gstRatePct: gstPlan.gstRatePct,
       reverseCharge: gstPlan.reverseCharge,
       roundOff,
@@ -821,11 +827,17 @@ export default function AgencyInvoicesPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="inv-supplier" className="block text-sm font-medium text-slate-800">Supplier state code</label>
-              <input id="inv-supplier" inputMode="numeric" maxLength={2} placeholder="27" value={supplierState} onChange={(e) => setSupplierState(e.target.value.trim())} disabled={issuing} className={INPUT} />
+              <input id="inv-supplier" inputMode="numeric" maxLength={2} placeholder="27" value={supplierCode} readOnly={supplierFromGstin !== null} onChange={(e) => { if (supplierFromGstin === null) setSupplierState(e.target.value.trim()) }} disabled={issuing} className={INPUT} />
+              {supplierFromGstin !== null && (
+                <p className="mt-1 text-xs text-slate-600" data-testid="inv-supplier-from-gstin">From your GSTIN</p>
+              )}
             </div>
             <div>
               <label htmlFor="inv-place" className="block text-sm font-medium text-slate-800">Place of supply state code</label>
-              <input id="inv-place" inputMode="numeric" maxLength={2} placeholder="07" value={placeState} onChange={(e) => setPlaceState(e.target.value.trim())} disabled={issuing} className={INPUT} />
+              <input id="inv-place" inputMode="numeric" maxLength={2} placeholder="07" value={placeCode} readOnly={placeFromGstin !== null} onChange={(e) => { if (placeFromGstin === null) setPlaceState(e.target.value.trim()) }} disabled={issuing} className={INPUT} />
+              {placeFromGstin !== null && (
+                <p className="mt-1 text-xs text-slate-600" data-testid="inv-place-from-gstin">From the client GSTIN</p>
+              )}
             </div>
           </div>
 

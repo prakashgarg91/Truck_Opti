@@ -122,7 +122,7 @@ async function createAgency(ownerId, tag) {
   await su(
     `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number, contact_phone)
      VALUES ($1, $2, $3, 'Delhi', 'approved', $4, $5, '9999999999')`,
-    [id, ownerId, `${tag} Transport Pvt Ltd`, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
+    [id, ownerId, `${tag} Transport Pvt Ltd`, `27ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   return id
 }
@@ -151,7 +151,7 @@ async function seedClient(agencyId, clientName, clientGstin = '27ABCDE1234F1Z5')
 const ISSUE_SQL = `SELECT public.agency_invoice_issue($1::uuid, $2::jsonb, $3::text, $4::text, $5::int, $6::boolean, $7::boolean, $8::text) AS r`
 const LINES = JSON.stringify([{ description: 'Freight Pune to Delhi', quantity: 2.5, rate_paise: 100050 }])
 const issueAs = (userId, clientId, key, rate = 5, reverse = true) =>
-  asUser(userId, ISSUE_SQL, [clientId, LINES, '27', '07', rate, reverse, false, key]).then((r) => r.rows[0].r)
+  asUser(userId, ISSUE_SQL, [clientId, LINES, '27', '27', rate, reverse, false, key]).then((r) => r.rows[0].r)
 
 async function main() {
   await db.exec(BOOTSTRAP)

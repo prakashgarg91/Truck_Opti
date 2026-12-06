@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { GstTreatment } from '../lib/gstFreight'
+import { STATE_CODE_PATTERN } from '../lib/invoiceMoney'
 
 /**
  * Agency freight invoices (TO-148, RECORD-ONLY): reads over RLS and the three
@@ -175,6 +176,8 @@ export type IssueErrorCode =
     | 'too_many_lines'
     | 'invalid_gst_rate'
     | 'invalid_state_code'
+    | 'supplier_state_mismatch'
+    | 'place_of_supply_mismatch'
     | 'client_not_found'
     | 'consignment_not_found'
     | 'consignment_already_invoiced'
@@ -248,6 +251,8 @@ export const ISSUE_ERROR_MESSAGES: Readonly<Record<Exclude<IssueErrorCode, 'unkn
     too_many_lines: 'An invoice can have at most 100 lines. Split it into two invoices.',
     invalid_gst_rate: 'Choose a GST rate of 0, 5, 12 or 18 percent.',
     invalid_state_code: 'Enter two-digit state codes (01 to 38) for the supplier and the place of supply.',
+    supplier_state_mismatch: 'The supplier state must match the state in your GSTIN. Nothing was saved.',
+    place_of_supply_mismatch: 'The place of supply must match the state in the client GSTIN. Nothing was saved.',
     client_not_found: 'This client could not be found. Reload the page and choose the client again.',
     consignment_not_found: 'This consignment could not be found. Reload the page and choose it again.',
     consignment_already_invoiced: 'This consignment already has an invoice. Open it instead of issuing another.',
@@ -335,6 +340,18 @@ function pick<T extends string>(raw: unknown, allowed: readonly T[]): T | null {
 }
 
 const ISSUE_CODES = Object.keys(ISSUE_ERROR_MESSAGES) as Exclude<IssueErrorCode, 'unknown'>[]
+
+/** MONEY-2: a state mismatch names the GSTIN state the server expects, when it sent a valid code. */
+function issueRefusalMessage(code: Exclude<IssueErrorCode, 'unknown'>, expectedState: unknown): string {
+    const expected = typeof expectedState === 'string' && STATE_CODE_PATTERN.test(expectedState) ? expectedState : null
+    if (expected && code === 'supplier_state_mismatch') {
+        return `The supplier state must be ${expected}, the state in your GSTIN. Nothing was saved.`
+    }
+    if (expected && code === 'place_of_supply_mismatch') {
+        return `The place of supply must be ${expected}, the state in the client GSTIN. Nothing was saved.`
+    }
+    return ISSUE_ERROR_MESSAGES[code]
+}
 const PAYMENT_CODES = Object.keys(PAYMENT_ERROR_MESSAGES) as Exclude<PaymentErrorCode, 'unknown'>[]
 const CANCEL_CODES = Object.keys(CANCEL_ERROR_MESSAGES) as Exclude<CancelErrorCode, 'unknown'>[]
 const STATUSES: readonly InvoiceStatus[] = ['issued', 'partly_paid', 'paid', 'cancelled']
@@ -586,7 +603,7 @@ export const agencyInvoicesApi = {
         return {
             ok: false,
             error: code ?? 'unknown',
-            message: code ? ISSUE_ERROR_MESSAGES[code] : fallback,
+            message: code ? issueRefusalMessage(code, envelope.expected_state) : fallback,
             problems: code === 'invalid_line' ? toProblems(envelope.problems) : [],
             ...(code === 'consignment_already_invoiced' && typeof envelope.invoice_id === 'string'
                 ? {

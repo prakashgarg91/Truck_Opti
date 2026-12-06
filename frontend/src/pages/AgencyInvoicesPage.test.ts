@@ -212,9 +212,6 @@ describe('AgencyInvoicesPage', () => {
         expect(preview).toContain('IGST 18%')
         expect(preview).toContain('₹2,951.48')
         expect(button(/^Issue invoice/)!.disabled).toBe(false)
-        await setValue(q('#inv-place')!, '99')
-        expect(button(/^Issue invoice/)!.disabled).toBe(true)
-        expect(text()).toContain('state codes (01 to 38)')
     })
 
     it('issues with the exact payload, one key, and shows the server total after the single refetch', async () => {
@@ -627,6 +624,8 @@ describe('AgencyInvoicesPage consignment link', () => {
         await mountPage()
         await startFromGr(GR_A)
         await setValue(q('#inv-client')!, 'c-2')
+        // MONEY-2: c-2 has no GSTIN, so its place of supply is typed.
+        await setValue(q('#inv-place')!, '07')
         await submit(q('[data-testid="invoice-form"]')!)
         expect(h.issueInvoice.mock.calls[0][0].consignmentId ?? null).toBeNull()
     })
@@ -885,5 +884,71 @@ describe('AgencyInvoicesPage GST treatment (issue #71)', () => {
         expect(preview).toContain('₹2,501.25')
         expect(preview).not.toContain('IGST')
     })
-})
 
+    describe('MONEY-2: state codes follow the GSTINs', () => {
+        const UNREGISTERED = { id: 'c-9', client_name: 'Walk-in Client', status: 'active', client_gstin: null }
+
+        it('fills and locks the supplier state from the agency GSTIN and the place of supply from the client GSTIN', async () => {
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-1')
+            const supplier = q('#inv-supplier') as HTMLInputElement
+            const place = q('#inv-place') as HTMLInputElement
+            expect(supplier.value).toBe('27')
+            expect(supplier.readOnly).toBe(true)
+            expect(place.value).toBe('07')
+            expect(place.readOnly).toBe(true)
+            expect(q('[data-testid="inv-supplier-from-gstin"]')?.textContent).toContain('GSTIN')
+            expect(q('[data-testid="inv-place-from-gstin"]')?.textContent).toContain('GSTIN')
+        })
+
+        it('issues with the GSTIN states even when nothing was typed', async () => {
+            h.issueInvoice.mockResolvedValue({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/26-27/000001', replay: false })
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-1')
+            await setValue(q('#line-desc-0')!, 'Freight Pune to Delhi')
+            await setValue(q('#line-rate-0')!, '1,000')
+            expect(q('[data-testid="invoice-preview"]')!.textContent).toContain('IGST 18%')
+            await click(button(/^Issue invoice/)!)
+            expect(h.issueInvoice).toHaveBeenCalledTimes(1)
+            const arg = h.issueInvoice.mock.calls[0][0]
+            expect(arg.supplierState).toBe('27')
+            expect(arg.placeOfSupplyState).toBe('07')
+        })
+
+        it('keeps the place of supply typed for an unregistered client and checks its format', async () => {
+            h.listClients.mockResolvedValue([CLIENT, UNREGISTERED])
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-9')
+            await setValue(q('#line-desc-0')!, 'Freight Pune to Delhi')
+            await setValue(q('#line-rate-0')!, '1,000')
+            const place = q('#inv-place') as HTMLInputElement
+            expect(place.readOnly).toBe(false)
+            await setValue(place, '99')
+            expect(button(/^Issue invoice/)!.disabled).toBe(true)
+            expect(text()).toContain('state codes (01 to 38)')
+            await setValue(place, '29')
+            expect(button(/^Issue invoice/)!.disabled).toBe(false)
+        })
+
+        it('keeps the supplier state typed when the agency has no GSTIN', async () => {
+            h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, gstin: null, treatment: 'rcm_5' })
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-1')
+            const supplier = q('#inv-supplier') as HTMLInputElement
+            expect(supplier.readOnly).toBe(false)
+            expect(supplier.value).toBe('')
+        })
+
+        it('shows the server refusal for a state that differs from the GSTIN', async () => {
+            h.issueInvoice.mockResolvedValue({ ok: false, error: 'place_of_supply_mismatch', message: 'The place of supply must be 07, the state in the client GSTIN.', problems: [] })
+            await mountPage()
+            await fillValidForm()
+            await click(button(/^Issue invoice/)!)
+            expect(text()).toContain('the state in the client GSTIN')
+        })
+    })
+})

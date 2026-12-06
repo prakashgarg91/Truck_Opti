@@ -381,6 +381,25 @@ describe('agencyInvoicesApi GST treatment (issue #71)', () => {
     })
 })
 
+describe('agencyInvoicesApi state codes from GSTINs (MONEY-2)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('names the GSTIN state in a supplier or place of supply mismatch', async () => {
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'supplier_state_mismatch', expected_state: '27' }, error: null })
+        const supplier = await agencyInvoicesApi.issueInvoice(issueInput)
+        expect(supplier.ok === false && supplier.error).toBe('supplier_state_mismatch')
+        expect(supplier.ok === false && supplier.message).toBe('The supplier state must be 27, the state in your GSTIN. Nothing was saved.')
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'place_of_supply_mismatch', expected_state: '07' }, error: null })
+        const place = await agencyInvoicesApi.issueInvoice(issueInput)
+        expect(place.ok === false && place.message).toBe('The place of supply must be 07, the state in the client GSTIN. Nothing was saved.')
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'place_of_supply_mismatch', expected_state: 'x<' }, error: null })
+        const odd = await agencyInvoicesApi.issueInvoice(issueInput)
+        expect(odd.ok === false && odd.message).toBe(ISSUE_ERROR_MESSAGES.place_of_supply_mismatch)
+    })
+})
+
 describe('agencyInvoicesApi consignment link', () => {
     beforeEach(() => {
         vi.clearAllMocks()

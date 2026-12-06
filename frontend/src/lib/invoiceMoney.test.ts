@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatInr, paiseToWords, parseQuantity, rupeesToPaise, STATE_CODE_PATTERN } from './invoiceMoney'
+import { formatInr, paiseToWords, parseQuantity, rupeesToPaise, STATE_CODE_PATTERN, gstinStateCode } from './invoiceMoney'
 
 describe('formatInr', () => {
   it.each([
@@ -73,4 +73,18 @@ describe('paiseToWords', () => {
     expect(paiseToWords(10.5)).toBeNull()
     expect(paiseToWords(Number.MAX_SAFE_INTEGER + 2)).toBeNull()
   })
+})
+
+describe('gstinStateCode (MONEY-2)', () => {
+    it('reads the state code from the first two digits of a GSTIN', () => {
+        expect(gstinStateCode('27ABCDE1234F1Z5')).toBe('27')
+        expect(gstinStateCode(' 07ABCDE1234F1Z5 ')).toBe('07')
+    })
+    it('returns null with no GSTIN or a prefix that is not a state code', () => {
+        expect(gstinStateCode(null)).toBeNull()
+        expect(gstinStateCode(undefined)).toBeNull()
+        expect(gstinStateCode('')).toBeNull()
+        expect(gstinStateCode('99ABCDE1234F1Z5')).toBeNull()
+        expect(gstinStateCode('AB')).toBeNull()
+    })
 })
