@@ -265,6 +265,8 @@ export default function AgencyJobsPage() {
         fetchAgency()
       }
       setJobFares(prev => ({ ...prev, [authorization.shipment_id]: '' }))
+      // OPS-6: a shipment that has a job leaves the Authorized Shipments list.
+      void fetchAuthorizations()
     } catch (e) {
       logger.error('[AgencyJobsPage] createJob failed:', e)
       const message = e instanceof Error && e.message ? e.message : 'Failed to create job'

@@ -604,8 +604,8 @@ describe('AgencyJobsPage', () => {
         expect(h.createJob).not.toHaveBeenCalled()
     })
 
-    it('Create Job success sends (shipment, numeric fare), toasts, refetches and clears the input', async () => {
-        h.listAuthorizations.mockResolvedValue([AUTHORIZATION])
+    it('Create Job success sends (shipment, numeric fare), toasts, refetches jobs and the authorizations (OPS-6)', async () => {
+        h.listAuthorizations.mockResolvedValueOnce([AUTHORIZATION]).mockResolvedValue([])
         await mountPage()
         await type(fareInput(), '1500')
         await click(buttons(/Create Job/)[0])
@@ -613,10 +613,13 @@ describe('AgencyJobsPage', () => {
         expect(h.createJob).toHaveBeenCalledWith(AUTH_SHIPMENT_ID, 1500)
         expect(h.toastSuccess).toHaveBeenCalledWith('Dispatch job created!')
         expect(h.list).toHaveBeenCalledTimes(2)
-        expect(fareInput().value).toBe('')
+        // OPS-6: the shipment that now has a job leaves the Authorized Shipments list
+        expect(h.listAuthorizations).toHaveBeenCalledTimes(2)
+        expect(fareInput()).toBeNull()
+        expect(text()).toContain('No customer authorizations yet')
     })
 
-    it('an already-existing job shows the info toast, skips the success toast and does not refetch', async () => {
+    it('an already-existing job shows the info toast, skips the success toast, keeps the job board and reloads the authorizations', async () => {
         h.createJob.mockResolvedValue({ job: null, alreadyExists: true })
         h.listAuthorizations.mockResolvedValue([AUTHORIZATION])
         await mountPage()
@@ -626,17 +629,18 @@ describe('AgencyJobsPage', () => {
         expect(h.toastPlain).toHaveBeenCalledWith('A job already exists for this shipment.', { icon: 'ℹ️' })
         expect(h.toastSuccess).not.toHaveBeenCalled()
         expect(h.list).toHaveBeenCalledTimes(1)
+        expect(h.listAuthorizations).toHaveBeenCalledTimes(2)
         expect(fareInput().value).toBe('')
     })
 
     it('a thrown createJob error surfaces its message and keeps the typed fare', async () => {
-        h.createJob.mockRejectedValueOnce(new Error('Agency profile not found'))
+        h.createJob.mockRejectedValueOnce(new Error('This shipment is no longer open for a new job.'))
         h.listAuthorizations.mockResolvedValue([AUTHORIZATION])
         await mountPage()
         await type(fareInput(), '1500')
         await click(buttons(/Create Job/)[0])
         expect(h.toastError).toHaveBeenCalledTimes(1)
-        expect(h.toastError).toHaveBeenCalledWith('Agency profile not found')
+        expect(h.toastError).toHaveBeenCalledWith('This shipment is no longer open for a new job.')
         expect(fareInput().value).toBe('1500')
     })
 

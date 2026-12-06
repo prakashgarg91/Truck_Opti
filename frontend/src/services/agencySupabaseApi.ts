@@ -171,23 +171,38 @@ const JOB_CREATE_EXCEPTIONS: ReadonlySet<string> = new Set([
 
 export const agencyJobsApi = {
     /**
-     * Lists the active customer authorizations for the caller's agency, as
-     * permitted by the consent SELECT policy (the agency party reads its own
-     * consents; shipment details stay owner-only). Rendered as shipment uuid
-     * + grant date only.
+     * Lists the customer authorizations the caller's agency can still turn into a job (OPS-6):
+     * unrevoked consents (the agency party reads its own consents; shipment details stay
+     * owner-only), without the agency's own load-plan loads (granted_via 'agency_own_load', which
+     * get their job at approval) and without shipments that already have this agency's job.
+     * Rendered as shipment uuid + grant date only.
      */
     async listAuthorizations(): Promise<AgencyShipmentAuthorization[]> {
         const { data, error } = await supabase
             .from('shipment_agency_consents')
             .select('shipment_id, granted_via, created_at')
             .is('revoked_at', null)
+            .neq('granted_via', 'agency_own_load')
             .order('created_at', { ascending: false })
 
         if (error) {
             throw new UserFacingError('Failed to load authorizations')
         }
 
-        return (data as AgencyShipmentAuthorization[]) || []
+        const rows = (data as AgencyShipmentAuthorization[] | null) ?? []
+        if (rows.length === 0) return []
+
+        const { data: jobs, error: jobsError } = await supabase
+            .from('agency_jobs')
+            .select('shipment_id')
+            .in('shipment_id', rows.map((r) => r.shipment_id))
+
+        if (jobsError) {
+            throw new UserFacingError('Failed to load authorizations')
+        }
+
+        const taken = new Set(((jobs ?? []) as Array<{ shipment_id: string }>).map((j) => j.shipment_id))
+        return rows.filter((r) => !taken.has(r.shipment_id))
     },
 
     /**
