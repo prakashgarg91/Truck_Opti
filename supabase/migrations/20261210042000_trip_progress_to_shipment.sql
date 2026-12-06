@@ -13,10 +13,12 @@
 --   accepted          shipment (pending or in_transit) gets driver_name, driver_phone and
 --                     vehicle_number of the accepted driver; the status stays 'pending' (the
 --                     shipments status check has no 'accepted').
---   pickup_arrived    linked agency job (pending/accepted) moves to 'in_transit' (OPS-3).
+--   pickup_arrived    the offer's own agency job (job_offers.agency_job_id, pending/accepted) moves to
+--                     'in_transit' (OPS-3). Another agency job on the same shipment is never moved: a
+--                     marketplace driver's trip does not start a job the agency never ran.
 --   in_transit        shipment 'pending' -> 'in_transit' with the driver fields again; linked agency job
 --                     to 'in_transit'. This is the step persist_driver_job_offer_progress takes when the
---                     pickup OTP is verified.
+--                     pickup OTP is verified. The agency job is matched by the offer's agency_job_id only.
 --   delivered         shipment and agency job -> 'delivered' exactly once, as before, but never from
 --                     'cancelled'.
 -- vehicle_number is the truck reserved for the offer, else the agency job's truck, else the agency
@@ -77,7 +79,7 @@ BEGIN
     UPDATE public.agency_jobs aj
     SET status = 'in_transit',
         updated_at = NOW()
-    WHERE (aj.id = NEW.agency_job_id OR (NEW.shipment_id IS NOT NULL AND aj.shipment_id = NEW.shipment_id))
+    WHERE aj.id = NEW.agency_job_id
       AND aj.status IN ('pending', 'accepted');
   END IF;
 

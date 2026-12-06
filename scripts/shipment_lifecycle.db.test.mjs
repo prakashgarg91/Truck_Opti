@@ -17,10 +17,14 @@
  *           linked agency job, is idempotent, refuses once the trip has started (pickup reached), and
  *           refuses callers who do not own the shipment. A direct status write to 'cancelled' (the old
  *           frontend path) closes offers too. A delivered trip event never turns a cancelled shipment
- *           into delivered, and a driver cannot advance a trip on a cancelled shipment.
+ *           into delivered, and a driver cannot advance a trip on a cancelled shipment: a step on an offer
+ *           left live by a cancel made before this release closes the offer, frees the driver and replies
+ *           result_code SHIPMENT_CANCELLED. A direct status write also cancels a linked agency job that has
+ *           not started, and is refused while that agency job is in transit.
  *   BOOK-5  when the accepted driver starts the journey (persist_driver_job_offer_progress -> in_transit)
  *           the shipment moves to in_transit and gets driver_name, driver_phone and vehicle_number.
- *   OPS-3   the linked agency job moves to in_transit when its driver reaches pickup or starts the trip.
+ *   OPS-3   the linked agency job moves to in_transit when its driver reaches pickup or starts the trip; an
+ *           agency job on the same shipment that the trip's offer is not linked to never moves.
  *   BOOK-6  get_shipment_job_offer_tracking returns the accepted offer (and its OTP) only, never a
  *           pending offer of another driver, and nothing while every offer is still pending.
  *
@@ -360,6 +364,35 @@ async function main() {
     expect(sh.vehicle_number === 'HR55AG7777', `agency truck number expected, got ${sh.vehicle_number}`)
   })
 
+  await testCase('C7. a marketplace driver\'s pickup does not move an unrelated agency job on the same shipment', async () => {
+    const owner = await createUser('agency-owner-3')
+    const agencyId = uid()
+    await su(
+      `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number, contact_phone)
+       VALUES ($1, $2, 'C7 Transport Pvt Ltd', 'Delhi', 'approved', '07ABCDE9012A1Z5', 'ABCDE2109Q', '9999999999')`,
+      [agencyId, owner]
+    )
+    const dm = await seedDriver('Mohan', 'tata_ace')
+    const s = await seedShipment(customer, 'mixed', 'tata_ace')
+    const jobId = uid()
+    await su(
+      `INSERT INTO public.agency_jobs (id, agency_id, shipment_id, fare, status) VALUES ($1, $2, $3, 9000, 'accepted')`,
+      [jobId, agencyId, s]
+    )
+    const offerId = uid()
+    await su(
+      `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status) VALUES ($1, $2, $3, now() + interval '1 day', 'pending')`,
+      [offerId, s, dm.driverId]
+    )
+    await accept(dm, offerId)
+    await progress(dm, offerId, 'pickup_arrived')
+    const otp = (await offerOf(s, dm.driverId)).pickup_otp
+    await progress(dm, offerId, 'in_transit', { pickup_otp: otp })
+    expect((await shipmentOf(s)).status === 'in_transit', 'shipment follows the marketplace trip')
+    const job = (await su(`SELECT status FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0]
+    expect(job.status === 'accepted', `unrelated agency job moved to ${job.status}`)
+  })
+
   // ---------------------------------------------------------------------------------------------
   // BOOK-4: cancel
   // ---------------------------------------------------------------------------------------------
@@ -397,20 +430,46 @@ async function main() {
     expect(r.ok === true && r.state === 'unchanged', JSON.stringify(r))
   })
 
-  await testCase('D4. a driver cannot advance a trip on a cancelled shipment', async () => {
-    const d8 = await seedDriver('Hari', 'tempo')
-    const s = await seedShipment(customer, 'lateprogress', 'tempo')
+  const legacyCancelledTrip = async (tag, offerStatus) => {
+    const driver = await seedDriver(tag, 'tempo')
+    const s = await seedShipment(customer, `legacy-${tag}`, 'tempo')
     const offerId = uid()
     await su(
       `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status, responded_at)
-       VALUES ($1, $2, $3, now() + interval '1 hour', 'accepted', now())`,
-      [offerId, s, d8.driverId]
+       VALUES ($1, $2, $3, now() + interval '1 hour', $4, now())`,
+      [offerId, s, driver.driverId, offerStatus]
     )
-    // Legacy row: the shipment was cancelled before this release, leaving the accepted offer live.
+    await su(`UPDATE public.drivers SET active_job_id = $1 WHERE id = $2`, [offerId, driver.driverId])
+    // Legacy row: the shipment was cancelled before this release, leaving the driver's offer live.
     await su(`ALTER TABLE public.shipments DISABLE TRIGGER USER`)
     await su(`UPDATE public.shipments SET status = 'cancelled' WHERE id = $1`, [s])
     await su(`ALTER TABLE public.shipments ENABLE TRIGGER USER`)
-    await expectRaises(progress(d8, offerId, 'pickup_arrived'), 'Shipment has been cancelled')
+    return { driver, s, offerId }
+  }
+
+  await testCase('D4. a step on a shipment cancelled before this release closes the offer and frees the driver', async () => {
+    const { driver, offerId } = await legacyCancelledTrip('Hari', 'accepted')
+    const r = await progress(driver, offerId, 'pickup_arrived')
+    expect(r.result_code === 'SHIPMENT_CANCELLED' && r.status === 'cancelled', JSON.stringify(r))
+    const offer = (await su(`SELECT status FROM public.job_offers WHERE id = $1`, [offerId])).rows[0]
+    expect(offer.status === 'cancelled', `offer status ${offer.status}`)
+    expect((await driverOf(driver.driverId)).active_job_id === null, 'driver must be freed')
+  })
+
+  await testCase('D4b. a started trip on a shipment cancelled before this release is closed the same way', async () => {
+    const { driver, offerId } = await legacyCancelledTrip('Hema', 'in_transit')
+    const r = await progress(driver, offerId, 'delivery_arrived')
+    expect(r.result_code === 'SHIPMENT_CANCELLED' && r.status === 'cancelled', JSON.stringify(r))
+    expect((await driverOf(driver.driverId)).active_job_id === null, 'driver must be freed')
+    // The freed driver can take new work.
+    const s = await seedShipment(customer, 'afterlegacy', 'tempo')
+    const fresh = uid()
+    await su(
+      `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status) VALUES ($1, $2, $3, now() + interval '1 hour', 'pending')`,
+      [fresh, s, driver.driverId]
+    )
+    const a = (await accept(driver, fresh)).rows[0]
+    expect(a.offer_status === 'accepted', JSON.stringify(a))
   })
 
   await testCase('D5. a delivered trip event never turns a cancelled shipment into delivered', async () => {
@@ -460,6 +519,42 @@ async function main() {
     expect(r.ok === true, JSON.stringify(r))
     const job = (await su(`SELECT status FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0]
     expect(job.status === 'cancelled', `agency job status ${job.status}`)
+  })
+
+  const agencyJobOnShipment = async (tag, gstin, pan, jobStatus) => {
+    const owner = await createUser(`agency-owner-${tag}`)
+    const agencyId = uid()
+    await su(
+      `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number, contact_phone)
+       VALUES ($1, $2, $3, 'Delhi', 'approved', $4, $5, '9999999999')`,
+      [agencyId, owner, `${tag} Transport Pvt Ltd`, gstin, pan]
+    )
+    const s = await seedShipment(customer, `direct-${tag}`)
+    const jobId = uid()
+    await su(
+      `INSERT INTO public.agency_jobs (id, agency_id, shipment_id, fare, status) VALUES ($1, $2, $3, 9000, $4)`,
+      [jobId, agencyId, s, jobStatus]
+    )
+    return { s, jobId }
+  }
+
+  await testCase('D9. a direct status write to cancelled also cancels the linked agency job that has not started', async () => {
+    const { s, jobId } = await agencyJobOnShipment('D9', '07ABCDE3456A1Z5', 'ABCDE6543Q', 'accepted')
+    await asUser(customer, `UPDATE public.shipments SET status = 'cancelled' WHERE id = $1`, [s])
+    expect((await shipmentOf(s)).status === 'cancelled', 'shipment cancelled')
+    const job = (await su(`SELECT status FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0]
+    expect(job.status === 'cancelled', `agency job status ${job.status}`)
+  })
+
+  await testCase('D10. a direct status write to cancelled is refused while the linked agency job is in transit', async () => {
+    const { s, jobId } = await agencyJobOnShipment('D10', '07ABCDE7890A1Z5', 'ABCDE0987Q', 'in_transit')
+    await expectRaises(
+      asUser(customer, `UPDATE public.shipments SET status = 'cancelled' WHERE id = $1`, [s]),
+      'trip has already started'
+    )
+    expect((await shipmentOf(s)).status === 'pending', 'must stay pending')
+    const job = (await su(`SELECT status FROM public.agency_jobs WHERE id = $1`, [jobId])).rows[0]
+    expect(job.status === 'in_transit', `agency job status ${job.status}`)
   })
 
   await testCase('D8. anon cannot call cancel_shipment', async () => {

@@ -7,9 +7,11 @@
 -- Change (additive; no existing row is rewritten):
 --   1. close_offers_on_shipment_cancel (AFTER UPDATE OF status ON shipments, when the status becomes
 --      'cancelled'): refuses with 'The trip has already started; this shipment can no longer be
---      cancelled.' while any offer is at pickup, on the road, at delivery or delivered; otherwise
---      cancels every pending or accepted offer and clears the accepted driver's active_job_id. It runs
---      for every writer, so the older direct status write (and any other surface) gets the same rule.
+--      cancelled.' while any offer is at pickup, on the road, at delivery or delivered, or a linked
+--      agency job is in_transit or delivered; otherwise cancels every pending or accepted offer, clears
+--      the accepted driver's active_job_id and cancels linked agency jobs still pending or accepted. It
+--      runs for every writer, so the older direct status write (and any other surface) gets the same
+--      rule as cancel_shipment.
 --   2. cancel_shipment(p_shipment_id uuid) RETURNS jsonb, the command the customer tracking page now
 --      calls. Caller-bound: the shipment's customer_id / created_by / customers.created_by must be
 --      auth.uid(), or the caller is an admin; else 'Shipment not found or access denied'. Locks the
@@ -23,7 +25,9 @@
 --      EXECUTE: authenticated, service_role.
 --   3. persist_driver_job_offer_progress (same signature, return shape and grants as 20261004000000)
 --      first locks the offer's agency job and shipment (lock order: agency job, shipment, offer,
---      driver), and refuses 'Shipment has been cancelled' for a cancelled shipment. Every other rule
+--      driver). On a cancelled shipment (an offer left live by a cancel made before this release) it
+--      closes the offer, clears the driver's active_job_id, commits and replies result_code
+--      'SHIPMENT_CANCELLED' instead of raising, so the driver is never stuck. Every other rule
 --      (ordering, OTP gates and attempt bounds, photo checks, exactly-once delivery effect) is copied
 --      unchanged.
 -- The delivered-propagation guard (a cancelled shipment never becomes 'delivered') is in
@@ -44,10 +48,23 @@ BEGIN
     FROM public.job_offers jo
     WHERE jo.shipment_id = NEW.id
       AND jo.status IN ('pickup_arrived', 'in_transit', 'delivery_arrived', 'delivered')
+  ) OR EXISTS (
+    SELECT 1
+    FROM public.agency_jobs aj
+    WHERE aj.shipment_id = NEW.id
+      AND aj.status IN ('in_transit', 'delivered')
   ) THEN
     RAISE EXCEPTION 'The trip has already started; this shipment can no longer be cancelled.'
       USING ERRCODE = 'check_violation';
   END IF;
+
+  -- A linked agency job that has not started is cancelled with the shipment (cancel_shipment has
+  -- already done this; a direct status write has not).
+  UPDATE public.agency_jobs aj
+  SET status = 'cancelled',
+      updated_at = now()
+  WHERE aj.shipment_id = NEW.id
+    AND aj.status IN ('pending', 'accepted');
 
   WITH closed AS (
     UPDATE public.job_offers jo
@@ -310,12 +327,6 @@ BEGIN
     RAISE EXCEPTION 'Job offer not found or access denied';
   END IF;
 
-  -- BOOK-4: a cancelled shipment's trip cannot move (cancel_shipment closes its offers; this also
-  -- covers offers left live by a cancel made before this release).
-  IF v_shipment_status = 'cancelled' THEN
-    RAISE EXCEPTION 'Shipment has been cancelled';
-  END IF;
-
   -- Lock the driver row too (offer -> driver order); keeps total_trips and
   -- active_job_id updates serialized against respond_to_job_offer.
   SELECT d.user_id
@@ -323,6 +334,40 @@ BEGIN
   FROM public.drivers d
   WHERE d.id = v_driver_id
   FOR UPDATE;
+
+  -- BOOK-4: a cancelled shipment's trip cannot move. cancel_shipment closes its offers; an offer left
+  -- live by a cancel made before this release is closed here, and the driver's active_job_id cleared,
+  -- so the driver is not stuck. This commits (no raise) and replies result_code 'SHIPMENT_CANCELLED'
+  -- with the closed row. A delivered offer is never rewritten.
+  IF v_shipment_status = 'cancelled' THEN
+    IF v_current_status IN ('pending', 'accepted', 'pickup_arrived', 'in_transit', 'delivery_arrived') THEN
+      UPDATE public.job_offers jo
+      SET status = 'cancelled',
+          responded_at = COALESCE(jo.responded_at, v_now)
+      WHERE jo.id = p_job_offer_id;
+      v_current_status := 'cancelled';
+    END IF;
+
+    UPDATE public.drivers d
+    SET active_job_id = NULL
+    WHERE d.id = v_driver_id
+      AND d.active_job_id = p_job_offer_id;
+
+    job_offer_id := p_job_offer_id;
+    status := v_current_status;
+    pickup_arrived_at := v_pickup_arrived_at;
+    journey_started_at := v_journey_started_at;
+    delivery_arrived_at := v_delivery_arrived_at;
+    delivered_at := v_delivered_at;
+    photo_loading_url := v_loading_url;
+    photo_delivery_url := v_delivery_url;
+    SELECT d.total_trips INTO v_total_trips FROM public.drivers d WHERE d.id = v_driver_id;
+    total_trips := COALESCE(v_total_trips, 0);
+    result_code := 'SHIPMENT_CANCELLED';
+    otp_attempts_remaining := NULL;
+    RETURN NEXT;
+    RETURN;
+  END IF;
 
   v_current_rank := array_position(c_progress_statuses, v_current_status);
 
