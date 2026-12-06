@@ -2,7 +2,7 @@
 import {
   Power, Truck, Star, TrendingUp, Clock,
   CheckCircle2, XCircle, AlertTriangle,
-  Wallet, Navigation, Mail, RefreshCw, UserCircle, X, IndianRupee
+  Wallet, Navigation, Mail, RefreshCw, UserCircle, X, IndianRupee, FileText
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { driverDashboardApi, driverEarningsApi, driverSupabaseApi } from '../services/supabaseApi'
@@ -693,6 +693,16 @@ export default function DriverDashboardPage() {
                       ? 'Contact support to reapply or resolve issues.'
                       : 'Contact support for more information.'}
                 </p>
+                {(driver.status === 'pending' || driver.status === 'rejected') && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/driver/kyc')}
+                    className={`mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/80 dark:bg-slate-800 px-4 text-sm font-semibold ${FOCUS_RING}`}
+                  >
+                    <FileText size={16} aria-hidden="true" />
+                    Upload documents
+                  </button>
+                )}
               </div>
             </div>
           </div>
