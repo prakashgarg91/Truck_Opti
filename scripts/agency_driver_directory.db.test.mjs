@@ -225,6 +225,21 @@ async function createUser(tag) {
   return id
 }
 
+// AUTH-3 (20261211010000) refuses a second agency per account, so two rows for one owner now exist
+// only as legacy data from before that migration (where its unique index is skipped). Simulate
+// that legacy state: drop the index and bypass the guard trigger for the one insert.
+async function asLegacyDuplicateAgency(create) {
+  await actAsService()
+  await db.exec('DROP INDEX IF EXISTS public.transport_agencies_one_per_user')
+  await db.exec('ALTER TABLE public.transport_agencies DISABLE TRIGGER trg_transport_agencies_unique_owner')
+  try {
+    return await create()
+  } finally {
+    await actAsService()
+    await db.exec('ALTER TABLE public.transport_agencies ENABLE TRIGGER trg_transport_agencies_unique_owner')
+  }
+}
+
 async function createAgencyRow(userId, tag, status = 'pending') {
   const id = uid()
   await su(
@@ -291,7 +306,7 @@ async function setupFixtures() {
   agencyEmpty = await createAgencyRow(ownerEmpty, 'Dir Empty', 'approved')
   ownerMulti = await createUser('dd-owner-multi')
   await createAgencyRow(ownerMulti, 'Dir Multi 1', 'approved')
-  await createAgencyRow(ownerMulti, 'Dir Multi 2', 'approved')
+  await asLegacyDuplicateAgency(() => createAgencyRow(ownerMulti, 'Dir Multi 2', 'approved'))
 
   financeA = await seedStaff(agencyA, 'dd-finance', 'finance')
   dispatcherA = await seedStaff(agencyA, 'dd-dispatcher', 'dispatcher')

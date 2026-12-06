@@ -153,6 +153,21 @@ async function createUser(tag) {
   await su(`INSERT INTO public.users (id, email) VALUES ($1, $2)`, [id, email])
   return id
 }
+// AUTH-3 (20261211010000) refuses a second agency per account, so two rows for one owner now exist
+// only as legacy data from before that migration (where its unique index is skipped). Simulate
+// that legacy state: drop the index and bypass the guard trigger for the one insert.
+async function asLegacyDuplicateAgency(create) {
+  await actAsService()
+  await db.exec('DROP INDEX IF EXISTS public.transport_agencies_one_per_user')
+  await db.exec('ALTER TABLE public.transport_agencies DISABLE TRIGGER trg_transport_agencies_unique_owner')
+  try {
+    return await create()
+  } finally {
+    await actAsService()
+    await db.exec('ALTER TABLE public.transport_agencies ENABLE TRIGGER trg_transport_agencies_unique_owner')
+  }
+}
+
 async function createAgencyRow(userId, tag, status = 'approved') {
   const id = uid()
   await su(
@@ -416,7 +431,7 @@ async function main() {
   await testCase('R17. owner with two agencies gets multiple_agencies', async () => {
     const owner = await createUser('ir-two')
     await createAgencyRow(owner, 'ir-two-1')
-    await createAgencyRow(owner, 'ir-two-2')
+    await asLegacyDuplicateAgency(() => createAgencyRow(owner, 'ir-two-2'))
     expectError(await readAs(owner), 'multiple_agencies')
   })
 
