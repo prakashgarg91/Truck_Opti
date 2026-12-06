@@ -344,7 +344,7 @@ describe('AgencyRegisterPage', () => {
         await advance()
         await fillStep2({ contact: 'Asha Verma', phone: '9999999999', city: 'Pune', state: 'Goa' })
         await advance()
-        await fillStep3({ bank: '1', ifsc: 'HDFC0000042' })
+        await fillStep3({ bank: '100000001', ifsc: 'HDFC0000042' })
         await click(buttons(/^Submit Application$/)[0])
 
         expect(h.register).toHaveBeenCalledWith({
@@ -362,7 +362,7 @@ describe('AgencyRegisterPage', () => {
             pincode: null,
             fleet_size: 0,
             operating_routes: null,
-            bank_account: '1',
+            bank_account: '100000001',
             ifsc_code: 'HDFC0000042',
             status: 'pending',
         })
@@ -495,5 +495,44 @@ describe('AgencyRegisterPage', () => {
         expect(h.toastError).not.toHaveBeenCalledWith('Registration failed. Please try again.')
         expect(text()).toContain('Your agency is already registered')
         expect(h.updateUser).toHaveBeenCalledWith({ role: 'agency' })
+    })
+})
+
+// AUTH-13: contact, pincode and bank details are checked before they reach admin review.
+describe('AgencyRegisterPage field checks (AUTH-13)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.user = USER
+        h.register.mockResolvedValue(undefined)
+    })
+
+    it('refuses a 10-digit phone that is not an Indian mobile number', async () => {
+        await mountPage()
+        await fillStep1()
+        await advance()
+        await fillStep2({ phone: '0123456789' })
+        await advance()
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid 10-digit phone')
+    })
+
+    it('refuses a pincode that is not 6 digits, and allows it blank', async () => {
+        await mountPage()
+        await fillStep1()
+        await advance()
+        await fillStep2({ pincode: '4000' })
+        await advance()
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid 6-digit pincode')
+        await fillStep2({ pincode: '' })
+        await advance()
+        expect(field('123456789012')).not.toBeNull()
+    })
+
+    it('refuses a bank account that is not 9 to 18 digits', async () => {
+        await mountPage()
+        await reachStep3()
+        await fillStep3({ bank: '12345' })
+        await click(buttons(/Submit Application/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid bank account number (9 to 18 digits)')
+        expect(h.register).not.toHaveBeenCalled()
     })
 })

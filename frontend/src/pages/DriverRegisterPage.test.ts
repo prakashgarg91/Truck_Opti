@@ -667,3 +667,55 @@ describe('DriverRegisterPage in Hindi', () => {
         expect(q('[data-testid="language-toggle"]')).not.toBeNull()
     })
 })
+
+// AUTH-13: payout and KYC fields are checked before they reach admin review.
+describe('DriverRegisterPage field checks (AUTH-13)', () => {
+    beforeEach(() => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
+        h.register.mockResolvedValue(undefined)
+        useLanguageStore.setState({ language: 'en' })
+    })
+
+    it('refuses a 10-digit number that is not an Indian mobile number', async () => {
+        await mountPage()
+        await completeStep1()
+        await type(f.phone(), '1234567890')
+        await click(nextButton())
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid 10-digit mobile number')
+        expect(text()).toContain('Personal Details')
+    })
+
+    it('refuses Aadhaar digits that are not exactly 4 numbers, and allows it blank', async () => {
+        await mountPage()
+        await completeStep1()
+        await type(f.aadhaar(), '12a')
+        await click(nextButton())
+        expect(h.toastError).toHaveBeenCalledWith('Enter the last 4 digits of your Aadhaar')
+        expect(text()).toContain('Personal Details')
+        await type(f.aadhaar(), '')
+        await click(nextButton())
+        expect(text()).toContain('Vehicle Details')
+    })
+
+    it('refuses a bank account that is not 9 to 18 digits', async () => {
+        await gotoStep3()
+        await type(f.bank(), '12AB34')
+        await type(f.ifsc(), 'SBIN0001234')
+        await click(nextButton())
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid bank account number (9 to 18 digits)')
+        expect(h.register).not.toHaveBeenCalled()
+    })
+
+    it('refuses a malformed UPI ID but accepts a valid one', async () => {
+        await gotoStep3()
+        await type(f.bank(), '123456789012')
+        await type(f.ifsc(), 'SBIN0001234')
+        await type(f.upi(), 'not-a-upi')
+        await click(nextButton())
+        expect(h.toastError).toHaveBeenCalledWith('Enter a valid UPI ID (e.g. name@bank)')
+        expect(h.register).not.toHaveBeenCalled()
+        await type(f.upi(), 'ravi.kumar@okicici')
+        await click(nextButton())
+        expect(h.register).toHaveBeenCalledTimes(1)
+    })
+})

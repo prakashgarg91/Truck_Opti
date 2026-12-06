@@ -14,6 +14,7 @@ import { storeAuthReturnTo } from '../utils/authReturnTo'
 import { useVehicleTypes } from '../lib/vehicleLabels'
 import { normaliseIndianPhone } from '../lib/whatsappLink'
 import { isProfileAlreadyExistsError } from '../utils/profileAlreadyExists'
+import { AADHAAR_LAST4_PATTERN, BANK_ACCOUNT_PATTERN, INDIAN_MOBILE_PATTERN, UPI_ID_PATTERN } from '../utils/validators'
 import { useLanguageStore } from '../stores/languageStore'
 import LanguageToggle from '../components/LanguageToggle'
 
@@ -100,7 +101,8 @@ export default function DriverRegisterPage() {
   const validateStep = (): boolean => {
     if (step === 1) {
       if (!form.full_name.trim()) { toast.error(t('Enter your full name', 'अपना पूरा नाम लिखें')); return false }
-      if (!/^\d{10}$/.test(form.phone)) { toast.error(t('Enter a valid 10-digit mobile number', 'सही 10 अंकों का मोबाइल नंबर लिखें')); return false }
+      if (!INDIAN_MOBILE_PATTERN.test(form.phone.trim())) { toast.error(t('Enter a valid 10-digit mobile number', 'सही 10 अंकों का मोबाइल नंबर लिखें')); return false }
+      if (form.aadhaar_last4.trim() && !AADHAAR_LAST4_PATTERN.test(form.aadhaar_last4.trim())) { toast.error(t('Enter the last 4 digits of your Aadhaar', 'आधार के आखिरी 4 अंक लिखें')); return false }
       if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_number.toUpperCase().trim())) { toast.error(t('Enter a valid PAN number (e.g. ABCDE1234F)', 'सही PAN नंबर लिखें (जैसे ABCDE1234F)')); return false }
       if (!form.home_city.trim()) { toast.error(t('Enter your home city', 'अपना शहर लिखें')); return false }
     }
@@ -109,8 +111,12 @@ export default function DriverRegisterPage() {
     }
     if (step === 3) {
       if (!form.bank_account.trim()) { toast.error(t('Enter bank account number', 'बैंक खाता नंबर लिखें')); return false }
+      if (!BANK_ACCOUNT_PATTERN.test(form.bank_account.trim())) { toast.error(t('Enter a valid bank account number (9 to 18 digits)', 'सही बैंक खाता नंबर लिखें (9 से 18 अंक)')); return false }
       if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.toUpperCase())) {
         toast.error(t('Enter a valid IFSC code (e.g. SBIN0001234)', 'सही IFSC कोड लिखें (जैसे SBIN0001234)')); return false
+      }
+      if (form.upi_id.trim() && !UPI_ID_PATTERN.test(form.upi_id.trim())) {
+        toast.error(t('Enter a valid UPI ID (e.g. name@bank)', 'सही UPI ID लिखें (जैसे name@bank)')); return false
       }
     }
     return true

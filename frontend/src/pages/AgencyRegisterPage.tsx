@@ -5,6 +5,7 @@ import {
   ChevronRight, ChevronLeft, ArrowLeft
 } from 'lucide-react'
 import { agencyRegistrationApi } from '../services/agencyPortalApi'
+import { BANK_ACCOUNT_PATTERN, INDIAN_MOBILE_PATTERN, PINCODE_PATTERN } from '../utils/validators'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
@@ -90,12 +91,14 @@ export default function AgencyRegisterPage() {
     }
     if (step === 2) {
       if (!form.contact_name.trim()) { toast.error('Enter contact person name'); return false }
-      if (!/^\d{10}$/.test(form.contact_phone)) { toast.error('Enter a valid 10-digit phone'); return false }
+      if (!INDIAN_MOBILE_PATTERN.test(form.contact_phone.trim())) { toast.error('Enter a valid 10-digit phone'); return false }
       if (!form.city.trim()) { toast.error('Enter city'); return false }
       if (!form.state) { toast.error('Select state'); return false }
+      if (form.pincode.trim() && !PINCODE_PATTERN.test(form.pincode.trim())) { toast.error('Enter a valid 6-digit pincode'); return false }
     }
     if (step === 3) {
       if (!form.bank_account.trim()) { toast.error('Enter bank account number'); return false }
+      if (!BANK_ACCOUNT_PATTERN.test(form.bank_account.trim())) { toast.error('Enter a valid bank account number (9 to 18 digits)'); return false }
       if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.toUpperCase())) {
         toast.error('Enter a valid IFSC code (e.g. SBIN0001234)'); return false
       }
