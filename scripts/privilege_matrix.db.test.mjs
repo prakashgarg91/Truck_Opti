@@ -71,6 +71,8 @@ const AUTHENTICATED_RPC = [
   'agency_subscription_entitlement', 'agency_subscription_invoices', 'agency_subscription_start_trial',
   'agency_tariff_version_publish', 'agency_trip_live', 'agency_truck_assign_driver',
   'agency_truck_unassign_driver', 'agency_vehicle_create', 'agency_vehicle_update', 'release_fleet_assignment',
+  'agency_vehicle_set_payload', // owner, dispatcher or fleet manager: correct one truck's payload (OPS-1, 20261210050000)
+  'agency_job_trip_otps', // owner or dispatcher: the driver offer's pickup / delivery OTPs of an own-load job, never the driver (OPS-2, 20261210051000)
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
@@ -159,6 +161,7 @@ const TRIGGER_FN = [
   'agency_messaging_consents_guard', // messaging consent append-only guard (20261206030000)
   'propagate_trip_delivery_status', // trip step -> shipment / agency job status and driver fields (20261210042000)
   'close_offers_on_shipment_cancel', // shipment cancel closes its offers, refuses a started trip (20261210041000)
+  'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
 ]
 
 /** Internal, no grant to any API role at all. */

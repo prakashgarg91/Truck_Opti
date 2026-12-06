@@ -86,6 +86,8 @@ describe('PublicTrackingPage', () => {
         const box = q('[data-testid="public-tracking-delivery-code"]')
         expect(box?.textContent).toContain('0427')
         expect(box?.textContent).toContain('only after you have received')
+        // OPS-2: labelled as the LR's code so it is not confused with the driver's trip Delivery OTP.
+        expect(box?.textContent).toContain('LR delivery code')
     })
 
     it('shows no delivery code box when there is no code', async () => {

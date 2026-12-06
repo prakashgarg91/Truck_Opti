@@ -64,7 +64,7 @@ function invoice(over: Record<string, unknown> = {}) {
     return {
         id: 'i-1',
         client_id: 'c-1',
-        invoice_number: 'INV/2026-27/000001',
+        invoice_number: 'INV/26-27/000001',
         status: 'issued',
         supplier_state_code: '27',
         place_of_supply_state_code: '07',
@@ -159,7 +159,7 @@ describe('AgencyTallyExportPage states', () => {
 
     it('lists the invoices and enables both downloads when the settings are saved and every client is named', async () => {
         const c = await mountPage()
-        expect(byTestId('tally-invoice-row')?.textContent).toContain('INV/2026-27/000001')
+        expect(byTestId('tally-invoice-row')?.textContent).toContain('INV/26-27/000001')
         expect(byTestId('tally-invoice-row')?.textContent).toContain('Sri Balaji Transport')
         expect((byTestId('tally-download-xml') as HTMLButtonElement).disabled).toBe(false)
         expect((byTestId('tally-download-csv') as HTMLButtonElement).disabled).toBe(false)
@@ -178,7 +178,7 @@ describe('AgencyTallyExportPage states', () => {
         expect(file.mimeType).toBe('application/xml;charset=utf-8')
         expect(file.content).toContain('<SVCURRENTCOMPANY>Test Transport Co</SVCURRENTCOMPANY>')
         expect(file.content).toContain('<PARTYLEDGERNAME>Sri Balaji Transport</PARTYLEDGERNAME>')
-        expect(file.content).toContain('<VOUCHERNUMBER>INV/2026-27/000001</VOUCHERNUMBER>')
+        expect(file.content).toContain('<VOUCHERNUMBER>INV/26-27/000001</VOUCHERNUMBER>')
     })
 
     it('the Busy CSV download uses the same vouchers as CSV rows', async () => {
@@ -189,7 +189,7 @@ describe('AgencyTallyExportPage states', () => {
         const file = h.download.mock.calls[0][0] as { filename: string; content: string }
         expect(file.filename).toMatch(/^busy-freight-vouchers-.*\.csv$/)
         expect(file.content.split('\r\n')[0]).toBe('Date,Voucher Type,Voucher No,Ledger Name,Debit,Credit,Narration')
-        expect(file.content).toContain('INV/2026-27/000001,Sri Balaji Transport,1180.00')
+        expect(file.content).toContain('INV/26-27/000001,Sri Balaji Transport,1180.00')
     })
 
     it('lists unmapped clients and blocks both downloads until each has a ledger name', async () => {
@@ -228,7 +228,7 @@ describe('AgencyTallyExportPage states', () => {
     it('exports the TDS stored on the invoice by default: the stored total is read-only here and reduces the party line', async () => {
         h.listInvoices.mockResolvedValue([invoice({ tds_paise: 2360 })])
         const c = await mountPage()
-        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
+        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/26-27/000001"]')
         expect(input?.value).toBe('23.60')
         expect(input?.readOnly).toBe(true)
         expect(c.textContent).toContain('As recorded on payments')
@@ -243,7 +243,7 @@ describe('AgencyTallyExportPage states', () => {
     it('the stored TDS wins over any entry and cannot be edited: a typed value is ignored in the field and in the export', async () => {
         h.listInvoices.mockResolvedValue([invoice({ tds_paise: 2360 })])
         const c = await mountPage()
-        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
+        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/26-27/000001"]')
         expect(input?.readOnly).toBe(true)
         const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
         await act(async () => {
@@ -263,7 +263,7 @@ describe('AgencyTallyExportPage states', () => {
 
     it('with no stored TDS, the per-export entry still sets the TDS for this export only', async () => {
         const c = await mountPage()
-        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/2026-27/000001"]')
+        const input = c.querySelector<HTMLInputElement>('input[aria-label^="TDS deducted on INV/26-27/000001"]')
         expect(input?.readOnly).toBe(false)
         const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
         await act(async () => {
@@ -283,7 +283,7 @@ describe('AgencyTallyExportPage GSTR-1 export (issue #72)', () => {
         h.downloadWorkbook.mockResolvedValue(undefined)
         h.listInvoices.mockResolvedValue([
             invoice(),
-            invoice({ id: 'i-2', invoice_number: 'INV/2026-27/000002', status: 'cancelled' }),
+            invoice({ id: 'i-2', invoice_number: 'INV/26-27/000002', status: 'cancelled' }),
         ])
         await mountPage()
         const button = byTestId('gstr1-download') as HTMLButtonElement
@@ -297,9 +297,9 @@ describe('AgencyTallyExportPage GSTR-1 export (issue #72)', () => {
         expect(filename).toMatch(/^gstr1-freight-.+\.xlsx$/)
         const b2b = sheets.find((s: { name: string }) => s.name === 'b2b,sez,de')
         expect(b2b.rows).toHaveLength(5)
-        expect(b2b.rows[4].slice(0, 7)).toEqual(['07ABCDE1234F1Z5', 'Sri Balaji Transport', 'INV/2026-27/000001', expect.any(String), 1180, '07-Delhi', 'N'])
+        expect(b2b.rows[4].slice(0, 7)).toEqual(['07ABCDE1234F1Z5', 'Sri Balaji Transport', 'INV/26-27/000001', expect.any(String), 1180, '07-Delhi', 'N'])
         const docs = sheets.find((s: { name: string }) => s.name === 'docs')
-        expect(docs.rows[4]).toEqual(['Invoices for outward supply', 'INV/2026-27/000001', 'INV/2026-27/000002', 2, 1])
+        expect(docs.rows[4]).toEqual(['Invoices for outward supply', 'INV/26-27/000001', 'INV/26-27/000002', 2, 1])
         expect(byTestId('gstr3b-summary')?.textContent).toContain('1,000')
     })
 

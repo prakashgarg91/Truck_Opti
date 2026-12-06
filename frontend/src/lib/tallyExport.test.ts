@@ -19,7 +19,7 @@ const MAP: TallyMapping = { ...DEFAULT_TALLY_MAPPING, companyName: 'Test Transpo
 function invoice(over: Partial<TallyInvoice> = {}): TallyInvoice {
   return {
     id: 'inv-1',
-    invoiceNumber: 'INV/2026-27/000001',
+    invoiceNumber: 'INV/26-27/000001',
     issuedOn: '2026-11-30',
     partyName: 'Acme Logistics',
     partyGstin: '27ABCDE1234F1Z5',
@@ -109,7 +109,7 @@ describe('planTallyVouchers: signs and ledgers', () => {
 
   it('the voucher number is the invoice number, dated the issue date, narrated Freight with the GR numbers', () => {
     const [v] = planTallyVouchers([invoice({ consignmentNumbers: ['GR-1001', 'GR-1002'] })], MAP)
-    expect(v.invoiceNumber).toBe('INV/2026-27/000001')
+    expect(v.invoiceNumber).toBe('INV/26-27/000001')
     expect(v.date).toBe('2026-11-30')
     expect(v.narration).toBe('Freight GR-1001, GR-1002')
     expect(voucherNarration([])).toBe('Freight')
@@ -141,7 +141,7 @@ describe('planTallyVouchers: signs and ledgers', () => {
 
   it('refuses an invoice whose parts do not add up, naming the invoice, and builds nothing', () => {
     expect(() => planTallyVouchers([invoice({ totalPaise: 118001 })], MAP)).toThrow(TallyExportError)
-    expect(() => planTallyVouchers([invoice({ totalPaise: 118001 })], MAP)).toThrow(/INV\/2026-27\/000001/)
+    expect(() => planTallyVouchers([invoice({ totalPaise: 118001 })], MAP)).toThrow(/INV\/26-27\/000001/)
   })
 
   it('refuses TDS equal to or above the total, a zero total, and a reverse-charge invoice with tax', () => {
@@ -164,7 +164,7 @@ describe('Tally XML (snapshot-style)', () => {
     const xml = buildTallyXml(planTallyVouchers([invoice({ reverseCharge: true, cgstPaise: 0, sgstPaise: 0, totalPaise: 100000 })], MAP), MAP)
     expect(messages(xml)).toEqual([
       '<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Invoice Voucher View">' +
-        '<DATE>20261130</DATE><VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><VOUCHERNUMBER>INV/2026-27/000001</VOUCHERNUMBER>' +
+        '<DATE>20261130</DATE><VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><VOUCHERNUMBER>INV/26-27/000001</VOUCHERNUMBER>' +
         '<PARTYLEDGERNAME>Acme Logistics</PARTYLEDGERNAME><PARTYGSTIN>27ABCDE1234F1Z5</PARTYGSTIN>' +
         '<NARRATION>Freight GR-1001</NARRATION>' +
         '<ALLLEDGERENTRIES.LIST><LEDGERNAME>Acme Logistics</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>' +
@@ -265,7 +265,7 @@ describe('Tally XML (snapshot-style)', () => {
   })
 
   it('is deterministic: the same input gives the same bytes', () => {
-    const input = [invoice(), invoice({ id: 'inv-2', invoiceNumber: 'INV/2026-27/000002', issuedOn: '2026-12-01' })]
+    const input = [invoice(), invoice({ id: 'inv-2', invoiceNumber: 'INV/26-27/000002', issuedOn: '2026-12-01' })]
     expect(buildTallyXml(planTallyVouchers(input, MAP), MAP)).toBe(buildTallyXml(planTallyVouchers([...input].reverse(), MAP), MAP))
   })
 })
@@ -277,10 +277,10 @@ describe('Busy CSV fallback', () => {
     expect(csv).toBe(
       [
         'Date,Voucher Type,Voucher No,Ledger Name,Debit,Credit,Narration',
-        '30-11-2026,Sales,INV/2026-27/000001,Acme Logistics,1180.00,,Freight GR-1001',
-        '30-11-2026,Sales,INV/2026-27/000001,Freight Income,,1000.00,Freight GR-1001',
-        '30-11-2026,Sales,INV/2026-27/000001,Output CGST,,90.00,Freight GR-1001',
-        '30-11-2026,Sales,INV/2026-27/000001,Output SGST,,90.00,Freight GR-1001',
+        '30-11-2026,Sales,INV/26-27/000001,Acme Logistics,1180.00,,Freight GR-1001',
+        '30-11-2026,Sales,INV/26-27/000001,Freight Income,,1000.00,Freight GR-1001',
+        '30-11-2026,Sales,INV/26-27/000001,Output CGST,,90.00,Freight GR-1001',
+        '30-11-2026,Sales,INV/26-27/000001,Output SGST,,90.00,Freight GR-1001',
         '',
       ].join('\r\n')
     )

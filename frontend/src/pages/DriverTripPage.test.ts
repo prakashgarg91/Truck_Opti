@@ -228,6 +228,7 @@ describe('DriverTripPage refresh states and a11y', () => {
         const label = view.querySelector('label[for="pickup-otp-input"]')
         expect(label?.textContent || '').toContain('4-Digit OTP from Sender')
         expect((input.getAttribute('aria-describedby') || '')).toContain('pickup-otp-hint')
+        expect(view.querySelector('#pickup-otp-hint')?.textContent || '').toContain('your dispatcher')
 
         const verify = Array.from(view.querySelectorAll('button')).find((b) => /Verify OTP/.test(b.textContent || '')) as HTMLButtonElement
         expect(verify.disabled).toBe(true)
@@ -344,6 +345,10 @@ describe('DriverTripPage refresh states and a11y', () => {
         expect(label?.textContent || '').toContain('4-Digit OTP from Recipient')
         const input = view.querySelector('#delivery-otp-input') as HTMLInputElement
         expect(input.getAttribute('aria-describedby') || '').toContain('delivery-otp-hint')
+        // OPS-2: the trip OTP is not the receiver's LR delivery code, and on own loads the dispatcher has it.
+        const hint = view.querySelector('#delivery-otp-hint')?.textContent || ''
+        expect(hint).toContain("not the receiver's LR delivery code")
+        expect(hint).toContain('your dispatcher')
     })
 
     it('a delivered job renders the completion card', async () => {
