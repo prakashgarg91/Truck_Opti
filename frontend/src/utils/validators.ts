@@ -17,6 +17,15 @@ export const phoneInputSchema = z.string().regex(
   'Please enter a valid 10-digit mobile number'
 )
 
+// AUTH-13: registration field checks shared by the driver and agency forms.
+// An Indian mobile number starts with 6, 7, 8 or 9.
+export const INDIAN_MOBILE_PATTERN = /^[6-9][0-9]{9}$/
+export const AADHAAR_LAST4_PATTERN = /^[0-9]{4}$/
+export const BANK_ACCOUNT_PATTERN = /^[0-9]{9,18}$/
+export const PINCODE_PATTERN = /^[0-9]{6}$/
+// name@handle, as UPI apps issue them (e.g. ravi.kumar@okicici).
+export const UPI_ID_PATTERN = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$/
+
 // Email validation
 export const emailSchema = z.string()
   .email('Please enter a valid email address')

@@ -77,7 +77,7 @@ async function resolveBellAgencyId(userId: string, isStaff: boolean): Promise<st
 }
 
 export default function AgencyLayout() {
-  const { user } = useAuthStore()
+  const { user, logout } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
   const access = useAgencyAccess()
@@ -173,9 +173,16 @@ export default function AgencyLayout() {
     }
   }, [user?.id, isStaff, canSeeNewJobs])
 
+  // AUTH-5: the app's own logout ends the session on this device even when the revoke
+  // call fails offline, and clears a device-local session too. "Signed out" only after it.
   const handleLogout = async () => {
-    await supabase.auth.signOut()
-    navigate('/login')
+    try {
+      await logout()
+    } catch {
+      toast.error('Could not sign out. Check your connection and try again.')
+      return
+    }
+    navigate('/login', { replace: true })
     toast.success('Signed out')
   }
 

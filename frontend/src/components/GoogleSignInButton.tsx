@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { isSupabaseConfigured, isSupabaseReachable } from '../lib/supabase'
 import { authSupabaseApi } from '../services/supabaseApi'
-import { buildAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
+import { buildAuthReturnTo, peekAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
 import { logger } from '../utils/logger'
 
 // Google sign-in starts a trusted Supabase OAuth round trip (implicit flow on
@@ -20,7 +20,7 @@ import { logger } from '../utils/logger'
 // capability model (lib/authSurfaceMethods).
 export default function GoogleSignInButton({ label }: { label: string }) {
   const location = useLocation()
-  const returnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  const routeReturnTo = buildAuthReturnTo(location.state as AuthRouteState)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
@@ -38,6 +38,8 @@ export default function GoogleSignInButton({ label }: { label: string }) {
           'Google sign-in is unavailable right now because the sign-in backend cannot be reached. You can continue offline on this device.'
         )
       }
+      // AUTH-2: read the saved path at click time, after the auth page has saved or cleared it.
+      const returnTo = routeReturnTo ?? peekAuthReturnTo()
       await authSupabaseApi.signInWithGoogle(returnTo ?? undefined)
       // On success supabase-js redirects the browser to Google; the page is
       // replaced shortly after, so the button stays in its "starting" state.

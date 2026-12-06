@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { UserFacingError, portalDenialFromStatus, portalDenialMessage, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
+import { ProfileAlreadyExistsError, isDuplicateProfileDbError } from '../utils/profileAlreadyExists'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from './agencyJobAssignCopy'
 
@@ -1177,6 +1178,9 @@ export const agencyRegistrationApi = {
             .insert(payload)
 
         if (error) {
+            if (isDuplicateProfileDbError(error)) {
+                throw new ProfileAlreadyExistsError('Your agency is already registered.')
+            }
             throw new UserFacingError('Unable to submit agency registration right now. Please try again.')
         }
     },

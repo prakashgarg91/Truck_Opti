@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
+import { gstinSchema } from '../utils/validators'
 import { supabase } from '../lib/supabase'
 import { logger } from '../utils/logger'
 import { agencyIdentityApi } from '../services/agencyIdentityApi'
@@ -178,6 +179,13 @@ export default function ProfilePage() {
   }
 
   const handleSaveCompany = async () => {
+    // AUTH-8: the same GSTIN format check as the company profile page and agency registration.
+    const normalizedGstin = editGstin.toUpperCase().trim()
+    if (normalizedGstin && !gstinSchema.safeParse(normalizedGstin).success) {
+      toast.error('Invalid GSTIN format')
+      return
+    }
+
     setIsSaving(true)
     try {
       // PAN is only edited (and required) for an agency owner. Accounts without an agency row never see a PAN field.
@@ -204,17 +212,19 @@ export default function ProfilePage() {
       const { data: { user: freshUser } } = await supabase.auth.getUser()
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase user_metadata typed as unknown; merging with runtime company shape
       const { pan: _panNotInMetadata, ...existingCompany } = ((freshUser?.user_metadata as any)?.company || {}) as Record<string, unknown>
-      const { error } = await supabase.auth.updateUser({
-        data: {
-          company: {
-            ...existingCompany,          // Preserve address_line1/city/state/pincode etc.
-            name: editCompanyName.trim(),
-            gstin: editGstin.toUpperCase().trim(),
-            address: editCompanyAddress.trim()  // legacy flat-string field
-          }
-        }
-      })
+      const company = {
+        ...existingCompany,          // Preserve address_line1/city/state/pincode etc.
+        name: editCompanyName.trim(),
+        gstin: normalizedGstin,
+        address: editCompanyAddress.trim()  // legacy flat-string field
+      }
+      const { error } = await supabase.auth.updateUser({ data: { company } })
       if (error) throw error
+
+      // AUTH-8: the card reads the store's user_metadata, and USER_UPDATED does not refresh it.
+      updateUser({
+        user_metadata: { ...(user?.user_metadata ?? {}), company: company as NonNullable<NonNullable<typeof user>['user_metadata']>['company'] },
+      })
 
       setIsEditingCompany(false)
       toast.success('Company info updated!')

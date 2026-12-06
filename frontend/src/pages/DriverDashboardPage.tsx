@@ -2,12 +2,13 @@
 import {
   Power, Truck, Star, TrendingUp, Clock,
   CheckCircle2, XCircle, AlertTriangle,
-  Wallet, Navigation, Mail, RefreshCw, UserCircle, X, IndianRupee
+  Wallet, Navigation, Mail, RefreshCw, UserCircle, X, IndianRupee, FileText
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { driverDashboardApi, driverEarningsApi, driverSupabaseApi } from '../services/supabaseApi'
 import { SUPPORT_EMAIL } from '../config/support'
 import { useAuthStore } from '../stores/authStore'
+import { useLanguageStore } from '../stores/languageStore'
 import { useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../utils/formatters'
 import { FREIGHT_PENDING_LABEL, formatFreight, freightAmount } from '../lib/freight'
@@ -121,6 +122,8 @@ export default function DriverDashboardPage() {
     document.title = 'Driver Dashboard - TruckOpti'
   }, [])
   const { user } = useAuthStore()
+  // AUTH-7: onboarding status banners follow the driver's language choice.
+  const { t } = useLanguageStore()
   const navigate = useNavigate()
   const [driver, setDriver] = useState<DriverRecord | null>(null)
   const [loading, setLoading] = useState(true)
@@ -493,10 +496,10 @@ export default function DriverDashboardPage() {
   }
 
   const statusConfig = {
-    pending: { label: 'Verification Pending', color: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400' },
-    approved: { label: 'Verified ✓', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400' },
-    rejected: { label: 'Application Rejected', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400' },
-    suspended: { label: 'Account Suspended', color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400' },
+    pending: { label: t('Verification Pending', 'जांच बाकी है'), color: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400' },
+    approved: { label: t('Verified ✓', 'सत्यापित ✓'), color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400' },
+    rejected: { label: t('Application Rejected', 'आवेदन अस्वीकार हुआ'), color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400' },
+    suspended: { label: t('Account Suspended', 'खाता निलंबित है'), color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400' },
   }
 
   const statusInfo = statusConfig[driver.status]
@@ -688,11 +691,21 @@ export default function DriverDashboardPage() {
                 <p className="font-semibold">{statusInfo.label}</p>
                 <p className="text-sm mt-1 opacity-80">
                   {driver.status === 'pending'
-                    ? 'Your application is under review. Contact support if you need an update.'
+                    ? t('Your application is under review. Contact support if you need an update.', 'आपका आवेदन जांच में है। जानकारी के लिए सहायता टीम से संपर्क करें।')
                     : driver.status === 'rejected'
-                      ? 'Contact support to reapply or resolve issues.'
-                      : 'Contact support for more information.'}
+                      ? t('Contact support to reapply or resolve issues.', 'दोबारा आवेदन या समस्या हल करने के लिए सहायता टीम से संपर्क करें।')
+                      : t('Contact support for more information.', 'ज़्यादा जानकारी के लिए सहायता टीम से संपर्क करें।')}
                 </p>
+                {(driver.status === 'pending' || driver.status === 'rejected') && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/driver/kyc')}
+                    className={`mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/80 dark:bg-slate-800 px-4 text-sm font-semibold ${FOCUS_RING}`}
+                  >
+                    <FileText size={16} aria-hidden="true" />
+                    {t('Upload documents', 'दस्तावेज़ अपलोड करें')}
+                  </button>
+                )}
               </div>
             </div>
           </div>

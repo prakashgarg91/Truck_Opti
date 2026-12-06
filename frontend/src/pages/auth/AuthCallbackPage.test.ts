@@ -194,4 +194,50 @@ describe('AuthCallbackPage', () => {
         expect(container.textContent).not.toContain('landed=')
         root.unmount()
     })
+
+    // AUTH-6: on a slow network the role lookup can take longer than 2 s. The callback waits for
+    // the auth store instead of a fixed timer, so the protected target never bounces to /login.
+    it('waits for the auth store before leaving, even when the role lookup is slow', async () => {
+        const { Page, useAuthStore } = await freshPage()
+        await bootStore(useAuthStore)
+
+        h.auth.exchangeCodeForSession.mockImplementation(async () => {
+            setTimeout(() => emitSignIn(SESSION), 2600)
+            return { error: null }
+        })
+        h.auth.getSession.mockResolvedValue({ data: { session: SESSION }, error: null })
+        window.history.replaceState({}, '', '/auth/callback?code=c-3&returnTo=%2Fdriver%2Fregister')
+
+        let authenticatedWhenLanded: boolean | null = null
+        const Probe = () => {
+            const location = useLocation()
+            if (authenticatedWhenLanded === null) authenticatedWhenLanded = useAuthStore.getState().isAuthenticated
+            return createElement('div', null, `landed=${location.pathname}`)
+        }
+        const container = document.createElement('div')
+        document.body.appendChild(container)
+        const root: Root = createRoot(container)
+        act(() => {
+            root.render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: ['/auth/callback'] },
+                    createElement(
+                        Routes,
+                        null,
+                        createElement(Route, { path: '/auth/callback', element: createElement(Page) }),
+                        createElement(Route, { path: '*', element: createElement(Probe) })
+                    )
+                )
+            )
+        })
+        for (let i = 0; i < 250 && !container.textContent?.includes('landed='); i++) {
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 20))
+            })
+        }
+        expect(container.textContent).toContain('landed=/driver/register')
+        expect(authenticatedWhenLanded).toBe(true)
+        root.unmount()
+    }, 10000)
 })
