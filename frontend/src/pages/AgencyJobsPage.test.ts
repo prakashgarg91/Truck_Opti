@@ -636,6 +636,17 @@ describe('AgencyJobsPage', () => {
         expect(fareInput().value).toBe('')
     })
 
+    it('SB003 on Create Job shows the dispatch-locked prompt instead of a toast and keeps the fare', async () => {
+        h.createJob.mockRejectedValueOnce(sbError(SB003_ERROR))
+        h.listAuthorizations.mockResolvedValue([AUTHORIZATION])
+        await mountPage()
+        await type(fareInput(), '1500')
+        await click(buttons(/Create Job/)[0])
+        expect(text()).toContain('Dispatch is locked')
+        expect(h.toastError).not.toHaveBeenCalled()
+        expect(fareInput().value).toBe('1500')
+    })
+
     it('a thrown createJob error surfaces its message and keeps the typed fare', async () => {
         h.createJob.mockRejectedValueOnce(new Error('This shipment is no longer open for a new job.'))
         h.listAuthorizations.mockResolvedValue([AUTHORIZATION])

@@ -198,6 +198,7 @@ export default function AgencyJobsPage() {
   const [driversError, setDriversError] = useState(false)
   const gate = useBillingGate()
   const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
+  const [createLimitInfo, setCreateLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
 
   // Suggest trucks for all — one-shot dispatch proposal (autoPlan) for every
   // accepted job that still has no driver. A suggestion is only ever applied
@@ -273,6 +274,7 @@ export default function AgencyJobsPage() {
     }
 
     setCreatingJobFor(authorization.shipment_id)
+    setCreateLimitInfo(null)
     try {
       const result = await agencyJobsDirectApi.createJob(authorization.shipment_id, fare)
       if (result.alreadyExists) {
@@ -286,8 +288,13 @@ export default function AgencyJobsPage() {
       void fetchAuthorizations()
     } catch (e) {
       logger.error('[AgencyJobsPage] createJob failed:', e)
-      const message = e instanceof Error && e.message ? e.message : 'Failed to create job'
-      toast.error(message)
+      const limit = subscriptionInfoFromError(e)
+      if (limit) {
+        setCreateLimitInfo(limit)
+      } else {
+        const message = e instanceof Error && e.message ? e.message : 'Failed to create job'
+        toast.error(message)
+      }
     } finally {
       setCreatingJobFor(null)
     }
@@ -789,6 +796,11 @@ export default function AgencyJobsPage() {
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Shipments the customer authorized you to dispatch. Set your fare and create the job.
         </p>
+        {createLimitInfo && (
+          <div className="mt-3">
+            <SubscriptionLimitPrompt info={createLimitInfo} onDismiss={() => setCreateLimitInfo(null)} />
+          </div>
+        )}
         {authorizationsFailed ? (
           <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-3">
             Failed to load authorizations. Refresh the page to retry.

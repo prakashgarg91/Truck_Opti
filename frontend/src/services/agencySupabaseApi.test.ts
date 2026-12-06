@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SubscriptionLimitError, subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -541,6 +542,20 @@ describe('agencySupabaseApi', () => {
         ])('a %s refusal throws its plain message', async (code, message) => {
             rpcMock.mockResolvedValue({ data: { ok: false, error: code }, error: null })
             await expect(agencyJobsApi.createJob('ship_1', 15000)).rejects.toThrow(message)
+        })
+
+        it('turns a subscription refusal (SB003 dispatch locked) into a SubscriptionLimitError for the renew prompt', async () => {
+            rpcMock.mockResolvedValueOnce({
+                data: null,
+                error: {
+                    code: 'SB003',
+                    message: 'SB003 SUBSCRIPTION_DISPATCH_LOCKED',
+                    details: JSON.stringify({ code: 'SB003', resource: 'dispatch', plan: 'starter', status: 'expired' }),
+                },
+            })
+            const err = await agencyJobsApi.createJob('ship_1', 15000).catch((e) => e)
+            expect(err).toBeInstanceOf(SubscriptionLimitError)
+            expect(subscriptionInfoFromError(err)?.code).toBe('SB003')
         })
 
         it('keeps a controlled database message (scope, approval) and redacts anything else', async () => {

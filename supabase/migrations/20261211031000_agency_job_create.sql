@@ -11,7 +11,8 @@
 --     consent for this shipment and agency, and a shipment that still accepts agency jobs (pending);
 --   * refuses a fare that is missing, not more than 0 or above Rs 1,00,00,000 ('invalid_fare');
 --   * writes one 'pending' job; a repeat for the same (agency_id, shipment_id) is 'already_exists' and
---     writes nothing.
+--     writes nothing;
+--   * takes the subscription lock and the 'dispatch' check before writing (SB003 when expired/cancelled).
 -- The direct INSERT policy is left as it is (no client uses it after this change).
 
 CREATE OR REPLACE FUNCTION public.agency_job_create(p_shipment_id uuid, p_fare numeric)
@@ -48,6 +49,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.agency_jobs j WHERE j.agency_id = v_agency_id AND j.shipment_id = p_shipment_id) THEN
     RETURN jsonb_build_object('ok', true, 'state', 'already_exists');
   END IF;
+
+  -- TO-152 S2 subscription guard (dispatch), as agency_load_plan_approve and agency_job_assign_driver:
+  -- lock first, then check. Expired or cancelled agencies are refused with SB003.
+  PERFORM public.agency_subscription_lock(v_agency_id);
+  PERFORM public.agency_subscription_assert(v_agency_id, 'dispatch', 1);
 
   IF NOT public.shipment_accepts_agency_jobs(p_shipment_id) THEN
     RETURN jsonb_build_object('ok', false, 'error', 'shipment_closed');

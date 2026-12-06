@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { UserFacingError } from '../utils/userFacingError'
 import { logger } from '../utils/logger'
+import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 
 // ============= TYPES =============
 export interface AgencyRecord {
@@ -250,6 +251,8 @@ export const agencyJobsApi = {
         }
 
         if (error) {
+            // Expired or cancelled plans are dispatch-locked (SB003): the page shows the renew prompt.
+            throwIfSubscriptionError(error)
             const message = error.message
             if (typeof message === 'string' && JOB_CREATE_EXCEPTIONS.has(message)) {
                 throw new UserFacingError(message)

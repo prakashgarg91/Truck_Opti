@@ -108,4 +108,34 @@ await testCase('J8. a missing, zero, negative or above Rs 1 crore fare is invali
   expect((await jobsFor(s)).length === 0, 'a job was written')
 })
 
+// Review fix: creating a job is a dispatch write, so it takes the subscription lock and the dispatch check
+// like agency_load_plan_approve and agency_job_assign_driver. Expired is dispatch-locked (SB003).
+await testCase('J9. with billing enforcement on, an expired agency is refused with SB003 and an active agency creates the job', async () => {
+  const sub = async (agencyId, userId, status) => su(
+    `INSERT INTO public.subscriptions
+       (user_id, agency_id, plan_id, status, billing_cycle, current_period_start, current_period_end)
+     VALUES ($1, $2, (SELECT id FROM public.subscription_plans WHERE name = 'Starter'), $3, 'monthly',
+             now() - interval '40 days', now() - interval '10 days')`,
+    [userId, agencyId, status])
+  const expiredOwner = await f.createUser('jc-exp-owner')
+  const expiredAgency = await f.createAgency(expiredOwner, 'Job Create Expired')
+  await sub(expiredAgency, expiredOwner, 'expired')
+  const activeOwner = await f.createUser('jc-act-owner')
+  const activeAgency = await f.createAgency(activeOwner, 'Job Create Active')
+  await sub(activeAgency, activeOwner, 'active')
+  const sExpired = await f.createShipment(customer, { agencyId: expiredAgency })
+  const sActive = await f.createShipment(customer, { agencyId: activeAgency })
+  await su(`UPDATE public.platform_billing_settings SET enforcement_enabled = true`)
+  try {
+    const refused = await callAs(expiredOwner, CREATE, [sExpired, 12000])
+    expect(refused.raised && /SB003/.test(refused.raised), `expired: ${short(refused)}`)
+    expect((await jobsFor(sExpired)).length === 0, 'a job was written for the expired agency')
+    const ok = await callAs(activeOwner, CREATE, [sActive, 12000])
+    expect(ok.ok === true && ok.state === 'created', `active: ${short(ok)}`)
+    expect((await jobsFor(sActive)).length === 1, 'no job for the active agency')
+  } finally {
+    await su(`UPDATE public.platform_billing_settings SET enforcement_enabled = false`)
+  }
+})
+
 f.finish()
