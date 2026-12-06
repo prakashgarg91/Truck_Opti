@@ -856,13 +856,13 @@ async function main() {
       `SELECT id, status FROM public.job_offers WHERE shipment_id = $1`,
       [dispatchedBooking[0].id]
     )
+    // BOOK-6 (20261210043000): the tracking RPC returns the accepted offer only; a still-pending
+    // broadcast offer and its OTP never reach the customer.
     const producerOffers = await rows(`SELECT * FROM public.get_shipment_job_offer_tracking($1)`, [dispatchedBooking[0].id])
     expect(
       producerOfferRows.length === 1 &&
         producerOfferRows[0].status === 'pending' &&
-        producerOffers.length === 1 &&
-        producerOffers[0].id === producerOfferRows[0].id &&
-        (producerOffers[0].pickup_otp ?? '').length === 4,
+        producerOffers.length === 0,
       `producer offer wrong: ${JSON.stringify(producerOfferRows)} / ${JSON.stringify(producerOffers)}`
     )
     record('26. booking dispatch RPC fans out an OTP-gated driver offer for the caller shipment (producer present)', true, '1 driver notified')

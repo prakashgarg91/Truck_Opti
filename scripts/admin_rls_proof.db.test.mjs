@@ -819,13 +819,25 @@ async function main() {
     db.query(`SELECT pickup_otp FROM public.job_offers WHERE id = $1`, [offerOk]),
     'permission denied'
   )
+  // BOOK-6 (20261210043000): the sanctioned tracking RPC returns the ACCEPTED offer's OTPs only, so
+  // while offerOk is still pending the customer gets no row (no OTP of a driver who never took the load).
+  const trackingPending = await rows(
+    `SELECT pickup_otp, delivery_otp FROM public.get_shipment_job_offer_tracking($1)`,
+    [shipmentA.id]
+  )
+  await actAsService()
+  await db.query(`UPDATE public.job_offers SET status = 'accepted' WHERE id = $1`, [offerOk])
+  await actAs(customerAUser)
   const trackingOtp = (
     await rows(`SELECT pickup_otp, delivery_otp FROM public.get_shipment_job_offer_tracking($1)`, [shipmentA.id])
   )[0]
+  await actAsService()
+  await db.query(`UPDATE public.job_offers SET status = 'pending' WHERE id = $1`, [offerOk])
+  await actAs(customerAUser)
   record(
-    'C5. customer cannot read OTP columns directly but the sanctioned tracking RPC returns them',
-    directOtp.includes('permission denied') && trackingOtp?.pickup_otp === '4321',
-    `direct → ${directOtp}; RPC pickup_otp=${trackingOtp?.pickup_otp}`
+    'C5. customer cannot read OTP columns directly; the tracking RPC returns the accepted offer\'s OTPs only',
+    directOtp.includes('permission denied') && trackingPending.length === 0 && trackingOtp?.pickup_otp === '4321',
+    `direct → ${directOtp}; pending rows=${trackingPending.length}; accepted RPC pickup_otp=${trackingOtp?.pickup_otp}`
   )
 
   const foreignTracking = await expectError(

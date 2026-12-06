@@ -602,14 +602,18 @@ async function main() {
       offers.length === 1 && offers[0].driver_id === driver1 && offers[0].status === 'pending',
       `producer offer wrong: ${JSON.stringify(offers)}`
     )
+    // BOOK-6 (20261210043000): the tracking RPC returns the accepted offer only, so a still-pending
+    // broadcast offer (and its OTP) is never shown to the customer. The OTP codes themselves are
+    // filled by the 4-digit trigger (checked here with the service authority).
     const tracking = await rows(`SELECT * FROM public.get_shipment_job_offer_tracking($1)`, [shipment4.id])
+    expect(tracking.length === 0, `pending offer must not reach customer tracking: ${JSON.stringify(tracking)}`)
+    await actAsService()
+    const otps = await rows(`SELECT pickup_otp, delivery_otp FROM public.job_offers WHERE id = $1`, [offers[0].id])
     expect(
-      tracking.length === 1 &&
-        tracking[0].id === offers[0].id &&
-        (tracking[0].pickup_otp ?? '').length === 4 &&
-        (tracking[0].delivery_otp ?? '').length === 4,
-      `producer OTPs wrong via tracking: ${JSON.stringify(tracking)}`
+      (otps[0].pickup_otp ?? '').length === 4 && (otps[0].delivery_otp ?? '').length === 4,
+      `producer OTPs wrong: ${JSON.stringify(otps)}`
     )
+    await actAs(customerUser)
     record('8b. booking dispatch producer fans out an OTP-gated offer to the eligible approved driver', true, `${notified[0].n} driver notified`)
 
     // Ownership guard: a foreign caller cannot dispatch someone else's shipment.

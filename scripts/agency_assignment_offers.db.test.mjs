@@ -402,8 +402,14 @@ async function main() {
     const rm = await assign(dispatcherA, movingJob, m.driverId)
     await respond(m.userId, rm.offer_id, true)
     await db.query(`UPDATE public.job_offers SET status = 'in_transit' WHERE id = $1`, [rm.offer_id])
+    // OPS-3 (20261210042000): the trip step moves the job to in_transit, so cancel is no longer a valid move.
+    expect((await jobRow(movingJob)).status === 'in_transit', 'moving job must follow the trip to in_transit')
     const c3 = await setStatus(dispatcherA, movingJob, 'cancelled')
-    expect(c3 && c3.ok === false && c3.error === 'trip_started', `cancel moving ${JSON.stringify(c3)}`)
+    expect(c3 && c3.ok === false && c3.error === 'invalid_transition', `cancel moving ${JSON.stringify(c3)}`)
+    // A job left 'accepted' by a trip started before that release still refuses with trip_started.
+    await db.query(`UPDATE public.agency_jobs SET status = 'accepted' WHERE id = $1`, [movingJob])
+    const c4 = await setStatus(dispatcherA, movingJob, 'cancelled')
+    expect(c4 && c4.ok === false && c4.error === 'trip_started', `cancel legacy moving ${JSON.stringify(c4)}`)
     expect((await jobRow(movingJob)).status === 'accepted', 'moving job changed')
     expect((await offersOf(movingJob))[0].status === 'in_transit', 'moving offer changed')
   })

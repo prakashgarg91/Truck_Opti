@@ -3079,6 +3079,9 @@ isOneToOne: false
 "agency_consignment_pod_photo_register":
 { Args: { "p_consignment_id": string,"p_content_type": string,"p_size_bytes": number,"p_storage_path": string }; Returns: Json
                            },
+"cancel_shipment":
+{ Args: { "p_shipment_id": string }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never
