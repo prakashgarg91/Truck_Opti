@@ -1497,9 +1497,12 @@ async function main() {
     // status path (case 27b capability) — the grant-time lifecycle guard (d)
     // then admits the re-consent, exactly as it would for any reopened
     // booking.
-    await actAs(customerUser)
+    // BOOK-7 (20261211020000): a client can no longer move a shipment status back to pending, so the reopen is a
+    // service-role (support) write; the re-consent below is still the owner's own command.
+    await actAsService()
     const reopened = await rows(`UPDATE public.shipments SET status = 'pending', updated_at = now() WHERE id = $1 RETURNING id`, [shipment5.id])
-    expect(reopened.length === 1, 'owner must be able to reopen its own shipment for re-consent')
+    expect(reopened.length === 1, 'support must be able to reopen the shipment for re-consent')
+    await actAs(customerUser)
     const reactivate = await rows(`SELECT public.authorize_agency_for_shipment($1, $2) AS r`, [shipment5.id, agencyA])
     expect(
       reactivate[0].r.state === 'reactivated' && reactivate[0].r.id === consentRowId,

@@ -1,9 +1,9 @@
 ﻿import { useState, useEffect } from 'react'
 import { useLanguageStore } from '../stores/languageStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { MapPin, Truck, RefreshCw, Navigation, Search, Shield, Phone, ChevronRight, Package, Clock, X, MessageCircle, FileText, MapPinOff, CheckCircle2, Trash2, Loader2 } from 'lucide-react'
+import { MapPin, Truck, RefreshCw, Navigation, Search, Shield, Phone, ChevronRight, Package, Clock, X, MessageCircle, FileText, MapPinOff, Trash2, Loader2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { customerTrackingApi, shipmentsSupabaseApi, notificationsSupabaseApi, saleOrdersSupabaseApi } from '../services/supabaseApi'
+import { customerTrackingApi, shipmentsSupabaseApi } from '../services/supabaseApi'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import MapViewWrapper from '../components/MapViewWrapper'
 import EmptyState from '../components/EmptyState'
@@ -352,36 +352,6 @@ export default function TrackingPage() {
     }
   }
 
-  const handleUpdateStatus = async (shipment: ShipmentLocation, newStatus: 'in_transit' | 'delivered') => {
-    setUpdatingStatus(shipment.id)
-    try {
-      await shipmentsSupabaseApi.updateStatus(shipment.id, newStatus)
-      queryClient.invalidateQueries({ queryKey: ['shipments'] })
-      toast.success(newStatus === 'in_transit' ? 'Delivery started!' : 'Marked as delivered!')
-      const notifTitle = newStatus === 'in_transit' ? 'Delivery Started' : 'Delivery Completed'
-      const notifMsg = newStatus === 'in_transit'
-        ? `Shipment ${shipment.shipment_id} is now in transit to ${shipment.destination}`
-        : `Shipment ${shipment.shipment_id} delivered to ${shipment.destination} ✓`
-      await notificationsSupabaseApi.create({
-        title: notifTitle,
-        message: notifMsg,
-        type: newStatus === 'delivered' ? 'success' : 'info',
-        action_url: `/tracking`,
-        action_label: 'View Tracking'
-      })
-      if (newStatus === 'delivered' && shipment.sale_order_id) {
-        try {
-          await saleOrdersSupabaseApi.updateStatus(shipment.sale_order_id, 'completed')
-        } catch { /* non-critical */ }
-      }
-    } catch (err: unknown) {
-      void err
-      toast.error('Failed to update status')
-    } finally {
-      setUpdatingStatus(null)
-    }
-  }
-
   const filteredShipments = shipments.filter(s => {
     const matchesSearch = s.shipment_id.toLowerCase().includes(search.toLowerCase()) ||
       (s.driver_name?.toLowerCase() || '').includes(search.toLowerCase()) ||
@@ -612,14 +582,10 @@ export default function TrackingPage() {
                     {selectedId === s.id && (
                       <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 space-y-2 animate-fade-in">
                         {s.status === 'in_transit' && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleUpdateStatus(s, 'delivered') }}
-                            disabled={updatingStatus === s.id}
-                            className="w-full min-h-[44px] py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                            {updatingStatus === s.id ? ('Updating...') : ('Mark Delivered')}
-                          </button>
+                          // BOOK-7: only the driver's delivery OTP marks a shipment delivered.
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {'Share the delivery OTP with the driver when the goods arrive. The shipment is marked delivered after that.'}
+                          </p>
                         )}
                         <div className="flex gap-2">
                           <button

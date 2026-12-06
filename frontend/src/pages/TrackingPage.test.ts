@@ -188,4 +188,17 @@ describe('TrackingPage resilience and accessibility', () => {
         expect(buttonByText('View Details')).toBeDefined()
         expect(buttonByText('Cancel Shipment')).toBeUndefined()
     })
+
+    it('an in-transit shipment offers no Mark Delivered button: only the driver OTP flow delivers (BOOK-7)', async () => {
+        h.getAll.mockResolvedValue([pendingRow({ status: 'in_transit' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        expect(buttonByText('View Details')).toBeDefined()
+        expect(buttonByText('Mark Delivered')).toBeUndefined()
+        expect(container!.textContent).toContain('delivery OTP')
+        expect(h.updateStatus).not.toHaveBeenCalled()
+    })
 })
