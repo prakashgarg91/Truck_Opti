@@ -1100,11 +1100,39 @@ describe('customerSupabaseApi', () => {
         })
     })
 
-    describe('NewShipmentPage consent wiring (TO-143-D1)', () => {
-        it('grants consent through customerShipmentsApi.authorizeAgency on the success panel', () => {
+    describe('customerShipmentsApi.authorizeAgencyByCode (BOOK-11)', () => {
+        it('calls authorize_agency_by_share_code and returns the state and agency name', async () => {
+            rpcMock.mockResolvedValue({ data: { state: 'granted', agency_name: 'Alpha Transport Pvt Ltd' }, error: null })
+            const result = await customerShipmentsApi.authorizeAgencyByCode('ship_1', ' ab3d ef7h ')
+            expect(rpcMock).toHaveBeenCalledWith('authorize_agency_by_share_code', { p_shipment_id: 'ship_1', p_code: 'AB3DEF7H' })
+            expect(result).toEqual({ state: 'granted', agencyName: 'Alpha Transport Pvt Ltd' })
+        })
+
+        it('surfaces the unknown-code message and the existing controlled rejections', async () => {
+            for (const message of [
+                'No agency has this code. Check the code with the agency.',
+                'Agency approval is required.',
+                'Shipment is not open for dispatch.',
+            ]) {
+                rpcMock.mockResolvedValue({ data: null, error: { message } })
+                await expect(customerShipmentsApi.authorizeAgencyByCode('ship_1', 'AB3DEF7H')).rejects.toThrow(message)
+            }
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'internal SQLSTATE XX000' } })
+            await expect(customerShipmentsApi.authorizeAgencyByCode('ship_1', 'AB3DEF7H')).rejects.toThrow('Failed to authorize agency')
+        })
+
+        it('treats a zero-row answer as failure', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: null })
+            await expect(customerShipmentsApi.authorizeAgencyByCode('ship_1', 'AB3DEF7H')).rejects.toThrow('Failed to authorize agency')
+        })
+    })
+
+    describe('NewShipmentPage consent wiring (TO-143-D1, BOOK-11)', () => {
+        it('grants consent by agency code on the success panel, not by a pasted uuid', () => {
             const here = dirname(fileURLToPath(import.meta.url))
             const pageSource = readFileSync(join(here, '..', 'pages', 'NewShipmentPage.tsx'), 'utf8')
-            expect(pageSource).toContain('customerShipmentsApi.authorizeAgency(')
+            expect(pageSource).toContain('<AuthorizeAgencyForm')
+            expect(pageSource).not.toContain('agency ID (uuid)')
         })
     })
 })

@@ -17,10 +17,12 @@ const gteMock = vi.hoisted(() => vi.fn())
 const updateMock = vi.hoisted(() => vi.fn())
 const insertMock = vi.hoisted(() => vi.fn())
 const authGetUserMock = vi.hoisted(() => vi.fn())
+const rpcMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../lib/supabase', () => ({
     supabase: {
         from: fromMock,
+        rpc: rpcMock,
         auth: {
             getUser: authGetUserMock,
         },
@@ -30,6 +32,7 @@ vi.mock('../lib/supabase', () => ({
 import {
     agencyDashboardApi,
     agencyJobsApi,
+    agencyShareCodeApi,
     agencyFleetApi,
     agencyRatesApi,
     agencyBillingApi,
@@ -436,36 +439,62 @@ describe('agencySupabaseApi', () => {
         })
     })
 
-    describe('agencyJobsApi.listAuthorizations (TO-143-D1 consent list)', () => {
-        it('selects only the pinned consent columns visible to the agency party', async () => {
-            limitMock.mockResolvedValue({
+    describe('agencyJobsApi.listAuthorizations (TO-143-D1 consent list, BOOK-11 details)', () => {
+        it('reads agency_consented_shipments and keeps the route, weight, date and truck type', async () => {
+            rpcMock.mockResolvedValue({
                 data: [
-                    { shipment_id: 'ship_1', granted_via: 'customer_consent', created_at: '2026-10-07T10:00:00Z' },
+                    {
+                        shipment_id: 'ship_1',
+                        reference: 'SHP-1',
+                        origin: 'Delhi',
+                        destination: 'Jaipur',
+                        total_weight: 1200,
+                        vehicle_type: 'tata_407',
+                        pickup_date: '2026-12-12',
+                        status: 'pending',
+                        granted_at: '2026-10-07T10:00:00Z',
+                    },
                 ],
                 error: null,
             })
 
             const result = await agencyJobsApi.listAuthorizations()
 
-            expect(selectMock).toHaveBeenCalledWith('shipment_id, granted_via, created_at')
-            // revoked consents must never be listed as authorized (their Create Job would fail on INSERT)
-            expect(isMock).toHaveBeenCalledWith('revoked_at', null)
-            expect(result).toHaveLength(1)
-            expect(result[0]).toEqual({
-                shipment_id: 'ship_1',
-                granted_via: 'customer_consent',
-                created_at: '2026-10-07T10:00:00Z',
-            })
+            expect(rpcMock).toHaveBeenCalledWith('agency_consented_shipments')
+            expect(fromMock).not.toHaveBeenCalled()
+            expect(result).toEqual([
+                {
+                    shipment_id: 'ship_1',
+                    created_at: '2026-10-07T10:00:00Z',
+                    reference: 'SHP-1',
+                    origin: 'Delhi',
+                    destination: 'Jaipur',
+                    total_weight: 1200,
+                    vehicle_type: 'tata_407',
+                    pickup_date: '2026-12-12',
+                    status: 'pending',
+                },
+            ])
         })
 
         it('throws UserFacingError on query failure', async () => {
-            limitMock.mockResolvedValue({
-                data: null,
-                error: { message: 'Query failed' },
-            })
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Query failed' } })
+            await expect(agencyJobsApi.listAuthorizations()).rejects.toThrow('Failed to load authorizations')
+        })
+    })
 
-            await expect(agencyJobsApi.listAuthorizations())
-                .rejects.toThrow('Failed to load authorizations')
+    describe('agencyShareCodeApi.get (BOOK-11)', () => {
+        it('returns the agency code', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, code: 'AB3DEF7H' }, error: null })
+            expect(await agencyShareCodeApi.get()).toBe('AB3DEF7H')
+            expect(rpcMock).toHaveBeenCalledWith('agency_share_code')
+        })
+
+        it('throws when there is no code to show', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'not_an_agency' }, error: null })
+            await expect(agencyShareCodeApi.get()).rejects.toThrow('Could not load your agency code')
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'down' } })
+            await expect(agencyShareCodeApi.get()).rejects.toThrow('Could not load your agency code')
         })
     })
 

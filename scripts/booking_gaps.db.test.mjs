@@ -16,6 +16,10 @@
  *   BOOK-12 shipment_tracking_link gives the owner one random 64-hex token per shipment; public_track_shipment
  *           (anon) answers reference, route, pickup date, status, whether a driver is assigned and a step trail
  *           with times, never ids, names, phones, vehicle numbers, OTPs, weights or money.
+ *   BOOK-11 agency_share_code gives an agency (owner or active staff) one short code it can share;
+ *           authorize_agency_by_share_code lets the shipment owner authorise that agency by the code (same rules as
+ *           authorize_agency_for_shipment) and answers the agency's name only; agency_consented_shipments shows the
+ *           consented agency the route, weight, date and truck type it needs to price the job, and nothing more.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour. No live database.
  *
@@ -440,6 +444,114 @@ async function main() {
   await testCase('T6. clients cannot read the token table, and anon cannot mint a link', async () => {
     await expectRaises(asUser(customer, `SELECT token FROM public.shipment_tracking_links`), 'permission denied')
     await expectRaises(asAnon(`SELECT public.shipment_tracking_link($1::uuid)`, [t1]), 'permission denied')
+  })
+
+
+  // ---------------------------------------------------------------------------------------------
+  // BOOK-11: the customer authorises an agency by a code the agency can share
+  // ---------------------------------------------------------------------------------------------
+  async function seedAgency(tag, status = 'approved') {
+    const ownerId = await createUser(`${tag}-owner`)
+    const agencyId = uid()
+    await su(
+      `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number)
+       VALUES ($1, $2, $3, 'Delhi', $4, $5, $6)`,
+      [agencyId, ownerId, `${tag} Transport Pvt Ltd`, status, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
+    )
+    return { ownerId, agencyId, name: `${tag} Transport Pvt Ltd` }
+  }
+  const shareCode = async (userId) => (await asUser(userId, `SELECT public.agency_share_code() AS r`)).rows[0].r
+  const authByCode = async (userId, shipmentId, code) =>
+    (await asUser(userId, `SELECT public.authorize_agency_by_share_code($1::uuid, $2) AS r`, [shipmentId, code])).rows[0].r
+  const consented = async (userId) => (await asUser(userId, `SELECT * FROM public.agency_consented_shipments()`)).rows
+
+  const alpha = await seedAgency('Alpha')
+  const beta = await seedAgency('Beta')
+
+  await testCase('A1. an agency owner gets one stable share code', async () => {
+    const first = await shareCode(alpha.ownerId)
+    const again = await shareCode(alpha.ownerId)
+    expect(first.ok === true, `expected ok, got ${JSON.stringify(first)}`)
+    expect(/^[2-9A-HJ-NP-Z]{8}$/.test(first.code), `bad code ${first.code}`)
+    expect(again.code === first.code, 'code changed between calls')
+    const other = await shareCode(beta.ownerId)
+    expect(other.code !== first.code, 'two agencies share a code')
+  })
+
+  await testCase('A2. active staff of the agency see the same code; a customer has none', async () => {
+    const staff = await createUser('alpha-staff')
+    await su(
+      `INSERT INTO public.agency_memberships (id, agency_id, user_id, scope, status) VALUES ($1, $2, $3, 'dispatcher', 'active')`,
+      [uid(), alpha.agencyId, staff]
+    )
+    const mine = await shareCode(staff)
+    expect(mine.code === (await shareCode(alpha.ownerId)).code, 'staff saw another code')
+    const none = await shareCode(customer)
+    expect(none.ok === false && none.error === 'not_an_agency', `customer got ${JSON.stringify(none)}`)
+  })
+
+  await testCase('A3. the owner authorises an agency by code (any case, spaces) and sees only its name', async () => {
+    const s = await seedShipment(customer, 'A3')
+    const code = (await shareCode(alpha.ownerId)).code
+    const typed = ` ${code.slice(0, 4).toLowerCase()} ${code.slice(4)} `
+    const r = await authByCode(customer, s, typed)
+    expect(r.state === 'granted', `expected granted, got ${JSON.stringify(r)}`)
+    expect(r.agency_name === alpha.name, `name ${r.agency_name}`)
+    expect(!JSON.stringify(r).includes(alpha.agencyId), 'answer leaks the agency id')
+    expect(!JSON.stringify(r).includes(alpha.ownerId), 'answer leaks the owner id')
+    const again = await authByCode(customer, s, code)
+    expect(again.state === 'already_active', `replay gave ${JSON.stringify(again)}`)
+    const row = (await su(`SELECT agency_id, granted_by FROM public.shipment_agency_consents WHERE shipment_id = $1`, [s])).rows
+    expect(row.length === 1 && row[0].agency_id === alpha.agencyId && row[0].granted_by === customer, 'consent row wrong')
+  })
+
+  await testCase('A4. an unknown code, another user\'s shipment, an unapproved agency and self-grant are refused', async () => {
+    const s = await seedShipment(customer, 'A4')
+    await expectRaises(authByCode(customer, s, 'ZZZZZZZZ'), 'No agency has this code')
+    await expectRaises(authByCode(stranger, s, (await shareCode(alpha.ownerId)).code), 'Shipment not found or access denied')
+    // A non-owner learns nothing about codes: the ownership check comes first.
+    await expectRaises(authByCode(stranger, s, 'ZZZZZZZZ'), 'Shipment not found or access denied')
+    const gamma = await seedAgency('Gamma', 'pending')
+    const gammaCode = (await shareCode(gamma.ownerId)).code
+    await expectRaises(authByCode(customer, s, gammaCode), 'Agency approval is required')
+    const own = await seedShipment(alpha.ownerId, 'A4self')
+    await expectRaises(authByCode(alpha.ownerId, own, (await shareCode(alpha.ownerId)).code), 'cannot grant itself')
+  })
+
+  await testCase('A5. the consented agency sees route, weight, date and truck type, and nothing private', async () => {
+    const s = await seedShipment(customer, 'A5')
+    await authByCode(customer, s, (await shareCode(alpha.ownerId)).code)
+    const rows = await consented(alpha.ownerId)
+    const row = rows.find((r) => r.shipment_id === s)
+    expect(row, 'consented shipment missing')
+    expect(row.origin === 'Delhi' && row.destination === 'Jaipur', 'route missing')
+    expect(Number(row.total_weight) === 1200 && row.vehicle_type === 'tata_407', 'weight/truck missing')
+    expect(String(row.pickup_date).length > 0 && row.status === 'pending', 'date/status missing')
+    const keys = Object.keys(row).sort().join(',')
+    expect(
+      keys === 'destination,granted_at,origin,pickup_date,reference,shipment_id,status,total_weight,vehicle_type',
+      `unexpected columns ${keys}`
+    )
+    const text = JSON.stringify(rows)
+    for (const secret of ['75000', '18500', 'Electronics', customer]) {
+      expect(!text.includes(secret), `agency sees ${secret}`)
+    }
+  })
+
+  await testCase('A6. another agency, a revoked consent and a customer see none of it', async () => {
+    const s = await seedShipment(customer, 'A6')
+    await authByCode(customer, s, (await shareCode(alpha.ownerId)).code)
+    expect(!(await consented(beta.ownerId)).some((r) => r.shipment_id === s), 'beta sees alpha consent')
+    expect((await consented(customer)).length === 0, 'customer sees agency list')
+    await asUser(customer, `SELECT public.revoke_agency_for_shipment($1::uuid, $2::uuid)`, [s, alpha.agencyId])
+    expect(!(await consented(alpha.ownerId)).some((r) => r.shipment_id === s), 'revoked consent still listed')
+  })
+
+  await testCase('A7. clients cannot read the code table; anon cannot call the code functions', async () => {
+    await expectRaises(asUser(customer, `SELECT * FROM public.agency_share_codes`), 'permission denied')
+    await expectRaises(asAnon(`SELECT public.agency_share_code()`), 'permission denied')
+    await expectRaises(asAnon(`SELECT public.authorize_agency_by_share_code(gen_random_uuid(), 'ABCDEFGH')`), 'permission denied')
+    await expectRaises(asAnon(`SELECT * FROM public.agency_consented_shipments()`), 'permission denied')
   })
 
   // @@MORE@@

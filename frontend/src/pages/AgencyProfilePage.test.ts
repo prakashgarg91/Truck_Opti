@@ -40,6 +40,10 @@ vi.mock('../utils/logger', () => ({
     logger: { log: vi.fn(), info: vi.fn(), warn: vi.fn(), error: h.loggerError },
 }))
 
+vi.mock('../components/AgencyShareCodeCard', () => ({
+    default: () => createElement('div', { 'data-testid': 'agency-share-code-card' }),
+}))
+
 import AgencyProfilePage from './AgencyProfilePage'
 import type { AgencyPortalProfile, AgencyPortalSummary } from '../services/agencyPortalApi'
 
@@ -136,6 +140,11 @@ describe('AgencyProfilePage', () => {
         expect(q('h1')).toBeNull()
         expect((container as HTMLElement).querySelectorAll('button')).toHaveLength(0)
         expect(h.getSnapshot).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the agency code customers use to send bookings (BOOK-11)', async () => {
+        await mountPage()
+        expect(q('[data-testid="agency-share-code-card"]')).not.toBeNull()
     })
 
     it('sets the document title on mount', async () => {

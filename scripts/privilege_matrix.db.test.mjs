@@ -83,6 +83,9 @@ const AUTHENTICATED_RPC = [
   // BOOK-8 (20261211021000): "Find drivers again", shipment owner only, at most once per 10 minutes per shipment
   'redispatch_shipment',
   'shipment_tracking_link', // BOOK-12: owner mints the shipment's public tracking token
+  'agency_share_code', // BOOK-11: the caller's agency share code
+  'authorize_agency_by_share_code', // BOOK-11: owner authorises an agency by its share code
+  'agency_consented_shipments', // BOOK-11: consented shipments' route, weight, date, truck for the agency
   // driver app: the delivery proof of an assigned trip, caller-bound (drivers.user_id = auth.uid()); never the code (20261208050000)
   'agency_driver_consignment_for_job', 'agency_driver_consignment_deliver',
   // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,

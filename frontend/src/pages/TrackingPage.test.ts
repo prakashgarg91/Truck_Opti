@@ -25,6 +25,9 @@ vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.t
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() } }))
 vi.mock('../components/MapViewWrapper', () => ({ default: () => null }))
 vi.mock('../utils/whatsappShare', () => ({ shareTrackingLink: h.share }))
+vi.mock('../components/AuthorizeAgencyForm', () => ({
+    default: (props: { shipmentId: string }) => createElement('div', { 'data-testid': 'authorize-agency', 'data-shipment': props.shipmentId }),
+}))
 vi.mock('../services/publicShipmentTrackingApi', () => ({ publicShipmentTrackingApi: { link: h.trackingLink } }))
 vi.mock('../services/tripPhotoUrl', () => ({ resolveTripPhotoUrl: vi.fn(async () => null) }))
 vi.mock('../stores/languageStore', () => ({ useLanguageStore: () => ({ language: 'en' }) }))
@@ -264,5 +267,17 @@ describe('TrackingPage resilience and accessibility', () => {
         await click(buttonByText('Share')!)
         expect(h.share).not.toHaveBeenCalled()
         expect(h.toastError).toHaveBeenCalledWith('Could not make a tracking link. Please try again.')
+    })
+
+    it('a pending shipment can be sent to an agency by code from its details (BOOK-11)', async () => {
+        h.getAll.mockResolvedValue([pendingRow(), pendingRow({ id: 'ship-2', shipment_id: 'SHP-2', status: 'in_transit', driver_name: 'Asha' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('View Details')!)
+        const form = container!.querySelector('[data-testid="authorize-agency"]')
+        expect(form?.getAttribute('data-shipment')).toBe('ship-1')
     })
 })

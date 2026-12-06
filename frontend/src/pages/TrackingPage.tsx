@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { shareTrackingLink } from '../utils/whatsappShare'
 import { publicShipmentTrackingApi } from '../services/publicShipmentTrackingApi'
+import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
 import { redispatchMessage } from '../lib/redispatch'
 
@@ -810,6 +811,13 @@ export default function TrackingPage() {
                     <p className="font-semibold text-slate-900 dark:text-white">{selectedShipment.total_volume ? `${selectedShipment.total_volume} m³` : 'N/A'}</p>
                   </div>
                 </div>
+
+                {/* BOOK-11: let a transport agency quote, by the code the agency shares */}
+                {selectedShipment.status === 'pending' && !selectedShipment.driver_name && (
+                  <div className="p-4 border border-slate-200 dark:border-slate-700 rounded-2xl">
+                    <AuthorizeAgencyForm shipmentId={selectedShipment.id} />
+                  </div>
+                )}
 
                 {/* Current Location */}
                 {selectedShipment.latitude != null && selectedShipment.longitude != null && selectedShipment.status === 'in_transit' && (

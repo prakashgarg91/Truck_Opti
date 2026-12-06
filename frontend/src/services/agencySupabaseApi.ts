@@ -135,15 +135,37 @@ export const agencyDashboardApi = {
     }
 }
 
+// ============= AGENCY SHARE CODE (BOOK-11) =============
+
+/** The short code an agency gives customers so they can authorize it for a booking. */
+export const agencyShareCodeApi = {
+    async get(): Promise<string> {
+        const { data, error } = await supabase.rpc('agency_share_code')
+        const row = (Array.isArray(data) ? data[0] : data) as { ok?: unknown; code?: unknown } | null | undefined
+        if (error || !row || row.ok !== true || typeof row.code !== 'string') {
+            throw new UserFacingError('Could not load your agency code')
+        }
+        return row.code
+    },
+}
+
 // ============= AGENCY JOBS API =============
 
 /** One customer authorization visible to the agency party (TO-143-D1).
- * The agency cannot read shipment details (shipments RLS is owner-only),
- * so only the raw shipment id and the grant metadata are selectable. */
+ * Shipments RLS stays owner-only; BOOK-11: agency_consented_shipments gives the
+ * consented agency what it needs to price the job (route, weight, date, truck type)
+ * and nothing else. */
 export interface AgencyShipmentAuthorization {
     shipment_id: string
-    granted_via: string
+    /** When the customer authorized the agency. */
     created_at: string
+    reference: string | null
+    origin: string | null
+    destination: string | null
+    total_weight: number | null
+    vehicle_type: string | null
+    pickup_date: string | null
+    status: string | null
 }
 
 /** Result of the consent-gated agency_jobs creation command (TO-143-D1).
@@ -163,23 +185,32 @@ function isUniqueViolationError(error: unknown): boolean {
 
 export const agencyJobsApi = {
     /**
-     * Lists the active customer authorizations for the caller's agency, as
-     * permitted by the consent SELECT policy (the agency party reads its own
-     * consents; shipment details stay owner-only). Rendered as shipment uuid
-     * + grant date only.
+     * Lists the active customer authorizations for the caller's agency with the
+     * shipment's route, weight, pickup date and truck type (BOOK-11,
+     * agency_consented_shipments). Revoked consents are never listed.
      */
     async listAuthorizations(): Promise<AgencyShipmentAuthorization[]> {
-        const { data, error } = await supabase
-            .from('shipment_agency_consents')
-            .select('shipment_id, granted_via, created_at')
-            .is('revoked_at', null)
-            .order('created_at', { ascending: false })
+        const { data, error } = await supabase.rpc('agency_consented_shipments')
 
         if (error) {
             throw new UserFacingError('Failed to load authorizations')
         }
 
-        return (data as AgencyShipmentAuthorization[]) || []
+        const text = (v: unknown) => (typeof v === 'string' && v.length > 0 ? v : null)
+        const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>
+        return rows
+            .filter((r) => typeof r.shipment_id === 'string')
+            .map((r) => ({
+                shipment_id: r.shipment_id as string,
+                created_at: typeof r.granted_at === 'string' ? r.granted_at : '',
+                reference: text(r.reference),
+                origin: text(r.origin),
+                destination: text(r.destination),
+                total_weight: r.total_weight === null || r.total_weight === undefined || Number.isNaN(Number(r.total_weight)) ? null : Number(r.total_weight),
+                vehicle_type: text(r.vehicle_type),
+                pickup_date: text(r.pickup_date),
+                status: text(r.status),
+            }))
     },
 
     /**

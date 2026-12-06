@@ -752,16 +752,33 @@ export default function AgencyJobsPage() {
           </p>
         ) : authorizations.length === 0 ? (
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-3">
-            No customer authorizations yet. They appear here once a customer shares their agency ID with you and authorizes your agency.
+            No customer authorizations yet. They appear here once a customer enters your agency code (shown on your Profile page) on a booking.
           </p>
         ) : (
           <div className="mt-3 space-y-2">
             {authorizations.map(auth => (
               <div key={auth.shipment_id} className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0" data-testid="authorization-details">
                   <p className="text-xs font-mono font-medium text-slate-700 dark:text-slate-200 truncate" title={auth.shipment_id}>
-                    Shipment ···{auth.shipment_id.slice(-8)}
+                    {auth.reference ?? `Shipment ···${auth.shipment_id.slice(-8)}`}
                   </p>
+                  {/* BOOK-11: what the agency needs to price the job */}
+                  {(auth.origin || auth.destination) && (
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {`${auth.origin ?? '—'} to ${auth.destination ?? '—'}`}
+                    </p>
+                  )}
+                  {(auth.total_weight != null || auth.vehicle_type || auth.pickup_date) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      {[
+                        auth.total_weight != null ? `${auth.total_weight.toLocaleString('en-IN')} kg` : null,
+                        auth.vehicle_type ? vehicleTypeLabel(auth.vehicle_type) : null,
+                        auth.pickup_date
+                          ? `Pickup ${new Date(`${auth.pickup_date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+                          : null,
+                      ].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-600 dark:text-slate-400">
                     Authorized {new Date(auth.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
                   </p>

@@ -186,7 +186,19 @@ const AUTHORIZE_AGENCY_ERROR_MESSAGES: Readonly<Record<string, string>> = Object
     'Agency not found.': 'Agency not found.',
     'Agency approval is required.': 'Agency approval is required.',
     'Shipment is not open for dispatch.': 'Shipment is not open for dispatch.',
+    'No agency has this code. Check the code with the agency.': 'No agency has this code. Check the code with the agency.',
 })
+
+/** BOOK-11: result of authorizing an agency by its share code. */
+export interface AgencyCodeConsentResult {
+    state: AgencyConsentResult['state']
+    agencyName: string | null
+}
+
+/** An agency code as typed: spaces and dashes dropped, upper case. */
+export function normaliseAgencyCode(raw: string): string {
+    return raw.replace(/[\s-]/g, '').toUpperCase()
+}
 
 function resolveAuthorizeAgencyMessage(error: unknown): string {
     const message = (error as { message?: unknown } | null)?.message
@@ -363,6 +375,32 @@ export const customerShipmentsApi = {
         return {
             id: typeof row.id === 'string' ? row.id : null,
             state: row.state as AgencyConsentResult['state'],
+        }
+    },
+
+    /** BOOK-11: authorize the agency behind a share code (authorize_agency_by_share_code). */
+    async authorizeAgencyByCode(shipmentId: string, code: string): Promise<AgencyCodeConsentResult> {
+        const { data, error } = await supabase.rpc('authorize_agency_by_share_code', {
+            p_shipment_id: shipmentId,
+            p_code: normaliseAgencyCode(code),
+        })
+
+        if (error) {
+            throw new UserFacingError(resolveAuthorizeAgencyMessage(error))
+        }
+
+        const row = (Array.isArray(data) ? data[0] : data) as { state?: unknown; agency_name?: unknown } | undefined | null
+        if (
+            !row ||
+            typeof row.state !== 'string' ||
+            !(['granted', 'already_active', 'reactivated'] as const).includes(row.state as AgencyConsentResult['state'])
+        ) {
+            throw new UserFacingError('Failed to authorize agency')
+        }
+
+        return {
+            state: row.state as AgencyConsentResult['state'],
+            agencyName: typeof row.agency_name === 'string' ? row.agency_name : null,
         }
     }
 }
