@@ -82,6 +82,7 @@ const AUTHENTICATED_RPC = [
   'dispatch_job_to_drivers', 'cancel_shipment', 'get_shipment_job_offer_tracking', 'persist_driver_job_offer_progress',
   // BOOK-8 (20261211021000): "Find drivers again", shipment owner only, at most once per 10 minutes per shipment
   'redispatch_shipment',
+  'shipment_tracking_link', // BOOK-12: owner mints the shipment's public tracking token
   // driver app: the delivery proof of an assigned trip, caller-bound (drivers.user_id = auth.uid()); never the code (20261208050000)
   'agency_driver_consignment_for_job', 'agency_driver_consignment_deliver',
   // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,
@@ -90,6 +91,7 @@ const AUTHENTICATED_RPC = [
   'agency_job_hold_truck', // dispatcher: hold the truck after assigning a driver (#66)
   'agency_consignment_tracking_link', // dispatcher or fleet manager: read the public tracking link token (#70)
   'public_track_consignment', // public tracking link reader: token in, GR, status and trail out (#70)
+  'public_track_shipment', // BOOK-12: shipment tracking link reader: token in, reference, route, status, trail out
   'agency_consignment_set_goods_invoices', // dispatcher or fleet manager: goods invoices and e-way bills on an LR (#70)
   'agency_consignment_goods_invoices_read', // consignment readers: one LR's invoices and revision from one snapshot (#70)
   'agency_consignment_record_delivery', // dispatcher or fleet manager: receiver, condition and delivery code on an LR in transit (#70)
@@ -174,7 +176,7 @@ const INTERNAL_NO_GRANT_FN = ['subscription_note_refund_exception', 'subscriptio
 /** The ONLY roles allowed to hold EXECUTE on a candidate function: none for anon/PUBLIC (see PM03). */
 /** public_track_consignment: the public tracking link (#70). It takes a 64-hex random token, returns only the
  *  GR number, status, agency name and status trail, and writes nothing. */
-const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered', 'public_track_consignment']
+const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered', 'public_track_consignment', 'public_track_shipment']
 
 /** Tables that are counters, sequences, ledgers or service-internal: RLS may be off here, but authenticated must
  *  hold no INSERT/UPDATE/DELETE on them. */

@@ -13,6 +13,9 @@
  *   BOOK-8  redispatch_shipment ("Find drivers again"): owner only; pending shipment with no driver; at most once
  *           per 10 minutes per shipment (counting the booking's own dispatch); closes this shipment's expired
  *           pending marketplace offers and calls dispatch_job_to_drivers again with the shipment's truck type.
+ *   BOOK-12 shipment_tracking_link gives the owner one random 64-hex token per shipment; public_track_shipment
+ *           (anon) answers reference, route, pickup date, status, whether a driver is assigned and a step trail
+ *           with times, never ids, names, phones, vehicle numbers, OTPs, weights or money.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour. No live database.
  *
@@ -361,6 +364,82 @@ async function main() {
       asUser(customer, `DELETE FROM public.shipment_dispatch_attempts WHERE shipment_id = $1`, [r1]),
       'permission denied'
     )
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // BOOK-12: a shared tracking link works signed out and shows only safe fields
+  // ---------------------------------------------------------------------------------------------
+  const linkOf = async (userId, shipmentId) =>
+    (await asUser(userId, `SELECT public.shipment_tracking_link($1::uuid) AS r`, [shipmentId])).rows[0].r
+  const asAnon = async (sql, params = []) => {
+    await db.exec('RESET ROLE')
+    await db.query(`SELECT set_config('request.jwt.claims', '{}', false)`)
+    await db.exec('SET ROLE anon')
+    try {
+      return await db.query(sql, params)
+    } finally {
+      await db.exec('RESET ROLE')
+    }
+  }
+  const publicTrack = async (token) => (await asAnon(`SELECT public.public_track_shipment($1) AS r`, [token])).rows[0].r
+
+  const t1 = await seedShipment(customer, 'T1')
+  let t1Token
+  await testCase('T1. the owner gets one stable 64-hex tracking token per shipment', async () => {
+    const a = await linkOf(customer, t1)
+    const b = await linkOf(customer, t1)
+    expect(a.ok === true && /^[0-9a-f]{64}$/.test(a.tracking_token), JSON.stringify(a))
+    expect(a.tracking_token === b.tracking_token, 'same token on a second call')
+    t1Token = a.tracking_token
+  })
+
+  await testCase('T2. another user cannot get the link of a shipment they do not own', async () => {
+    const r = await linkOf(stranger, t1)
+    expect(r.ok === false && r.error === 'not_found', JSON.stringify(r))
+  })
+
+  await testCase('T3. signed out, the link shows the reference, route, status and trail only', async () => {
+    const r = await publicTrack(t1Token)
+    expect(r.ok === true && r.status === 'pending' && r.origin === 'Delhi' && r.destination === 'Jaipur', JSON.stringify(r))
+    expect(typeof r.reference === 'string' && r.reference.startsWith('P1-T1'), JSON.stringify(r))
+    expect(r.driver_assigned === false, JSON.stringify(r))
+    const keys = Object.keys(r).sort().join(',')
+    expect(
+      keys === 'destination,driver_assigned,events,ok,origin,pickup_date,reference,status,updated_at',
+      `unexpected fields: ${keys}`
+    )
+    const text = JSON.stringify(r)
+    for (const secret of ['75000', '18500', 'Electronics', t1, customer]) {
+      expect(!text.includes(secret), `must not reveal ${secret}: ${text}`)
+    }
+  })
+
+  await testCase('T4. the trail follows the trip and never shows the driver, phone, vehicle or OTPs', async () => {
+    await dispatch(customer, t1)
+    const o = await offerOf(t1, d2.driverId)
+    await accept(d2, o.id)
+    await progress(d2, o.id, 'pickup_arrived')
+    await progress(d2, o.id, 'in_transit', { pickup_otp: o.pickup_otp })
+    const r = await publicTrack(t1Token)
+    expect(r.ok === true && r.status === 'in_transit' && r.driver_assigned === true, JSON.stringify(r))
+    const steps = r.events.map((e) => e.status).join(',')
+    expect(steps === 'booked,driver_assigned,in_transit', steps)
+    const text = JSON.stringify(r)
+    for (const secret of [d2.fullName, d2.phone, d2.rc, o.pickup_otp, o.delivery_otp]) {
+      expect(!text.includes(secret), `must not reveal ${secret}: ${text}`)
+    }
+  })
+
+  await testCase('T5. an unknown, malformed or empty token answers not_found', async () => {
+    for (const token of ['ab'.repeat(32), 'xyz', '', null]) {
+      const r = (await asAnon(`SELECT public.public_track_shipment($1) AS r`, [token])).rows[0].r
+      expect(r.ok === false && r.error === 'not_found', `${token}: ${JSON.stringify(r)}`)
+    }
+  })
+
+  await testCase('T6. clients cannot read the token table, and anon cannot mint a link', async () => {
+    await expectRaises(asUser(customer, `SELECT token FROM public.shipment_tracking_links`), 'permission denied')
+    await expectRaises(asAnon(`SELECT public.shipment_tracking_link($1::uuid)`, [t1]), 'permission denied')
   })
 
   // @@MORE@@

@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
     updateStatus: vi.fn(),
     cancel: vi.fn(),
     redispatch: vi.fn(),
+    trackingLink: vi.fn(),
+    share: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -22,7 +24,8 @@ const h = vi.hoisted(() => ({
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() } }))
 vi.mock('../components/MapViewWrapper', () => ({ default: () => null }))
-vi.mock('../utils/whatsappShare', () => ({ shareTrackingLink: vi.fn() }))
+vi.mock('../utils/whatsappShare', () => ({ shareTrackingLink: h.share }))
+vi.mock('../services/publicShipmentTrackingApi', () => ({ publicShipmentTrackingApi: { link: h.trackingLink } }))
 vi.mock('../services/tripPhotoUrl', () => ({ resolveTripPhotoUrl: vi.fn(async () => null) }))
 vi.mock('../stores/languageStore', () => ({ useLanguageStore: () => ({ language: 'en' }) }))
 vi.mock('../lib/supabase', () => ({ supabase: { removeChannel: vi.fn(), channel: vi.fn() }, isSupabaseConfigured: false }))
@@ -236,5 +239,30 @@ describe('TrackingPage resilience and accessibility', () => {
         await click(row)
         expect(buttonByText('Find drivers again')).toBeUndefined()
     })
-})
 
+    it('Share sends the public tracking link, not the sign-in page (BOOK-12)', async () => {
+        const url = `https://app.example/s/${'ef'.repeat(32)}`
+        h.trackingLink.mockResolvedValue(url)
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Share')!)
+        expect(h.trackingLink).toHaveBeenCalledWith('ship-1')
+        expect(h.share).toHaveBeenCalledTimes(1)
+        expect(h.share.mock.calls[0][1]).toBe(url)
+    })
+
+    it('Share says so when the link cannot be made, and shares nothing (BOOK-12)', async () => {
+        h.trackingLink.mockResolvedValue(null)
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Share')!)
+        expect(h.share).not.toHaveBeenCalled()
+        expect(h.toastError).toHaveBeenCalledWith('Could not make a tracking link. Please try again.')
+    })
+})

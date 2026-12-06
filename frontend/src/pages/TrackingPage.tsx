@@ -11,6 +11,7 @@ import AdminLoadError from './AdminLoadError'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { shareTrackingLink } from '../utils/whatsappShare'
+import { publicShipmentTrackingApi } from '../services/publicShipmentTrackingApi'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
 import { redispatchMessage } from '../lib/redispatch'
 
@@ -309,9 +310,20 @@ export default function TrackingPage() {
     setShowDetailModal(true)
   }
 
-  const handleShareWhatsApp = (shipment: ShipmentLocation) => {
+  // BOOK-12: share the public /s/<token> link (works signed out), never the sign-in-only /tracking page.
+  const handleShareWhatsApp = async (shipment: ShipmentLocation) => {
+    let url: string | null = null
+    try {
+      url = await publicShipmentTrackingApi.link(shipment.id)
+    } catch (error) {
+      logger.error('[TrackingPage] tracking link failed:', error)
+    }
+    if (!url) {
+      toast.error('Could not make a tracking link. Please try again.')
+      return
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shareTrackingLink expects a superset of ShipmentLocation
-    shareTrackingLink(shipment as any)
+    shareTrackingLink(shipment as any, url)
   }
 
   const handleGenerateInvoice = (shipmentId: string) => {
@@ -636,7 +648,7 @@ export default function TrackingPage() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              handleShareWhatsApp(s)
+                              void handleShareWhatsApp(s)
                             }}
                             className="flex-1 min-h-[44px] py-2 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded-xl text-xs font-bold hover:bg-green-100 transition-all flex items-center justify-center gap-2"
                           >

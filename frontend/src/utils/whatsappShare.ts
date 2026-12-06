@@ -68,9 +68,11 @@ View on map: ${APP_URL}/routes`
 }
 
 /**
- * Share tracking link via WhatsApp
+ * Share tracking link via WhatsApp.
+ * BOOK-12: trackingUrl is the public /s/<token> link from publicShipmentTrackingApi.link(),
+ * which opens signed out; /tracking needs sign-in and shows the shipment only to its owner.
  */
-export function shareTrackingLink(shipment: Shipment): void {
+export function shareTrackingLink(shipment: Shipment, trackingUrl: string): void {
   const text = `📍 *TruckOpti Shipment Tracking*
 
 🆔 Shipment ID: ${shipment.shipment_id}
@@ -80,7 +82,7 @@ export function shareTrackingLink(shipment: Shipment): void {
 📊 Status: ${shipment.status.replace('_', ' ').toUpperCase()}
 ⚖️ Weight: ${shipment.total_weight} kg
 
-Track live: ${buildTrackingUrl(shipment.id)}`
+Track live: ${trackingUrl}`
 
   openWhatsApp(text)
 }

@@ -39,7 +39,7 @@ export function formatTrackingTime(iso: string): string {
 }
 
 /** Keeps the link out of search engines and out of the Referer header while the page is open. */
-function usePrivateLinkMeta() {
+export function usePrivateLinkMeta() {
   useEffect(() => {
     const added: HTMLMetaElement[] = []
     for (const [name, content] of [
