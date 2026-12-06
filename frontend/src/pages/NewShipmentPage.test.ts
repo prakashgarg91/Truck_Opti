@@ -147,5 +147,29 @@ describe('NewShipmentPage', () => {
             process.env.TZ = previousTz
         }
     })
+
+    it('the success screen says how many drivers were contacted (BOOK-8)', async () => {
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Your booking was sent to 3 drivers. You will see the driver on the Tracking page once one accepts.')).toBeTruthy()
+    })
+
+    it('the success screen never claims matching started when no driver was contacted (BOOK-8)', async () => {
+        api.rpc.mockResolvedValue({ data: 0, error: null })
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('No driver with this truck type is free right now. Open Tracking and use Find drivers again in a few minutes.')).toBeTruthy()
+        expect(screen.queryByText(/matching will begin shortly/)).toBeNull()
+    })
+
+    it('the success screen says when drivers could not be contacted (BOOK-8)', async () => {
+        api.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Your booking is saved, but drivers could not be contacted just now. Open Tracking and use Find drivers again.')).toBeTruthy()
+    })
 })
 

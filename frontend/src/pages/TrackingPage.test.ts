@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
     getAll: vi.fn(),
     updateStatus: vi.fn(),
     cancel: vi.fn(),
+    redispatch: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -26,7 +27,7 @@ vi.mock('../services/tripPhotoUrl', () => ({ resolveTripPhotoUrl: vi.fn(async ()
 vi.mock('../stores/languageStore', () => ({ useLanguageStore: () => ({ language: 'en' }) }))
 vi.mock('../lib/supabase', () => ({ supabase: { removeChannel: vi.fn(), channel: vi.fn() }, isSupabaseConfigured: false }))
 vi.mock('../services/supabaseApi', () => ({
-    shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus, cancel: h.cancel },
+    shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus, cancel: h.cancel, redispatch: h.redispatch },
     customerTrackingApi: { getActiveOfferDrivers: vi.fn(async () => []) },
     notificationsSupabaseApi: { getAll: vi.fn(async () => []) },
     saleOrdersSupabaseApi: { getAll: vi.fn(async () => []) },
@@ -201,4 +202,39 @@ describe('TrackingPage resilience and accessibility', () => {
         expect(container!.textContent).toContain('delivery OTP')
         expect(h.updateStatus).not.toHaveBeenCalled()
     })
+
+    it('a pending shipment with no driver offers Find drivers again and reports the real outcome (BOOK-8)', async () => {
+        h.redispatch.mockResolvedValue({ ok: true, notified: 3 })
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Find drivers again')!)
+        expect(h.redispatch).toHaveBeenCalledWith('ship-1')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Sent to 3 drivers.')
+    })
+
+    it('Find drivers again says when to retry instead of claiming success (BOOK-8)', async () => {
+        h.redispatch.mockResolvedValue({ ok: false, error: 'too_soon', retryAfterSeconds: 300 })
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Find drivers again')!)
+        expect(h.toastSuccess).not.toHaveBeenCalled()
+        expect(h.toastError).toHaveBeenCalledWith('Drivers were just contacted. You can search again in 5 min.')
+    })
+
+    it('a pending shipment that already has its driver offers no Find drivers again (BOOK-8)', async () => {
+        h.getAll.mockResolvedValue([pendingRow({ driver_name: 'Asha Driver' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        expect(buttonByText('Find drivers again')).toBeUndefined()
+    })
 })
+

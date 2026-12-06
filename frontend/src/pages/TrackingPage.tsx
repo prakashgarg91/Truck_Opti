@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { shareTrackingLink } from '../utils/whatsappShare'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
+import { redispatchMessage } from '../lib/redispatch'
 
 interface ShipmentLocation {
   id: string
@@ -352,6 +353,26 @@ export default function TrackingPage() {
     }
   }
 
+  // BOOK-8: a pending shipment nobody accepted can be sent to drivers again (rate-limited on the server).
+  const [redispatching, setRedispatching] = useState<string | null>(null)
+  const handleFindDriversAgain = async (shipment: ShipmentLocation) => {
+    setRedispatching(shipment.id)
+    try {
+      const result = await shipmentsSupabaseApi.redispatch(shipment.id)
+      const message = redispatchMessage(result)
+      if (message.tone === 'success') toast.success(message.text)
+      else toast.error(message.text)
+      if (!result.ok && (result.error === 'has_driver' || result.error === 'not_open')) {
+        queryClient.invalidateQueries({ queryKey: ['shipments'] })
+      }
+    } catch (err: unknown) {
+      logger.error('[TrackingPage] redispatch', err)
+      toast.error(redispatchMessage({ ok: false, error: 'unavailable' }).text)
+    } finally {
+      setRedispatching(null)
+    }
+  }
+
   const filteredShipments = shipments.filter(s => {
     const matchesSearch = s.shipment_id.toLowerCase().includes(search.toLowerCase()) ||
       (s.driver_name?.toLowerCase() || '').includes(search.toLowerCase()) ||
@@ -525,11 +546,13 @@ export default function TrackingPage() {
                         <div className="flex items-center gap-2">
                           <Loader2 className="w-5 h-5 text-amber-600 animate-spin" />
                           <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">
-                            {'Searching for drivers...'}
+                            {s.driver_name ? 'Driver assigned' : 'Searching for drivers...'}
                           </span>
                         </div>
                         <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                          {'Nearby drivers and agencies have been notified. Matching usually completes within a few minutes.'}
+                          {s.driver_name
+                            ? 'The driver has accepted. Share the pickup OTP when loading starts.'
+                            : 'Drivers with this truck type have your booking. If nobody accepts, open the shipment and use Find drivers again.'}
                         </p>
                       </div>
                     )}
@@ -631,6 +654,17 @@ export default function TrackingPage() {
                             {'Invoice'}
                           </button>
                         </div>
+                        {s.status === 'pending' && !s.driver_name && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void handleFindDriversAgain(s) }}
+                            disabled={redispatching === s.id}
+                            className="w-full min-h-[44px] py-2 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition-all flex items-center justify-center gap-2 border border-amber-200 dark:border-amber-800/50 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${redispatching === s.id ? 'animate-spin' : ''}`} />
+                            {redispatching === s.id ? 'Searching...' : 'Find drivers again'}
+                          </button>
+                        )}
                         {s.status === 'pending' && (
                           <button
                             onClick={(e) => { e.stopPropagation(); handleCancelShipment(s) }}

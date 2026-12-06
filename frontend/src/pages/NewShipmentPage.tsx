@@ -10,6 +10,7 @@ import { logger } from '../utils/logger'
 import { generateShipmentId } from '../utils/shipmentId'
 import { useVehicleTypes } from '../lib/vehicleLabels'
 import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
+import { bookingDispatchMessage, type BookingDispatch } from '../lib/redispatch'
 
 interface FormData {
   origin_city: string
@@ -35,6 +36,7 @@ export default function NewShipmentPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showSuccess, setShowSuccess] = useState(false)
   const [newShipmentId, setNewShipmentId] = useState<string | null>(null)
+  const [dispatchOutcome, setDispatchOutcome] = useState<BookingDispatch>({ kind: 'failed' })
 
   // E-way bill form state
   const [showEWayBill, setShowEWayBill] = useState(false)
@@ -114,8 +116,13 @@ export default function NewShipmentPage() {
         // Shipment created, but dispatch failed: never render an empty
         // success toast for a failed step (TO-139 misleading-success finding).
         toast('Booking created — driver dispatch is temporarily unavailable.', { icon: '⚠️' })
+        setDispatchOutcome({ kind: 'failed' })
       } else {
-        toast(`Booking created! Notified ${dispatchResult} drivers.`, { icon: '✅' })
+        const notified = Number(dispatchResult)
+        if (notified > 0) toast(`Booking created! Notified ${dispatchResult} drivers.`, { icon: '✅' })
+        else toast('Booking created. No driver with this truck type is free right now.', { icon: '⚠️' })
+        // BOOK-8: the success screen says what really happened, including "no driver free".
+        setDispatchOutcome(Number.isFinite(notified) && notified >= 0 ? { kind: 'notified', count: notified } : { kind: 'failed' })
       }
 
       // Store shipment ID for e-way bill
@@ -236,7 +243,7 @@ export default function NewShipmentPage() {
             {'Booking Confirmed!'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-4">
-            {'Your shipment request has been created and matching will begin shortly.'}
+            {bookingDispatchMessage(dispatchOutcome)}
           </p>
 
           {/* E-Way Bill Optional Section */}

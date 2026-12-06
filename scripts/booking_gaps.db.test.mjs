@@ -10,6 +10,9 @@
  *   BOOK-7  a signed-in client cannot write shipments.status to in_transit or delivered (or insert a shipment
  *           that is not pending). Only the OTP-verified trip flow (SECURITY DEFINER triggers) and admins move a
  *           shipment forward. A direct write to cancelled keeps working (cancel rules stay in the cancel trigger).
+ *   BOOK-8  redispatch_shipment ("Find drivers again"): owner only; pending shipment with no driver; at most once
+ *           per 10 minutes per shipment (counting the booking's own dispatch); closes this shipment's expired
+ *           pending marketplace offers and calls dispatch_job_to_drivers again with the shipment's truck type.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour. No live database.
  *
@@ -265,6 +268,99 @@ async function main() {
       await db.exec('RESET ROLE')
     }
     expect((await shipmentOf(s)).status === 'delivered', 'service_role write applies')
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // BOOK-8: "Find drivers again" (redispatch_shipment), rate-limited, backed by dispatch_job_to_drivers
+  // ---------------------------------------------------------------------------------------------
+  const stranger = await createUser('stranger')
+  const d2 = await seedDriver('Bilal')
+  const redispatch = async (userId, shipmentId) =>
+    (await asUser(userId, `SELECT public.redispatch_shipment($1::uuid) AS r`, [shipmentId])).rows[0].r
+  const ageOffers = (shipmentId) =>
+    su(
+      `UPDATE public.job_offers SET offered_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+       WHERE shipment_id = $1`,
+      [shipmentId]
+    )
+  const ageAttempts = (shipmentId) =>
+    su(`UPDATE public.shipment_dispatch_attempts SET created_at = now() - interval '2 hours' WHERE shipment_id = $1`, [shipmentId])
+
+  const r1 = await seedShipment(customer, 'R1')
+  await testCase('R1. finding drivers again right after booking is refused with a wait time', async () => {
+    const n = await dispatch(customer, r1)
+    expect(n >= 2, `expected the booking to notify the drivers, got ${n}`)
+    const r = await redispatch(customer, r1)
+    expect(r.ok === false && r.error === 'too_soon', JSON.stringify(r))
+    expect(r.retry_after_seconds > 0 && r.retry_after_seconds <= 600, JSON.stringify(r))
+  })
+
+  await testCase('R2. after the offers expired, it closes them and notifies the drivers again', async () => {
+    await ageOffers(r1)
+    const before = (await offersOf(r1)).length
+    const r = await redispatch(customer, r1)
+    expect(r.ok === true && r.notified === before, JSON.stringify(r))
+    const offers = await su(
+      `SELECT status, expires_at > now() AS live FROM public.job_offers WHERE shipment_id = $1 ORDER BY offered_at`,
+      [r1]
+    )
+    const expired = offers.rows.filter((o) => o.status === 'expired').length
+    const fresh = offers.rows.filter((o) => o.status === 'pending' && o.live).length
+    expect(expired === before && fresh === before, JSON.stringify(offers.rows))
+  })
+
+  await testCase('R3. a second try within the wait is refused and creates no offers', async () => {
+    const before = (await offersOf(r1)).length
+    const r = await redispatch(customer, r1)
+    expect(r.ok === false && r.error === 'too_soon', JSON.stringify(r))
+    expect((await offersOf(r1)).length === before, 'no new offers')
+  })
+
+  await testCase('R4. another user cannot find drivers for a shipment they do not own', async () => {
+    await expectRaises(redispatch(stranger, r1), 'access denied')
+  })
+
+  await testCase('R5. a shipment that already has a driver is not re-sent', async () => {
+    const s = await seedShipment(customer, 'R5')
+    await dispatch(customer, s)
+    await accept(d1, (await offerOf(s, d1.driverId)).id)
+    await ageOffers(s)
+    const r = await redispatch(customer, s)
+    expect(r.ok === false && r.error === 'has_driver', JSON.stringify(r))
+  })
+
+  await testCase('R6. a cancelled shipment is not re-sent', async () => {
+    const s = await seedShipment(customer, 'R6')
+    await cancel(customer, s)
+    const r = await redispatch(customer, s)
+    expect(r.ok === false && r.error === 'not_open', JSON.stringify(r))
+  })
+
+  await testCase('R7. with no driver of that type it answers notified 0, then waits before the next try', async () => {
+    const s = await seedShipment(customer, 'R7', 'volvo_40ft')
+    const first = await redispatch(customer, s)
+    expect(first.ok === true && first.notified === 0, JSON.stringify(first))
+    const second = await redispatch(customer, s)
+    expect(second.ok === false && second.error === 'too_soon', JSON.stringify(second))
+    await ageAttempts(s)
+    const third = await redispatch(customer, s)
+    expect(third.ok === true && third.notified === 0, JSON.stringify(third))
+  })
+
+  await testCase('R8. anon cannot call redispatch_shipment; clients cannot read or write the attempt log', async () => {
+    await db.exec('RESET ROLE')
+    await db.query(`SELECT set_config('request.jwt.claims', '{}', false)`)
+    await db.exec('SET ROLE anon')
+    try {
+      await expectRaises(db.query(`SELECT public.redispatch_shipment($1::uuid)`, [r1]), 'permission denied')
+    } finally {
+      await db.exec('RESET ROLE')
+    }
+    await expectRaises(asUser(customer, `SELECT * FROM public.shipment_dispatch_attempts`), 'permission denied')
+    await expectRaises(
+      asUser(customer, `DELETE FROM public.shipment_dispatch_attempts WHERE shipment_id = $1`, [r1]),
+      'permission denied'
+    )
   })
 
   // @@MORE@@

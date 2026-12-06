@@ -80,6 +80,8 @@ const AUTHENTICATED_RPC = [
   // booking dispatch and cancel (shipment owner or admin), tracking reader (owner or admin), and the
   // driver's own trip step (offer's driver.user_id = auth.uid(), or admin)
   'dispatch_job_to_drivers', 'cancel_shipment', 'get_shipment_job_offer_tracking', 'persist_driver_job_offer_progress',
+  // BOOK-8 (20261211021000): "Find drivers again", shipment owner only, at most once per 10 minutes per shipment
+  'redispatch_shipment',
   // driver app: the delivery proof of an assigned trip, caller-bound (drivers.user_id = auth.uid()); never the code (20261208050000)
   'agency_driver_consignment_for_job', 'agency_driver_consignment_deliver',
   // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,
