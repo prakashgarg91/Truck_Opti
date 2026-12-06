@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
     createBooking: vi.fn(),
     updateEWayBill: vi.fn(),
     rpc: vi.fn(),
+    saleOrderStatus: vi.fn(),
 }))
 
 vi.mock('../lib/supabase', () => ({
@@ -19,6 +20,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../services/supabaseApi', () => ({
     customerShipmentsApi: { createBooking: api.createBooking, updateEWayBill: api.updateEWayBill },
+    saleOrdersSupabaseApi: { updateStatus: api.saleOrderStatus },
 }))
 vi.mock('../stores/authStore', () => ({
     useAuthStore: () => ({ user: { id: 'user-1', role: 'user' } }),
@@ -171,5 +173,66 @@ describe('NewShipmentPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
         expect(await screen.findByText('Your booking is saved, but drivers could not be contacted just now. Open Tracking and use Find drivers again.')).toBeTruthy()
     })
-})
 
+    describe('from the packing plan (BOOK-9, BOOK-24)', () => {
+        const draft = {
+            vehicleType: 'tata_407',
+            truckName: 'Tata 407',
+            weightKg: 460,
+            volumeM3: 1.18,
+            packedCount: 4,
+            unfitCount: 1,
+            origin: 'Delhi',
+            destination: 'Jaipur',
+            goodsDescription: '4 packages from packing plan',
+        }
+        const renderFromPacking = () =>
+            render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/booking/new', state: { fromPacking: draft } }] },
+                    createElement(NewShipmentPage),
+                ),
+            )
+
+        it('fills the truck type, packed weight, route and goods from the packing plan', () => {
+            renderFromPacking()
+            expect((document.getElementById('ship-truck-type') as HTMLSelectElement).value).toBe('tata_407')
+            expect((document.getElementById('ship-weight-kg') as HTMLInputElement).value).toBe('460')
+            expect((document.getElementById('ship-pickup-city') as HTMLInputElement).value).toBe('Delhi')
+            expect((document.getElementById('ship-delivery-city') as HTMLInputElement).value).toBe('Jaipur')
+            expect(screen.getByTestId('ship-from-packing').textContent).toContain('Tata 407')
+            expect(screen.getByTestId('ship-from-packing').textContent).toContain('1 item did not fit')
+        })
+
+        it('books the packed load with its volume and dispatches it to drivers', async () => {
+            renderFromPacking()
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            const payload = api.createBooking.mock.calls[0][0]
+            expect(payload.total_weight).toBe(460)
+            expect(payload.total_volume).toBe(1.18)
+            expect(payload.vehicle_type).toBe('tata_407')
+            expect(payload.estimated_cost).toBeNull()
+            expect(api.rpc).toHaveBeenCalledWith('dispatch_job_to_drivers', { p_shipment_id: 'ship-uuid-1', p_vehicle_type: 'tata_407' })
+            expect(payload.sale_order_id).toBeUndefined()
+            expect(api.saleOrderStatus).not.toHaveBeenCalled()
+        })
+
+        it('links the sale order the packing plan came from and marks it processing', async () => {
+            render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/booking/new', state: { fromPacking: { ...draft, saleOrderId: 'so-1' } } }] },
+                    createElement(NewShipmentPage),
+                ),
+            )
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            expect(api.createBooking.mock.calls[0][0].sale_order_id).toBe('so-1')
+            await waitFor(() => expect(api.saleOrderStatus).toHaveBeenCalledWith('so-1', 'processing'))
+        })
+    })
+})

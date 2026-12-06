@@ -1,10 +1,10 @@
 ﻿import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Truck, MapPin, Calendar, Scale, FileText, DollarSign, ArrowLeft, Loader2, CheckCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
 import { useSubscription } from '../hooks/useSubscription'
 import { supabase } from '../lib/supabase'
-import { customerShipmentsApi } from '../services/supabaseApi'
+import { customerShipmentsApi, saleOrdersSupabaseApi } from '../services/supabaseApi'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { generateShipmentId } from '../utils/shipmentId'
@@ -12,6 +12,7 @@ import { useVehicleTypes } from '../lib/vehicleLabels'
 import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
 import { bookingDispatchMessage, type BookingDispatch } from '../lib/redispatch'
 import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
+import { readPackingDraft } from '../lib/packingBooking'
 
 interface FormData {
   origin_city: string
@@ -30,6 +31,9 @@ export default function NewShipmentPage() {
   }, [])
 
   const navigate = useNavigate()
+  const location = useLocation()
+  // BOOK-9: a booking started from the Packing page arrives with the packed load.
+  const [fromPacking] = useState(() => readPackingDraft(location.state))
   const { user } = useAuthStore()
   const { isExpired } = useSubscription()
   const isAdmin = user?.role === 'admin'
@@ -48,15 +52,15 @@ export default function NewShipmentPage() {
   const [isSubmittingEWayBill, setIsSubmittingEWayBill] = useState(false)
 
 
-  const [formData, setFormData] = useState<FormData>({
-    origin_city: '',
-    destination_city: '',
-    vehicle_type: 'eicher_14ft',
-    weight_kg: 0,
+  const [formData, setFormData] = useState<FormData>(() => ({
+    origin_city: fromPacking?.origin ?? '',
+    destination_city: fromPacking?.destination ?? '',
+    vehicle_type: fromPacking?.vehicleType ?? 'eicher_14ft',
+    weight_kg: fromPacking ? Math.ceil(fromPacking.weightKg) : 0,
     pickup_date: '',
-    goods_description: '',
+    goods_description: fromPacking?.goodsDescription ?? '',
     estimated_value: 0,
-  })
+  }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -98,7 +102,19 @@ export default function NewShipmentPage() {
         pickup_date: formData.pickup_date,
         goods_description: formData.goods_description.trim(),
         estimated_value: formData.estimated_value,
+        // BOOK-9: the packed volume, when the booking came from the packing plan.
+        ...(fromPacking && fromPacking.volumeM3 > 0 ? { total_volume: fromPacking.volumeM3 } : {}),
+        ...(fromPacking?.saleOrderId ? { sale_order_id: fromPacking.saleOrderId } : {}),
       })
+
+      // The sale order the packing plan came from is now being shipped (was done by the old Packing booking).
+      if (fromPacking?.saleOrderId) {
+        try {
+          await saleOrdersSupabaseApi.updateStatus(fromPacking.saleOrderId, 'processing')
+        } catch (error) {
+          logger.warn('[NewShipment] sale order status not updated:', error)
+        }
+      }
 
       // Step 2: Call dispatch_job_to_drivers RPC
       const { data: dispatchResult, error: dispatchError } = await supabase.rpc('dispatch_job_to_drivers', {
@@ -329,6 +345,20 @@ export default function NewShipmentPage() {
 
       <div className="max-w-md md:max-w-4xl mx-auto px-4 md:px-6 py-6">
         <form onSubmit={handleSubmit} className="space-y-5">
+          {fromPacking && (
+            <div data-testid="ship-from-packing" className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
+              <p>
+                {`From your packing plan: ${fromPacking.truckName}, ${fromPacking.packedCount} ${fromPacking.packedCount === 1 ? 'package' : 'packages'}, ${Math.ceil(fromPacking.weightKg).toLocaleString('en-IN')} kg.`}
+                {!fromPacking.vehicleType && ' Choose the truck type below.'}
+              </p>
+              {fromPacking.unfitCount > 0 && (
+                <p className="mt-1 text-amber-800 dark:text-amber-300">
+                  {`${fromPacking.unfitCount} ${fromPacking.unfitCount === 1 ? 'item did' : 'items did'} not fit and ${fromPacking.unfitCount === 1 ? 'is' : 'are'} not in this booking. Book another truck for ${fromPacking.unfitCount === 1 ? 'it' : 'them'}.`}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Origin City */}
           <div>
             <label htmlFor="ship-pickup-city" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
