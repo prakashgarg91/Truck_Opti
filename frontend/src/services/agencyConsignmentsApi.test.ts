@@ -440,6 +440,28 @@ describe('agencyConsignmentsApi', () => {
             await expect(agencyConsignmentsApi.getDeliveryProof('c-1')).rejects.toBeInstanceOf(UserFacingError)
         })
     })
+    describe('getGrPrint (OPS-11)', () => {
+        const env = {
+            ok: true, gr_number: 'AGY/2026-27/000123', status: 'created', created_at: '2026-12-09T05:30:00Z',
+            agency: { company_name: 'Alpha Transport Pvt Ltd', gstin: null, city: 'Delhi' }, consignor: null,
+            consignee_name: null, pickups: [], drops: [], invoices: [], cartons: [], freight_terms: 'paid',
+            cod_amount_paise: 0, vehicles: [{ vehicle_number: 'DL01AB1234', vehicle_type: 'eicher_14ft', driver_name: 'Ramesh Kumar' }],
+        }
+
+        it('reads what the GR prints for the given LR', async () => {
+            rpcMock.mockResolvedValue({ data: env, error: null })
+            const r = await agencyConsignmentsApi.getGrPrint('c-1')
+            expect(r.ok && r.print.vehicles[0].vehicleNumber).toBe('DL01AB1234')
+            expect(rpcMock).toHaveBeenCalledWith('agency_consignment_gr_print', { p_consignment_id: 'c-1' })
+        })
+
+        it('maps a refusal and rejects a malformed read', async () => {
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'forbidden_scope' }, error: null })
+            expect(await agencyConsignmentsApi.getGrPrint('c-1')).toMatchObject({ ok: false, error: 'forbidden_scope' })
+            rpcMock.mockResolvedValueOnce({ data: { ...env, vehicles: 'one' }, error: null })
+            await expect(agencyConsignmentsApi.getGrPrint('c-1')).rejects.toBeInstanceOf(UserFacingError)
+        })
+    })
     describe('cartons', () => {
         const env = {
             ok: true, revision: 3, status: 'created', gr_number: 'AGY/2026-27/000001', agency_name: 'Alpha Transport Pvt Ltd',

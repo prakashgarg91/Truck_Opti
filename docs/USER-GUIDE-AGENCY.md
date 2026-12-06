@@ -76,7 +76,7 @@ Approval locks the plan's order lines to it. Orders in an approved plan cannot b
 4. **Proof of delivery (PDF)** appears once an LR is delivered. It prints the LR, route, goods invoices, who received the goods, whether the code was confirmed, and the step history in India time.
 5. **Cartons and labels**: press **Show cartons**, then **Add cartons**. Enter each kind of box once with how many there are, and optionally what is inside, the weight of one box and its size. **Carton labels (PDF)** prints one 4 × 6 inch label per box, numbered 1 of N, with the LR number, where it goes, the client and your company name. A barcode at the foot of each label holds the LR number and the box number (for example AGY/2026-27/000123#4), so any Code 128 scanner can read it. Cartons can change only until the truck leaves (in transit), because the labels are already on the boxes.
 6. **Raise dispute** is allowed from pickup until receipt. A note of up to 500 characters is optional.
-7. **Show QR** displays and copies the QR payload. A QR image is not built yet.
+7. **Show QR** displays and copies the QR payload. **Print GR (PDF)** (owner, dispatcher or fleet manager) prints the lorry receipt to send with the goods: your company, the GR number and date, the consignor and pickup address, the consignee and drop address, the goods invoices and cartons, the freight terms and COD amount, and the vehicle number and driver of the linked job. When a dispatcher prints it, it also carries the QR image; others get it without the QR.
 8. **Show history** lists every step.
 
 ## 9. Tracking and incidents

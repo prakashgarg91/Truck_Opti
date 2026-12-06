@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
     recordDelivery: vi.fn(),
     getDeliveryProof: vi.fn(),
     downloadProofPdf: vi.fn(),
+    getGrPrint: vi.fn(),
+    downloadGrPdf: vi.fn(),
     trackingLinkUrl: vi.fn((token: string) => `https://app.example/t/${token}`),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -42,6 +44,7 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
         setGoodsInvoices: h.setGoodsInvoices,
         recordDelivery: h.recordDelivery,
         getDeliveryProof: h.getDeliveryProof,
+        getGrPrint: h.getGrPrint,
     },
     trackingLinkUrl: h.trackingLinkUrl,
 }))
@@ -49,6 +52,11 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
 vi.mock('../lib/deliveryProof', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../lib/deliveryProof')>()),
     downloadProofPdf: h.downloadProofPdf,
+}))
+
+vi.mock('../lib/grPrint', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../lib/grPrint')>()),
+    downloadGrPdf: h.downloadGrPdf,
 }))
 
 import AgencyConsignmentsPage from './AgencyConsignmentsPage'
@@ -546,5 +554,32 @@ describe('AgencyConsignmentsPage accessibility', () => {
         expect(h.downloadProofPdf).toHaveBeenCalledWith(proof)
         await click(b)
         expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('could not be found')
+    })
+
+    it('prints the GR with the QR image, and still prints it when the QR cannot be loaded (OPS-11)', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created')])
+        const print = { grNumber: 'AGY/2026-27/000001' }
+        h.getGrPrint.mockResolvedValue({ ok: true, print })
+        h.getQrToken
+            .mockResolvedValueOnce({ ok: true, token: 'tok123' })
+            .mockResolvedValueOnce({ ok: false, error: 'forbidden_scope', message: 'Your role does not allow this action.' })
+        await mountPage()
+        const b = q('[data-testid="consignment-gr-print-button-c-1"]') as HTMLButtonElement
+        expect(b.textContent).toContain('Print GR')
+        await click(b)
+        expect(h.getGrPrint).toHaveBeenCalledWith('c-1')
+        expect(h.downloadGrPdf).toHaveBeenLastCalledWith(print, 'TRKOPT:v1:AGY/2026-27/000001:c-1:tok123')
+        await click(b)
+        expect(h.downloadGrPdf).toHaveBeenLastCalledWith(print, null)
+        expect(q('[data-testid="consignment-c-1"] [role="status"]')?.textContent).toContain('without the QR code')
+    })
+
+    it('explains a refused GR print and prints nothing (OPS-11)', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created')])
+        h.getGrPrint.mockResolvedValue({ ok: false, error: 'forbidden_scope', message: 'Your access scope does not allow this action.' })
+        await mountPage()
+        await click(q('[data-testid="consignment-gr-print-button-c-1"]') as HTMLButtonElement)
+        expect(h.downloadGrPdf).not.toHaveBeenCalled()
+        expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('does not allow')
     })
 })

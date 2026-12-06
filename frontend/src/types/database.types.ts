@@ -3094,6 +3094,9 @@ isOneToOne: false
 "cancel_shipment":
 { Args: { "p_shipment_id": string }; Returns: Json
                            },
+"agency_consignment_gr_print":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never
