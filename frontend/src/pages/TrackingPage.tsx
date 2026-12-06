@@ -1,9 +1,9 @@
 ﻿import { useState, useEffect } from 'react'
 import { useLanguageStore } from '../stores/languageStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { MapPin, Truck, RefreshCw, Navigation, Search, Shield, Phone, ChevronRight, Package, Clock, X, MessageCircle, FileText, MapPinOff, CheckCircle2, Trash2, Loader2 } from 'lucide-react'
+import { MapPin, Truck, RefreshCw, Navigation, Search, Shield, Phone, ChevronRight, Package, Clock, X, MessageCircle, FileText, MapPinOff, Trash2, Loader2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { customerTrackingApi, shipmentsSupabaseApi, notificationsSupabaseApi, saleOrdersSupabaseApi } from '../services/supabaseApi'
+import { customerTrackingApi, shipmentsSupabaseApi } from '../services/supabaseApi'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import MapViewWrapper from '../components/MapViewWrapper'
 import EmptyState from '../components/EmptyState'
@@ -11,7 +11,10 @@ import AdminLoadError from './AdminLoadError'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { shareTrackingLink } from '../utils/whatsappShare'
+import { publicShipmentTrackingApi } from '../services/publicShipmentTrackingApi'
+import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
+import { redispatchMessage } from '../lib/redispatch'
 
 interface ShipmentLocation {
   id: string
@@ -308,9 +311,20 @@ export default function TrackingPage() {
     setShowDetailModal(true)
   }
 
-  const handleShareWhatsApp = (shipment: ShipmentLocation) => {
+  // BOOK-12: share the public /s/<token> link (works signed out), never the sign-in-only /tracking page.
+  const handleShareWhatsApp = async (shipment: ShipmentLocation) => {
+    let url: string | null = null
+    try {
+      url = await publicShipmentTrackingApi.link(shipment.id)
+    } catch (error) {
+      logger.error('[TrackingPage] tracking link failed:', error)
+    }
+    if (!url) {
+      toast.error('Could not make a tracking link. Please try again.')
+      return
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shareTrackingLink expects a superset of ShipmentLocation
-    shareTrackingLink(shipment as any)
+    shareTrackingLink(shipment as any, url)
   }
 
   const handleGenerateInvoice = (shipmentId: string) => {
@@ -352,33 +366,23 @@ export default function TrackingPage() {
     }
   }
 
-  const handleUpdateStatus = async (shipment: ShipmentLocation, newStatus: 'in_transit' | 'delivered') => {
-    setUpdatingStatus(shipment.id)
+  // BOOK-8: a pending shipment nobody accepted can be sent to drivers again (rate-limited on the server).
+  const [redispatching, setRedispatching] = useState<string | null>(null)
+  const handleFindDriversAgain = async (shipment: ShipmentLocation) => {
+    setRedispatching(shipment.id)
     try {
-      await shipmentsSupabaseApi.updateStatus(shipment.id, newStatus)
-      queryClient.invalidateQueries({ queryKey: ['shipments'] })
-      toast.success(newStatus === 'in_transit' ? 'Delivery started!' : 'Marked as delivered!')
-      const notifTitle = newStatus === 'in_transit' ? 'Delivery Started' : 'Delivery Completed'
-      const notifMsg = newStatus === 'in_transit'
-        ? `Shipment ${shipment.shipment_id} is now in transit to ${shipment.destination}`
-        : `Shipment ${shipment.shipment_id} delivered to ${shipment.destination} ✓`
-      await notificationsSupabaseApi.create({
-        title: notifTitle,
-        message: notifMsg,
-        type: newStatus === 'delivered' ? 'success' : 'info',
-        action_url: `/tracking`,
-        action_label: 'View Tracking'
-      })
-      if (newStatus === 'delivered' && shipment.sale_order_id) {
-        try {
-          await saleOrdersSupabaseApi.updateStatus(shipment.sale_order_id, 'completed')
-        } catch { /* non-critical */ }
+      const result = await shipmentsSupabaseApi.redispatch(shipment.id)
+      const message = redispatchMessage(result)
+      if (message.tone === 'success') toast.success(message.text)
+      else toast.error(message.text)
+      if (!result.ok && (result.error === 'has_driver' || result.error === 'not_open')) {
+        queryClient.invalidateQueries({ queryKey: ['shipments'] })
       }
     } catch (err: unknown) {
-      void err
-      toast.error('Failed to update status')
+      logger.error('[TrackingPage] redispatch', err)
+      toast.error(redispatchMessage({ ok: false, error: 'unavailable' }).text)
     } finally {
-      setUpdatingStatus(null)
+      setRedispatching(null)
     }
   }
 
@@ -555,11 +559,13 @@ export default function TrackingPage() {
                         <div className="flex items-center gap-2">
                           <Loader2 className="w-5 h-5 text-amber-600 animate-spin" />
                           <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">
-                            {'Searching for drivers...'}
+                            {s.driver_name ? 'Driver assigned' : 'Searching for drivers...'}
                           </span>
                         </div>
                         <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                          {'Nearby drivers and agencies have been notified. Matching usually completes within a few minutes.'}
+                          {s.driver_name
+                            ? 'The driver has accepted. Share the pickup OTP when loading starts.'
+                            : 'Drivers with this truck type have your booking. If nobody accepts, open the shipment and use Find drivers again.'}
                         </p>
                       </div>
                     )}
@@ -612,14 +618,10 @@ export default function TrackingPage() {
                     {selectedId === s.id && (
                       <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 space-y-2 animate-fade-in">
                         {s.status === 'in_transit' && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleUpdateStatus(s, 'delivered') }}
-                            disabled={updatingStatus === s.id}
-                            className="w-full min-h-[44px] py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                            {updatingStatus === s.id ? ('Updating...') : ('Mark Delivered')}
-                          </button>
+                          // BOOK-7: only the driver's delivery OTP marks a shipment delivered.
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {'Share the delivery OTP with the driver when the goods arrive. The shipment is marked delivered after that.'}
+                          </p>
                         )}
                         <div className="flex gap-2">
                           <button
@@ -647,7 +649,7 @@ export default function TrackingPage() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              handleShareWhatsApp(s)
+                              void handleShareWhatsApp(s)
                             }}
                             className="flex-1 min-h-[44px] py-2 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded-xl text-xs font-bold hover:bg-green-100 transition-all flex items-center justify-center gap-2"
                           >
@@ -665,6 +667,17 @@ export default function TrackingPage() {
                             {'Invoice'}
                           </button>
                         </div>
+                        {s.status === 'pending' && !s.driver_name && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void handleFindDriversAgain(s) }}
+                            disabled={redispatching === s.id}
+                            className="w-full min-h-[44px] py-2 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition-all flex items-center justify-center gap-2 border border-amber-200 dark:border-amber-800/50 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${redispatching === s.id ? 'animate-spin' : ''}`} />
+                            {redispatching === s.id ? 'Searching...' : 'Find drivers again'}
+                          </button>
+                        )}
                         {s.status === 'pending' && (
                           <button
                             onClick={(e) => { e.stopPropagation(); handleCancelShipment(s) }}
@@ -798,6 +811,13 @@ export default function TrackingPage() {
                     <p className="font-semibold text-slate-900 dark:text-white">{selectedShipment.total_volume ? `${selectedShipment.total_volume} m³` : 'N/A'}</p>
                   </div>
                 </div>
+
+                {/* BOOK-11: let a transport agency quote, by the code the agency shares */}
+                {selectedShipment.status === 'pending' && !selectedShipment.driver_name && (
+                  <div className="p-4 border border-slate-200 dark:border-slate-700 rounded-2xl">
+                    <AuthorizeAgencyForm shipmentId={selectedShipment.id} />
+                  </div>
+                )}
 
                 {/* Current Location */}
                 {selectedShipment.latitude != null && selectedShipment.longitude != null && selectedShipment.status === 'in_transit' && (

@@ -17,6 +17,7 @@ import { agencyDashboardApi, type AgencyPortalProfile, type AgencyPortalSummary 
 import { useAuthStore } from '../stores/authStore'
 import { formatCurrency } from '../utils/formatters'
 import { logger } from '../utils/logger'
+import AgencyShareCodeCard from '../components/AgencyShareCodeCard'
 
 const STATUS_STYLES: Record<AgencyPortalProfile['status'], string> = {
   pending: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
@@ -179,6 +180,8 @@ export default function AgencyProfilePage() {
 
         <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-6">
+            <AgencyShareCodeCard />
+
             <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-400">Quick Actions</p>
               <h2 className="mt-2 text-xl font-bold text-slate-900 dark:text-white">Owned agency settings</h2>

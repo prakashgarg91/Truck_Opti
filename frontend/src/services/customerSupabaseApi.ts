@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import type { Database } from '../types/database.types'
 import { UserFacingError } from '../utils/userFacingError'
 import { logger } from '../utils/logger'
+import { shipmentFreight, type FreightShipment } from '../lib/freight'
 
 // ============= TYPES =============
 
@@ -29,15 +30,22 @@ interface DriverTripRow {
     shipment_id: string | null
     driver_id: string | null
     status: string
-    shipments: { origin: string | null; destination: string | null; estimated_cost: number | string | null } | { origin: string | null; destination: string | null; estimated_cost: number | string | null }[] | null
+    shipments: DriverTripShipment | DriverTripShipment[] | null
     offered_at: string | null
     delivered_at: string | null
 }
 
-/** `job_offers` row joined with `shipments(estimated_cost)`, as selected by driverEarningsApi. */
+/** The shipment embed of a driver trip. estimated_value and truck_id let shipmentFreight skip a pre-#104 goods value. */
+interface DriverTripShipment extends FreightShipment {
+    origin: string | null
+    destination: string | null
+    estimated_cost: number | string | null
+}
+
+/** `job_offers` row joined with `shipments(estimated_cost, estimated_value, truck_id)`, as selected by driverEarningsApi. */
 interface DriverEarningsJobRow {
     delivered_at?: string | null
-    shipments: { estimated_cost: number | string | null } | { estimated_cost: number | string | null }[] | null
+    shipments: FreightShipment | FreightShipment[] | null
 }
 
 export interface DashboardStats {
@@ -178,7 +186,19 @@ const AUTHORIZE_AGENCY_ERROR_MESSAGES: Readonly<Record<string, string>> = Object
     'Agency not found.': 'Agency not found.',
     'Agency approval is required.': 'Agency approval is required.',
     'Shipment is not open for dispatch.': 'Shipment is not open for dispatch.',
+    'No agency has this code. Check the code with the agency.': 'No agency has this code. Check the code with the agency.',
 })
+
+/** BOOK-11: result of authorizing an agency by its share code. */
+export interface AgencyCodeConsentResult {
+    state: AgencyConsentResult['state']
+    agencyName: string | null
+}
+
+/** An agency code as typed: spaces and dashes dropped, upper case. */
+export function normaliseAgencyCode(raw: string): string {
+    return raw.replace(/[\s-]/g, '').toUpperCase()
+}
 
 function resolveAuthorizeAgencyMessage(error: unknown): string {
     const message = (error as { message?: unknown } | null)?.message
@@ -356,6 +376,32 @@ export const customerShipmentsApi = {
             id: typeof row.id === 'string' ? row.id : null,
             state: row.state as AgencyConsentResult['state'],
         }
+    },
+
+    /** BOOK-11: authorize the agency behind a share code (authorize_agency_by_share_code). */
+    async authorizeAgencyByCode(shipmentId: string, code: string): Promise<AgencyCodeConsentResult> {
+        const { data, error } = await supabase.rpc('authorize_agency_by_share_code', {
+            p_shipment_id: shipmentId,
+            p_code: normaliseAgencyCode(code),
+        })
+
+        if (error) {
+            throw new UserFacingError(resolveAuthorizeAgencyMessage(error))
+        }
+
+        const row = (Array.isArray(data) ? data[0] : data) as { state?: unknown; agency_name?: unknown } | undefined | null
+        if (
+            !row ||
+            typeof row.state !== 'string' ||
+            !(['granted', 'already_active', 'reactivated'] as const).includes(row.state as AgencyConsentResult['state'])
+        ) {
+            throw new UserFacingError('Failed to authorize agency')
+        }
+
+        return {
+            state: row.state as AgencyConsentResult['state'],
+            agencyName: typeof row.agency_name === 'string' ? row.agency_name : null,
+        }
     }
 }
 
@@ -442,7 +488,7 @@ export const driverEarningsApi = {
                 // job_offers has no created_at column (schema truth: offered_at /
                 // delivered_at). Earnings in the last 30 days are the trips
                 // DELIVERED in that window, so select delivered_at.
-                supabase.from('job_offers').select('delivered_at, shipments(estimated_cost)').eq('driver_id', driverId).eq('status', 'delivered'),
+                supabase.from('job_offers').select('delivered_at, shipments(estimated_cost, estimated_value, truck_id)').eq('driver_id', driverId).eq('status', 'delivered'),
                 supabase.from('drivers').select('rating').eq('id', driverId).single(),
             ])
 
@@ -452,8 +498,7 @@ export const driverEarningsApi = {
 
             const trips = (earningsRes.data ?? []) as DriverEarningsJobRow[]
             const tripCost = (trip: DriverEarningsJobRow) => {
-                const shipment = Array.isArray(trip.shipments) ? trip.shipments[0] : trip.shipments
-                return Number(shipment?.estimated_cost ?? 0)
+                return shipmentFreight(trip.shipments) ?? 0
             }
             const totalEarnings = trips.reduce((sum: number, trip) => sum + tripCost(trip), 0)
 
@@ -488,7 +533,7 @@ export const driverEarningsApi = {
                 .eq('driver_id', driverId),
             supabase
                 .from('job_offers')
-                .select('shipments(estimated_cost)')
+                .select('shipments(estimated_cost, estimated_value, truck_id)')
                 .eq('driver_id', driverId)
                 .eq('status', 'delivered'),
         ])
@@ -502,8 +547,7 @@ export const driverEarningsApi = {
         const approved = payouts.filter(p => p.status === 'approved').reduce((s, p) => s + (p.amount ?? 0), 0)
         const pending = payouts.filter(p => p.status === 'pending').reduce((s, p) => s + (p.amount ?? 0), 0)
         const totalDelivered = ((deliveredRes.data ?? []) as DriverEarningsJobRow[]).reduce((sum, job) => {
-            const shipment = Array.isArray(job.shipments) ? job.shipments[0] : job.shipments
-            return sum + Number(shipment?.estimated_cost ?? 0)
+            return sum + (shipmentFreight(job.shipments) ?? 0)
         }, 0)
 
         return { paid, approved, pending, totalDelivered, payouts }
@@ -536,7 +580,7 @@ function toDriverTrip(trip: DriverTripRow): DriverTrip {
         status: trip.status,
         origin: shipment?.origin ?? '',
         destination: shipment?.destination ?? '',
-        estimated_cost: Number(shipment?.estimated_cost ?? 0),
+        estimated_cost: shipmentFreight(shipment) ?? 0,
         created_at: trip.offered_at ?? '',
         delivered_at: trip.delivered_at,
     }
@@ -546,7 +590,7 @@ export const driverTripsApi = {
     async getAll(driverId: string, filters?: { status?: string }): Promise<DriverTrip[]> {
         let query = supabase
             .from('job_offers')
-            .select('id, shipment_id, driver_id, status, shipments(origin, destination, estimated_cost), offered_at, delivered_at')
+            .select('id, shipment_id, driver_id, status, shipments(origin, destination, estimated_cost, estimated_value, truck_id), offered_at, delivered_at')
             .eq('driver_id', driverId)
             .order('offered_at', { ascending: false })
 
@@ -566,7 +610,7 @@ export const driverTripsApi = {
     async getById(tripId: string): Promise<DriverTrip | null> {
         const { data, error } = await supabase
             .from('job_offers')
-            .select('id, shipment_id, driver_id, status, shipments(origin, destination, estimated_cost), offered_at, delivered_at')
+            .select('id, shipment_id, driver_id, status, shipments(origin, destination, estimated_cost, estimated_value, truck_id), offered_at, delivered_at')
             .eq('id', tripId)
             .single()
 
@@ -588,7 +632,7 @@ export const driverTripsApi = {
             .from('job_offers')
             .update(updateData)
             .eq('id', tripId)
-            .select('id, shipment_id, driver_id, status, shipments(origin, destination, estimated_cost), offered_at, delivered_at')
+            .select('id, shipment_id, driver_id, status, shipments(origin, destination, estimated_cost, estimated_value, truck_id), offered_at, delivered_at')
             .single()
 
         if (error) {
@@ -616,7 +660,7 @@ export const driverTripsApi = {
     async getDeliveredTrips(driverId: string, period: 'week' | 'month' | 'total'): Promise<Array<Record<string, unknown>>> {
         let query = supabase
             .from('job_offers')
-            .select('id, delivered_at, status, shipments(shipment_id, origin, destination, estimated_cost)')
+            .select('id, delivered_at, status, shipments(shipment_id, origin, destination, estimated_cost, estimated_value, truck_id)')
             .eq('driver_id', driverId)
             .eq('status', 'delivered')
             .order('delivered_at', { ascending: false })
@@ -639,7 +683,7 @@ export const driverTripsApi = {
     async getHistory(driverId: string, filter: 'all' | 'delivered' | 'declined'): Promise<Array<Record<string, unknown>>> {
         let query = supabase
             .from('job_offers')
-            .select('id, offered_at, responded_at, status, shipments(origin, destination, estimated_cost, total_weight)')
+            .select('id, offered_at, responded_at, status, shipments(origin, destination, estimated_cost, estimated_value, truck_id, total_weight)')
             .eq('driver_id', driverId)
             .in('status', ['delivered', 'accepted', 'declined', 'expired', 'cancelled'])
             .order('offered_at', { ascending: false })
@@ -665,7 +709,7 @@ export const driverTripsApi = {
         id, shipment_id, status,
         photo_loading_url, photo_delivery_url,
         pickup_arrived_at, journey_started_at, delivery_arrived_at, delivered_at,
-        shipments(shipment_id, origin, destination, total_weight, estimated_cost, customer_id)
+        shipments(shipment_id, origin, destination, total_weight, estimated_cost, estimated_value, truck_id, customer_id)
       `)
             .eq('id', jobId)
             .eq('driver_id', driverId)
@@ -726,7 +770,7 @@ export const driverDashboardApi = {
     async getIncomingJobById(jobOfferId: string): Promise<Record<string, unknown> | null> {
         const { data, error } = await supabase
             .from('job_offers')
-            .select('id, shipment_id, offered_at, expires_at, status, shipments(origin, destination, total_weight, estimated_cost)')
+            .select('id, shipment_id, offered_at, expires_at, status, shipments(origin, destination, total_weight, estimated_cost, estimated_value, truck_id)')
             .eq('id', jobOfferId)
             .maybeSingle()
 
@@ -740,7 +784,7 @@ export const driverDashboardApi = {
     async getPendingOffer(driverId: string): Promise<Record<string, unknown> | null> {
         const { data, error } = await supabase
             .from('job_offers')
-            .select('id, shipment_id, offered_at, expires_at, status, shipments(origin, destination, total_weight, estimated_cost)')
+            .select('id, shipment_id, offered_at, expires_at, status, shipments(origin, destination, total_weight, estimated_cost, estimated_value, truck_id)')
             .eq('driver_id', driverId)
             .eq('status', 'pending')
             .gt('expires_at', new Date().toISOString())
@@ -758,7 +802,7 @@ export const driverDashboardApi = {
     async getTripHistory(driverId: string): Promise<Array<Record<string, unknown>>> {
         const { data, error } = await supabase
             .from('job_offers')
-            .select('id, offered_at, responded_at, delivered_at, status, shipments(origin, destination, estimated_cost)')
+            .select('id, offered_at, responded_at, delivered_at, status, shipments(origin, destination, estimated_cost, estimated_value, truck_id)')
             .eq('driver_id', driverId)
             .in('status', ['accepted', 'declined', 'expired', 'delivered'])
             .order('offered_at', { ascending: false })

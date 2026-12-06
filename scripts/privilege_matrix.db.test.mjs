@@ -80,6 +80,12 @@ const AUTHENTICATED_RPC = [
   // booking dispatch and cancel (shipment owner or admin), tracking reader (owner or admin), and the
   // driver's own trip step (offer's driver.user_id = auth.uid(), or admin)
   'dispatch_job_to_drivers', 'cancel_shipment', 'get_shipment_job_offer_tracking', 'persist_driver_job_offer_progress',
+  // BOOK-8 (20261211021000): "Find drivers again", shipment owner only, at most once per 10 minutes per shipment
+  'redispatch_shipment',
+  'shipment_tracking_link', // BOOK-12: owner mints the shipment's public tracking token
+  'agency_share_code', // BOOK-11: the caller's agency share code
+  'authorize_agency_by_share_code', // BOOK-11: owner authorises an agency by its share code
+  'agency_consented_shipments', // BOOK-11: consented shipments' route, weight, date, truck for the agency
   // driver app: the delivery proof of an assigned trip, caller-bound (drivers.user_id = auth.uid()); never the code (20261208050000)
   'agency_driver_consignment_for_job', 'agency_driver_consignment_deliver',
   // P1-5 M2: owner self-reads of column-locked identity fields (auth.uid() only, no argument picks the row,
@@ -88,6 +94,7 @@ const AUTHENTICATED_RPC = [
   'agency_job_hold_truck', // dispatcher: hold the truck after assigning a driver (#66)
   'agency_consignment_tracking_link', // dispatcher or fleet manager: read the public tracking link token (#70)
   'public_track_consignment', // public tracking link reader: token in, GR, status and trail out (#70)
+  'public_track_shipment', // BOOK-12: shipment tracking link reader: token in, reference, route, status, trail out
   'agency_consignment_set_goods_invoices', // dispatcher or fleet manager: goods invoices and e-way bills on an LR (#70)
   'agency_consignment_goods_invoices_read', // consignment readers: one LR's invoices and revision from one snapshot (#70)
   'agency_consignment_record_delivery', // dispatcher or fleet manager: receiver, condition and delivery code on an LR in transit (#70)
@@ -162,6 +169,7 @@ const TRIGGER_FN = [
   'propagate_trip_delivery_status', // trip step -> shipment / agency job status and driver fields (20261210042000)
   'close_offers_on_shipment_cancel', // shipment cancel closes its offers, refuses a started trip (20261210041000)
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
+  'guard_shipment_status_writes', // a client may only cancel; in_transit / delivered come from the OTP trip flow (BOOK-7, 20261211020000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
   'guard_one_agency_per_user', 'guard_one_driver_per_user', // AUTH-3 one profile per account (20261211010000)
 ]
@@ -172,7 +180,7 @@ const INTERNAL_NO_GRANT_FN = ['subscription_note_refund_exception', 'subscriptio
 /** The ONLY roles allowed to hold EXECUTE on a candidate function: none for anon/PUBLIC (see PM03). */
 /** public_track_consignment: the public tracking link (#70). It takes a 64-hex random token, returns only the
  *  GR number, status, agency name and status trail, and writes nothing. */
-const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered', 'public_track_consignment']
+const ANON_OR_PUBLIC_EXECUTE_ALLOWED = ['platform_gst_registered', 'public_track_consignment', 'public_track_shipment']
 
 /** Tables that are counters, sequences, ledgers or service-internal: RLS may be off here, but authenticated must
  *  hold no INSERT/UPDATE/DELETE on them. */
