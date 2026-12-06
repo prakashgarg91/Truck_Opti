@@ -73,6 +73,7 @@ const AUTHENTICATED_RPC = [
   'agency_truck_unassign_driver', 'agency_vehicle_create', 'agency_vehicle_update', 'release_fleet_assignment',
   'agency_vehicle_set_payload', // owner, dispatcher or fleet manager: correct one truck's payload (OPS-1, 20261210050000)
   'agency_job_trip_otps', // owner or dispatcher: the driver offer's pickup / delivery OTPs of an own-load job, never the driver (OPS-2, 20261210051000)
+  'agency_job_create', // owner or dispatcher: create the job for an authorised shipment (OPS-5, 20261211031000)
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',

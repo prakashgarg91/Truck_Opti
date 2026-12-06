@@ -146,20 +146,28 @@ export interface AgencyShipmentAuthorization {
     created_at: string
 }
 
-/** Result of the consent-gated agency_jobs creation command (TO-143-D1).
- * Duplicate submissions are idempotent: the (agency_id, shipment_id)
- * settlement key maps SQLSTATE 23505 to the typed already-exists result. */
+/** Result of the consent-gated agency_jobs creation command (TO-143-D1, OPS-5).
+ * Duplicate submissions are idempotent: agency_job_create answers already_exists
+ * for an (agency_id, shipment_id) that already has a job. */
 export interface AgencyJobCreateResult {
     job: AgencyJob | null
     alreadyExists: boolean
 }
 
-function isUniqueViolationError(error: unknown): boolean {
-    const code = (error as { code?: unknown } | null)?.code
-    if (code === '23505') return true
-    const message = (error as { message?: unknown } | null)?.message
-    return typeof message === 'string' && message.includes('duplicate key value violates unique constraint')
+/** agency_job_create refusals (OPS-5), each a plain message for the Jobs page. */
+const JOB_CREATE_REFUSALS: Readonly<Record<string, string>> = {
+    not_authorized: 'This shipment is no longer authorised for your agency.',
+    shipment_closed: 'This shipment is no longer open for a new job.',
+    invalid_fare: 'Enter a valid fare',
 }
+
+/** Controlled RAISE texts of agency_job_create; anything else is redacted. */
+const JOB_CREATE_EXCEPTIONS: ReadonlySet<string> = new Set([
+    'Your access scope does not allow this action.',
+    'Agency approval is required.',
+    'No agency profile found for this account.',
+    'Multiple agency profiles found for this account.',
+])
 
 export const agencyJobsApi = {
     /**
@@ -207,53 +215,49 @@ export const agencyJobsApi = {
     },
 
     /**
-     * Creates the agency's dispatch job for ONE authorized shipment through
-     * the direct RLS INSERT (TO-143-D1) — NOT the agency-portal-jobs Edge
-     * function. The caller's own agency id is resolved here (permitted by
-     * the 'Agencies: own record' policy); the agency_jobs INSERT policy
-     * independently re-validates ownership + active consent + operational
-     * status on the write. Re-submission is idempotent: the
-     * (agency_id, shipment_id) unique key maps to { alreadyExists: true }.
+     * Creates the agency's dispatch job for ONE authorized shipment (OPS-5) through the
+     * agency_job_create command, which resolves the caller's agency from ownership OR an
+     * active dispatcher membership and re-checks the consent and shipment state. A repeat
+     * for the same shipment is idempotent: { alreadyExists: true }.
      */
     async createJob(shipmentId: string, fare: number): Promise<AgencyJobCreateResult> {
-        const { data: authData, error: authError } = await supabase.auth.getUser()
-        const userId = authData?.user?.id
-        if (authError || !userId) {
-            throw new UserFacingError('Please sign in to create jobs')
+        const fallback = 'Failed to create job'
+        let data: unknown
+        let error: { message?: unknown } | null
+        try {
+            const client = supabase as unknown as {
+                rpc: (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: unknown } | null }>
+            }
+            ;({ data, error } = await client.rpc('agency_job_create', { p_shipment_id: shipmentId, p_fare: fare }))
+        } catch (e) {
+            logger.error('[agencyJobsApi.createJob]', e)
+            throw new UserFacingError(fallback)
         }
-
-        const { data: agency, error: agencyError } = await supabase
-            .from('transport_agencies')
-            .select('id')
-            .eq('user_id', userId)
-            .maybeSingle()
-
-        if (agencyError) {
-            throw new UserFacingError('Failed to resolve agency')
-        }
-        if (!agency?.id) {
-            throw new UserFacingError('Agency profile not found')
-        }
-
-        const { data, error } = await supabase
-            .from('agency_jobs')
-            .insert({
-                agency_id: agency.id,
-                shipment_id: shipmentId,
-                fare,
-                status: 'pending',
-            })
-            .select('id, agency_id, shipment_id, fare, status')
-            .single()
 
         if (error) {
-            if (isUniqueViolationError(error)) {
-                return { job: null, alreadyExists: true }
+            const message = error.message
+            if (typeof message === 'string' && JOB_CREATE_EXCEPTIONS.has(message)) {
+                throw new UserFacingError(message)
             }
-            throw new UserFacingError('Failed to create job')
+            logger.error('[agencyJobsApi.createJob]', error)
+            throw new UserFacingError(fallback)
         }
 
-        return { job: data as AgencyJob, alreadyExists: false }
+        const envelope = (Array.isArray(data) ? data[0] : data) as
+            | { ok?: unknown; state?: unknown; error?: unknown; job?: unknown }
+            | null
+            | undefined
+        if (envelope?.ok === true && envelope.state === 'created') {
+            return { job: (envelope.job ?? null) as AgencyJob | null, alreadyExists: false }
+        }
+        if (envelope?.ok === true && envelope.state === 'already_exists') {
+            return { job: null, alreadyExists: true }
+        }
+        if (envelope?.ok === false && typeof envelope.error === 'string' && envelope.error in JOB_CREATE_REFUSALS) {
+            throw new UserFacingError(JOB_CREATE_REFUSALS[envelope.error])
+        }
+        logger.error('[agencyJobsApi.createJob] unexpected reply', envelope)
+        throw new UserFacingError(fallback)
     },
 
     async getAll(agencyId: string, filters?: { status?: string }): Promise<AgencyJob[]> {

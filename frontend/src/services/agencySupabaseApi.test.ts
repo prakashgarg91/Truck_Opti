@@ -17,15 +17,22 @@ const gteMock = vi.hoisted(() => vi.fn())
 const updateMock = vi.hoisted(() => vi.fn())
 const insertMock = vi.hoisted(() => vi.fn())
 const authGetUserMock = vi.hoisted(() => vi.fn())
+const rpcMock = vi.hoisted(() => vi.fn())
 
-vi.mock('../lib/supabase', () => ({
-    supabase: {
+vi.mock('../lib/supabase', () => {
+    const client: Record<string, unknown> = {
         from: fromMock,
         auth: {
             getUser: authGetUserMock,
         },
-    },
-}))
+    }
+    // The real rpc() relies on `this`; fail loudly on a detached call.
+    client.rpc = function (this: unknown, ...args: unknown[]) {
+        if (this !== client) throw new TypeError('supabase.rpc called without its client as this')
+        return rpcMock(...args)
+    }
+    return { supabase: client }
+})
 
 import {
     agencyDashboardApi,
@@ -469,112 +476,46 @@ describe('agencySupabaseApi', () => {
         })
     })
 
-    describe('agencyJobsApi.createJob (TO-143-D1 consent-gated job command)', () => {
-        it('resolves the caller own-agency id then inserts the full payload including agency_id', async () => {
-            authGetUserMock.mockResolvedValue({
-                data: { user: { id: 'user_1' } },
+    describe('agencyJobsApi.createJob (OPS-5: agency_job_create, owner or dispatcher)', () => {
+        it('calls agency_job_create with the shipment and fare and never looks the agency up by owner', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, state: 'created', job: { id: 'job_1', agency_id: 'agency_1', shipment_id: 'ship_1', fare: 15000, status: 'pending' } },
                 error: null,
-            })
-            maybeSingleMock.mockResolvedValueOnce({
-                data: { id: 'agency_1' },
-                error: null,
-            })
-            insertMock.mockReturnValueOnce({
-                select: vi.fn().mockReturnValue({
-                    single: vi.fn().mockResolvedValue({
-                        data: { id: 'job_1', agency_id: 'agency_1', shipment_id: 'ship_1', fare: 15000, status: 'pending' },
-                        error: null,
-                    }),
-                }),
             })
 
             const result = await agencyJobsApi.createJob('ship_1', 15000)
 
-            expect(result.alreadyExists).toBe(false)
-            expect(result.job).toEqual({ id: 'job_1', agency_id: 'agency_1', shipment_id: 'ship_1', fare: 15000, status: 'pending' })
-            expect(fromMock).toHaveBeenNthCalledWith(1, 'transport_agencies')
-            expect(fromMock).toHaveBeenNthCalledWith(2, 'agency_jobs')
-            expect(insertMock).toHaveBeenCalledWith({
-                agency_id: 'agency_1',
-                shipment_id: 'ship_1',
-                fare: 15000,
-                status: 'pending',
-            })
-        })
-
-        it('maps the 23505 duplicate-key violation to the typed already-exists result', async () => {
-            authGetUserMock.mockResolvedValue({
-                data: { user: { id: 'user_1' } },
-                error: null,
-            })
-            maybeSingleMock.mockResolvedValueOnce({
-                data: { id: 'agency_1' },
-                error: null,
-            })
-            insertMock.mockReturnValueOnce({
-                select: vi.fn().mockReturnValue({
-                    single: vi.fn().mockResolvedValue({
-                        data: null,
-                        error: {
-                            code: '23505',
-                            message: 'duplicate key value violates unique constraint "agency_jobs_agency_id_shipment_id_key"',
-                        },
-                    }),
-                }),
-            })
-
-            const result = await agencyJobsApi.createJob('ship_1', 15000)
-
-            expect(result.alreadyExists).toBe(true)
-            expect(result.job).toBeNull()
-        })
-
-        it('throws UserFacingError when the caller has no agency profile', async () => {
-            authGetUserMock.mockResolvedValue({
-                data: { user: { id: 'user_1' } },
-                error: null,
-            })
-            maybeSingleMock.mockResolvedValueOnce({
-                data: null,
-                error: null,
-            })
-
-            await expect(agencyJobsApi.createJob('ship_1', 15000))
-                .rejects.toThrow('Agency profile not found')
-            expect(insertMock).not.toHaveBeenCalled()
-        })
-
-        it('throws UserFacingError when not authenticated', async () => {
-            authGetUserMock.mockResolvedValue({
-                data: { user: null },
-                error: null,
-            })
-
-            await expect(agencyJobsApi.createJob('ship_1', 15000))
-                .rejects.toThrow('Please sign in to create jobs')
+            expect(rpcMock).toHaveBeenCalledWith('agency_job_create', { p_shipment_id: 'ship_1', p_fare: 15000 })
             expect(fromMock).not.toHaveBeenCalled()
+            expect(result).toEqual({
+                alreadyExists: false,
+                job: { id: 'job_1', agency_id: 'agency_1', shipment_id: 'ship_1', fare: 15000, status: 'pending' },
+            })
         })
 
-        it('throws UserFacingError on other insert failures', async () => {
-            authGetUserMock.mockResolvedValue({
-                data: { user: { id: 'user_1' } },
-                error: null,
-            })
-            maybeSingleMock.mockResolvedValueOnce({
-                data: { id: 'agency_1' },
-                error: null,
-            })
-            insertMock.mockReturnValueOnce({
-                select: vi.fn().mockReturnValue({
-                    single: vi.fn().mockResolvedValue({
-                        data: null,
-                        error: { code: '42501', message: 'new row violates row-level security policy' },
-                    }),
-                }),
-            })
+        it('maps already_exists to the typed already-exists result', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, state: 'already_exists' }, error: null })
+            await expect(agencyJobsApi.createJob('ship_1', 15000)).resolves.toEqual({ job: null, alreadyExists: true })
+        })
 
-            await expect(agencyJobsApi.createJob('ship_1', 15000))
-                .rejects.toThrow('Failed to create job')
+        it.each([
+            ['not_authorized', 'This shipment is no longer authorised for your agency.'],
+            ['shipment_closed', 'This shipment is no longer open for a new job.'],
+            ['invalid_fare', 'Enter a valid fare'],
+        ])('a %s refusal throws its plain message', async (code, message) => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: code }, error: null })
+            await expect(agencyJobsApi.createJob('ship_1', 15000)).rejects.toThrow(message)
+        })
+
+        it('keeps a controlled database message (scope, approval) and redacts anything else', async () => {
+            rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'Your access scope does not allow this action.' } })
+            await expect(agencyJobsApi.createJob('ship_1', 15000)).rejects.toThrow('Your access scope does not allow this action.')
+
+            rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'relation "x" does not exist' } })
+            await expect(agencyJobsApi.createJob('ship_1', 15000)).rejects.toThrow('Failed to create job')
+
+            rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'something_new' }, error: null })
+            await expect(agencyJobsApi.createJob('ship_1', 15000)).rejects.toThrow('Failed to create job')
         })
     })
 
