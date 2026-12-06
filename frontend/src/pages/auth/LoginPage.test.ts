@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
     signInWithEmail: vi.fn(async () => undefined),
     signInWithPhone: vi.fn(async () => undefined),
     signInWithEmailPassword: vi.fn(async () => ({ session: null })),
+    signInWithGoogle: vi.fn(async () => null),
     caps: null as unknown as Record<string, unknown>,
 }))
 
@@ -37,6 +38,7 @@ vi.mock('../../services/supabaseApi', () => ({
         signInWithEmail: h.signInWithEmail,
         signInWithPhone: h.signInWithPhone,
         signInWithEmailPassword: h.signInWithEmailPassword,
+        signInWithGoogle: h.signInWithGoogle,
     },
 }))
 
@@ -142,6 +144,9 @@ beforeEach(() => {
     h.signInWithEmailPassword.mockReset()
     h.signInWithEmailPassword.mockResolvedValue({ session: null })
     document.title = ''
+    h.signInWithGoogle.mockReset()
+    h.signInWithGoogle.mockResolvedValue(null)
+    window.sessionStorage.clear()
 })
 
 describe('LoginPage method availability matrix (TO-123)', () => {
@@ -418,6 +423,51 @@ describe('LoginPage password visibility toggle (a11y audit item 1)', () => {
         expect(toggle().getAttribute('aria-label')).toBe('Show password')
         expect(toggle().getAttribute('aria-pressed')).toBe('true')
         expect(passwordInput.getAttribute('type')).toBe('text')
+        root.unmount()
+    })
+})
+
+// AUTH-2: the driver and agency register pages save their path and open /login?mode=... with no
+// router state. The login page must keep that saved path and hand it on to every sign-in method,
+// so the new driver or agency owner comes back to the registration form.
+describe('LoginPage keeps the return path saved by a register page (AUTH-2)', () => {
+    const RETURN_TO_KEY = 'truckopti-auth-return-to'
+
+    it('does not clear the saved path on mount', async () => {
+        h.caps = capabilities({ google: true })
+        window.sessionStorage.setItem(RETURN_TO_KEY, '/driver/register')
+        const Page = await freshPage()
+        const { root } = renderPage(Page, '/login?mode=driver')
+        await flush()
+        expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/driver/register')
+        root.unmount()
+    })
+
+    it('passes the saved path to Google sign-in', async () => {
+        h.caps = capabilities({ google: true })
+        window.sessionStorage.setItem(RETURN_TO_KEY, '/agency/register')
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, '/login?mode=agency')
+        await flush()
+        await click(container, 'Continue with Google')
+        await flush()
+        expect(h.signInWithGoogle).toHaveBeenCalledWith('/agency/register')
+        root.unmount()
+    })
+
+    it('keeps the saved path through a password sign-in so the callback can use it', async () => {
+        h.caps = capabilities({ password: true })
+        h.signInWithEmailPassword.mockResolvedValue({ session: {} } as never)
+        window.sessionStorage.setItem(RETURN_TO_KEY, '/driver/register')
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, '/login?mode=driver')
+        await flush()
+        setInputValue(container, 'input[autocomplete="username"]', 'driver@example.com')
+        setInputValue(container, 'input[autocomplete="current-password"]', 'correct-horse-battery')
+        await click(container, 'Sign In with Password')
+        await flush()
+        expect(container.textContent).toContain('landed=/auth/callback')
+        expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/driver/register')
         root.unmount()
     })
 })

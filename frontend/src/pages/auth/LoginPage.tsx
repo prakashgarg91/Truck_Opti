@@ -8,7 +8,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { emailOrLoginIdSchema, emailSchema, loginPasswordSchema, phoneInputSchema } from '../../utils/validators'
 import { UserFacingError, toUserFacingErrorMessage } from '../../utils/userFacingError'
 import { logger } from '../../utils/logger'
-import { buildAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
+import { buildAuthReturnTo, peekAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
 import { isSupabaseReachable } from '../../lib/supabase'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
@@ -121,7 +121,10 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { setPendingPhone } = useAuthStore()
-  const returnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  // AUTH-2: the driver and agency register pages save their path and open /login with no
+  // router state. Fall back to that saved path instead of clearing it.
+  const stateReturnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  const returnTo = stateReturnTo ?? peekAuthReturnTo()
   const requestedMode = new URLSearchParams(location.search).get('mode')
   const surfaceMode = resolveSurfaceMode(requestedMode, returnTo)
   const surface = SURFACE_CONFIG[surfaceMode]
@@ -176,10 +179,11 @@ export default function LoginPage() {
   }, [surface.title])
 
   useEffect(() => {
-    if (!returnTo) {
-      storeAuthReturnTo(null)
+    // Keep the path from router state for every method (Google returns through the callback).
+    if (stateReturnTo) {
+      storeAuthReturnTo(stateReturnTo)
     }
-  }, [returnTo])
+  }, [stateReturnTo])
 
   useEffect(() => {
     if (!hasOtpChannel && isPasswordEnabled) {

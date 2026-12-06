@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { isSupabaseConfigured, isSupabaseReachable } from '../lib/supabase'
 import { authSupabaseApi } from '../services/supabaseApi'
-import { buildAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
+import { buildAuthReturnTo, peekAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
 import { logger } from '../utils/logger'
 
 // Google sign-in starts a trusted Supabase OAuth round trip (implicit flow on
@@ -20,7 +20,8 @@ import { logger } from '../utils/logger'
 // capability model (lib/authSurfaceMethods).
 export default function GoogleSignInButton({ label }: { label: string }) {
   const location = useLocation()
-  const returnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  // AUTH-2: fall back to the path a register page saved before opening /login or /signup.
+  const returnTo = buildAuthReturnTo(location.state as AuthRouteState) ?? peekAuthReturnTo()
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
