@@ -14,6 +14,9 @@ const h = vi.hoisted(() => ({
     getAll: vi.fn(),
     updateStatus: vi.fn(),
     cancel: vi.fn(),
+    redispatch: vi.fn(),
+    trackingLink: vi.fn(),
+    share: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -21,12 +24,16 @@ const h = vi.hoisted(() => ({
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() } }))
 vi.mock('../components/MapViewWrapper', () => ({ default: () => null }))
-vi.mock('../utils/whatsappShare', () => ({ shareTrackingLink: vi.fn() }))
+vi.mock('../utils/whatsappShare', () => ({ shareTrackingLink: h.share }))
+vi.mock('../components/AuthorizeAgencyForm', () => ({
+    default: (props: { shipmentId: string }) => createElement('div', { 'data-testid': 'authorize-agency', 'data-shipment': props.shipmentId }),
+}))
+vi.mock('../services/publicShipmentTrackingApi', () => ({ publicShipmentTrackingApi: { link: h.trackingLink } }))
 vi.mock('../services/tripPhotoUrl', () => ({ resolveTripPhotoUrl: vi.fn(async () => null) }))
 vi.mock('../stores/languageStore', () => ({ useLanguageStore: () => ({ language: 'en' }) }))
 vi.mock('../lib/supabase', () => ({ supabase: { removeChannel: vi.fn(), channel: vi.fn() }, isSupabaseConfigured: false }))
 vi.mock('../services/supabaseApi', () => ({
-    shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus, cancel: h.cancel },
+    shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus, cancel: h.cancel, redispatch: h.redispatch },
     customerTrackingApi: { getActiveOfferDrivers: vi.fn(async () => []) },
     notificationsSupabaseApi: { getAll: vi.fn(async () => []) },
     saleOrdersSupabaseApi: { getAll: vi.fn(async () => []) },
@@ -187,5 +194,90 @@ describe('TrackingPage resilience and accessibility', () => {
         await click(row)
         expect(buttonByText('View Details')).toBeDefined()
         expect(buttonByText('Cancel Shipment')).toBeUndefined()
+    })
+
+    it('an in-transit shipment offers no Mark Delivered button: only the driver OTP flow delivers (BOOK-7)', async () => {
+        h.getAll.mockResolvedValue([pendingRow({ status: 'in_transit' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        expect(buttonByText('View Details')).toBeDefined()
+        expect(buttonByText('Mark Delivered')).toBeUndefined()
+        expect(container!.textContent).toContain('delivery OTP')
+        expect(h.updateStatus).not.toHaveBeenCalled()
+    })
+
+    it('a pending shipment with no driver offers Find drivers again and reports the real outcome (BOOK-8)', async () => {
+        h.redispatch.mockResolvedValue({ ok: true, notified: 3 })
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Find drivers again')!)
+        expect(h.redispatch).toHaveBeenCalledWith('ship-1')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Sent to 3 drivers.')
+    })
+
+    it('Find drivers again says when to retry instead of claiming success (BOOK-8)', async () => {
+        h.redispatch.mockResolvedValue({ ok: false, error: 'too_soon', retryAfterSeconds: 300 })
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Find drivers again')!)
+        expect(h.toastSuccess).not.toHaveBeenCalled()
+        expect(h.toastError).toHaveBeenCalledWith('Drivers were just contacted. You can search again in 5 min.')
+    })
+
+    it('a pending shipment that already has its driver offers no Find drivers again (BOOK-8)', async () => {
+        h.getAll.mockResolvedValue([pendingRow({ driver_name: 'Asha Driver' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        expect(buttonByText('Find drivers again')).toBeUndefined()
+    })
+
+    it('Share sends the public tracking link, not the sign-in page (BOOK-12)', async () => {
+        const url = `https://app.example/s/${'ef'.repeat(32)}`
+        h.trackingLink.mockResolvedValue(url)
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Share')!)
+        expect(h.trackingLink).toHaveBeenCalledWith('ship-1')
+        expect(h.share).toHaveBeenCalledTimes(1)
+        expect(h.share.mock.calls[0][1]).toBe(url)
+    })
+
+    it('Share says so when the link cannot be made, and shares nothing (BOOK-12)', async () => {
+        h.trackingLink.mockResolvedValue(null)
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('Share')!)
+        expect(h.share).not.toHaveBeenCalled()
+        expect(h.toastError).toHaveBeenCalledWith('Could not make a tracking link. Please try again.')
+    })
+
+    it('a pending shipment can be sent to an agency by code from its details (BOOK-11)', async () => {
+        h.getAll.mockResolvedValue([pendingRow(), pendingRow({ id: 'ship-2', shipment_id: 'SHP-2', status: 'in_transit', driver_name: 'Asha' })])
+        await renderPage()
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('View Details')!)
+        const form = container!.querySelector('[data-testid="authorize-agency"]')
+        expect(form?.getAttribute('data-shipment')).toBe('ship-1')
     })
 })

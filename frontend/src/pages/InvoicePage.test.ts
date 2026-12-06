@@ -76,6 +76,14 @@ describe('InvoicePage', () => {
         expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy()
     })
 
+    it('does not invoice a pre-#104 booking whose saved freight is only the goods value', async () => {
+        api.getById.mockResolvedValue({ ...SHIPMENT, estimated_cost: 50000, estimated_value: 50000, truck_id: null })
+        renderAt('/invoice/SHP-1')
+
+        expect(await screen.findByText(/Price on confirmation/)).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Print' })).toBeNull()
+    })
+
     it('renders the invoice with a named Print control and the invoice title', async () => {
         api.getById.mockResolvedValue(SHIPMENT)
         renderAt('/invoice/SHP-1')

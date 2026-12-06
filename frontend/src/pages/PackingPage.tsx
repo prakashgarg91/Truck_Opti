@@ -9,7 +9,7 @@ import {
 const TruckViewer = lazy(() => import('../components/TruckViewer'))
 import toast from 'react-hot-toast'
 import AdminLoadError from './AdminLoadError'
-import { trucksSupabaseApi, packingJobsSupabaseApi, shipmentsSupabaseApi, customersSupabaseApi, notificationsSupabaseApi, saleOrdersSupabaseApi } from '../services/supabaseApi'
+import { trucksSupabaseApi, packingJobsSupabaseApi } from '../services/supabaseApi'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { itemSchema, getFieldErrors, type ItemInput } from '../utils/validators'
 import { usePackingWorker } from '../hooks/usePackingWorker'
@@ -20,7 +20,8 @@ import { isUsableTruck, mapCloudTruck, type CloudTruckRow } from '../lib/cloudTr
 import { logger } from '../utils/logger'
 import { formatPercent, formatCurrency } from '../utils/formatters'
 import { recommendationReason } from '../lib/recommendationReason'
-import { generateShipmentId } from '../utils/shipmentId'
+import { packingBookingDraft, packingCostEstimate, type PackingCostEstimate } from '../lib/packingBooking'
+import { getTruckCatalog } from '../lib/truckCatalog'
 
 // ============= LABELS =============
 const text = {
@@ -39,7 +40,6 @@ const text = {
   itemsPacked: 'Items Packed',
   volumeUsed: 'Volume Used',
   weightUsed: 'Weight Used',
-  estCost: 'Est. cost (100 km)',
   itemsWontFit: "Items That Won't Fit",
   additionalTruck: 'Consider using an additional truck or larger vehicle',
   book: 'Book',
@@ -70,17 +70,6 @@ const text = {
   }
 }
 
-// ============= TYPES =============
-interface Customer {
-  id: string
-  name: string
-  phone: string
-  email: string | null
-  address: string
-  city: string
-  state?: string
-}
-
 // ============= CONSTANTS =============
 const ALGORITHMS = [
   { id: 'skyline', name: 'Skyline BL', icon: Layers, description: 'Fast, good for uniform boxes', speed: 'Fast', quality: 'Good' },
@@ -90,17 +79,19 @@ const ALGORITHMS = [
 
 // Memoized Packing Stats Component to prevent unnecessary re-renders
 const PackingStats = memo(({
-  selectedRecommendation
+  selectedRecommendation,
+  cost
 }: {
   selectedRecommendation: TruckRecommendation
+  cost: PackingCostEstimate
 }) => {
   const stats = useMemo(() => ({
     itemsPacked: `${selectedRecommendation.itemsFit}/${selectedRecommendation.totalItems}`,
     volumeUsed: formatPercent(selectedRecommendation.volumeUtilization),
     weightUsed: formatPercent(selectedRecommendation.weightUtilization),
-    estCost: formatCurrency(selectedRecommendation.estimatedCost),
+    estCost: formatCurrency(cost.amount),
     unfitItems: selectedRecommendation.unfitItems
-  }), [selectedRecommendation])
+  }), [selectedRecommendation, cost])
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -117,7 +108,7 @@ const PackingStats = memo(({
         <p className="text-xl font-bold text-slate-900 dark:text-white">{stats.weightUsed}</p>
       </div>
       <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl">
-        <p className="text-xs text-slate-500">{text.estCost}</p>
+        <p className="text-xs text-slate-500">{cost.label}</p>
         <p className="text-xl font-bold text-slate-900 dark:text-white">{stats.estCost}</p>
       </div>
     </div>
@@ -131,12 +122,14 @@ const RecommendationCard = memo(({
   rec,
   index,
   reason,
+  cost,
   isSelected,
   onSelect
 }: {
   rec: TruckRecommendation
   index: number
   reason: string
+  cost: PackingCostEstimate
   isSelected: boolean
   onSelect: () => void
 }) => {
@@ -181,8 +174,8 @@ const RecommendationCard = memo(({
           </div>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-slate-500">{text.estCost}</span>
-          <span className="font-medium text-slate-900 dark:text-white">{formatCurrency(rec.estimatedCost)}</span>
+          <span className="text-slate-500">{cost.label}</span>
+          <span className="font-medium text-slate-900 dark:text-white">{formatCurrency(cost.amount)}</span>
         </div>
       </div>
       {rec.unfitItems.length > 0 && (
@@ -234,20 +227,13 @@ export default function PackingPage() {
     processedOn: 'client' | 'main-thread'
   } | null>(null)
 
-  // Booking modal state
-  const [showBookModal, setShowBookModal] = useState(false)
-  const [customers, setCustomers] = useState<Customer[]>([])
-  const [, setLoadingCustomers] = useState(false)
-  const [bookForm, setBookForm] = useState({
-    origin: '',
-    destination: '',
-    customerId: '',
-    driverName: '',
-    driverPhone: '',
-    vehicleNumber: ''
-  })
-  const [bookError, setBookError] = useState('')
-  const [bookingInProgress, setBookingInProgress] = useState(false)
+  // BOOK-9, BOOK-14: optional route for the cost estimate; carried into /booking/new with the packed load.
+  const [routeFrom, setRouteFrom] = useState('')
+  const [routeTo, setRouteTo] = useState('')
+  const selectedCost = useMemo(
+    () => (selectedRecommendation ? packingCostEstimate(selectedRecommendation.truck.costPerKm, routeFrom, routeTo) : null),
+    [selectedRecommendation, routeFrom, routeTo]
+  )
 
   // Web Worker for client-side algorithm processing
   const { runPacking, runRecommendation, isSupported: workerSupported, terminate } = usePackingWorker()
@@ -553,7 +539,8 @@ export default function PackingPage() {
         items: [],
         volume_utilization: selectedRecommendation.volumeUtilization,
         weight_utilization: selectedRecommendation.weightUtilization,
-        total_cost: selectedRecommendation.estimatedCost,
+        // BOOK-14: route-based when both cities are known, else the labelled per-100 km figure.
+        total_cost: packingCostEstimate(selectedRecommendation.truck.costPerKm, routeFrom, routeTo).amount,
         algorithm,
         optimization_goal: 'space',
         result_data: {
@@ -588,108 +575,18 @@ export default function PackingPage() {
     }
   }
 
-  const fetchCustomers = async () => {
-    try {
-      setLoadingCustomers(true)
-      const data = await customersSupabaseApi.getAll()
-      setCustomers(data)
-    } catch (error) {
-      logger.error('Failed to fetch customers:', error)
-    } finally {
-      setLoadingCustomers(false)
-    }
-  }
-
+  // BOOK-9: one booking path. Book opens /booking/new with the packed load filled in; that form books and
+  // dispatches to drivers. BOOK-24: only the packed items are carried; the rest need another truck.
   const handleBookTruckClick = () => {
     if (!selectedRecommendation) {
       toast.error('No truck selected')
       return
     }
-
-    fetchCustomers()
-    setShowBookModal(true)
-  }
-
-  const handleBookTruckSubmit = async () => {
-    if (!selectedRecommendation) {
-      setBookError('No truck selected')
-      return
+    const fromPacking = {
+      ...packingBookingDraft(selectedRecommendation, saleOrderItems, getTruckCatalog(), { origin: routeFrom, destination: routeTo }),
+      saleOrderId: linkedSaleOrderId,
     }
-
-    // Validate form
-    if (!bookForm.origin.trim()) {
-      setBookError('Please enter origin city')
-      return
-    }
-    if (!bookForm.destination.trim()) {
-      setBookError('Please enter destination city')
-      return
-    }
-
-    setBookingInProgress(true)
-    setBookError('')
-
-    try {
-
-      if (!user) {
-        setBookError('Please login to book truck')
-        return
-      }
-
-      // Create shipment with complete data
-      await shipmentsSupabaseApi.create({
-        shipment_id: generateShipmentId(),
-        customer_id: bookForm.customerId || null,
-        created_by: user.id,  // Required for RLS policy
-        truck_id: selectedRecommendation.truck.id,
-        origin: bookForm.origin,
-        destination: bookForm.destination,
-        status: 'pending',
-        total_weight: saleOrderItems.reduce((sum, item) => sum + item.weight * item.quantity, 0),
-        total_volume: saleOrderItems.reduce((sum, item) => sum + (item.length * item.width * item.height * item.quantity) / 1000000, 0),
-        estimated_cost: selectedRecommendation.estimatedCost,
-        driver_name: bookForm.driverName || null,
-        driver_phone: bookForm.driverPhone ? `+91${bookForm.driverPhone.replace(/^\+91/, '')}` : null,
-        vehicle_number: bookForm.vehicleNumber || null,
-        latitude: null,
-        longitude: null,
-        sale_order_id: linkedSaleOrderId || null
-      })
-
-      // Update sale order status to processing
-      if (linkedSaleOrderId) {
-        try {
-          await saleOrdersSupabaseApi.updateStatus(linkedSaleOrderId, 'processing')
-        } catch { /* non-critical */ }
-      }
-
-      toast.success(`${selectedRecommendation.truck.name} booked successfully!`)
-      // Create booking notification
-      try {
-        await notificationsSupabaseApi.create({
-          title: 'Vehicle booked',
-          message: `${selectedRecommendation.truck.name} booked for ${bookForm.origin} → ${bookForm.destination}`,
-          type: 'success',
-          action_url: '/tracking',
-          action_label: 'Track Shipment'
-        })
-      } catch { /* non-critical */ }
-      setShowBookModal(false)
-      setBookForm({
-        origin: '',
-        destination: '',
-        customerId: '',
-        driverName: '',
-        driverPhone: '',
-        vehicleNumber: ''
-      })
-      navigate('/tracking')
-    } catch (error: unknown) {
-      logger.error('[PackingPage] Failed to book truck:', error)
-      setBookError('Failed to book truck.')
-    } finally {
-      setBookingInProgress(false)
-    }
+    navigate('/booking/new', { state: { fromPacking } })
   }
 
   const toggleSection = (section: string) => {
@@ -1100,6 +997,7 @@ export default function PackingPage() {
                       rec={rec}
                       index={idx}
                       reason={recommendationReason(rec, recommendations[0], idx === 0)}
+                      cost={packingCostEstimate(rec.truck.costPerKm, routeFrom, routeTo)}
                       isSelected={selectedRecommendation?.truck.id === rec.truck.id}
                       onSelect={() => {
                         setSelectedRecommendation(rec)
@@ -1175,7 +1073,41 @@ export default function PackingPage() {
                 </div>
 
                 {/* Memoized packing stats for better performance */}
-                <PackingStats selectedRecommendation={selectedRecommendation} />
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div>
+                    <label htmlFor="packing-route-from" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      From city (optional)
+                    </label>
+                    <input
+                      id="packing-route-from"
+                      type="text"
+                      value={routeFrom}
+                      onChange={e => setRouteFrom(e.target.value)}
+                      placeholder="e.g., Mumbai"
+                      className="input w-full"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="packing-route-to" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      To city (optional)
+                    </label>
+                    <input
+                      id="packing-route-to"
+                      type="text"
+                      value={routeTo}
+                      onChange={e => setRouteTo(e.target.value)}
+                      placeholder="e.g., Delhi"
+                      className="input w-full"
+                    />
+                  </div>
+                </div>
+
+                {selectedCost && <PackingStats selectedRecommendation={selectedRecommendation} cost={selectedCost} />}
+                {selectedCost?.basis === 'per_100_km' && (
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    Add both cities to estimate the cost for the route. This is an estimate only; the price is confirmed when you book.
+                  </p>
+                )}
 
                 {selectedRecommendation.unfitItems.length > 0 && (
                   <div className="mt-4 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-xl">
@@ -1196,100 +1128,6 @@ export default function PackingPage() {
         </div>
       </div>
 
-      {/* Book Truck Modal */}
-      {showBookModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl max-w-md w-full p-6 animate-scale-in">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Book Truck
-              </h3>
-              <button aria-label="Close book truck dialog"
-                onClick={() => setShowBookModal(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {bookError && (
-              <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg">
-                <p className="text-sm text-red-600 dark:text-red-400">{bookError}</p>
-              </div>
-            )}
-
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="packing-field-1" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Select Customer
-                </label>
-                <select id="packing-field-1"
-                  value={bookForm.customerId}
-                  onChange={e => setBookForm(prev => ({ ...prev, customerId: e.target.value }))}
-                  className="input w-full"
-                >
-                  <option value="">Select Customer</option>
-                  {customers.map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="packing-field-2" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Origin
-                </label>
-                <input id="packing-field-2"
-                  type="text"
-                  value={bookForm.origin}
-                  onChange={e => setBookForm(prev => ({ ...prev, origin: e.target.value }))}
-                  placeholder="e.g., Mumbai, Maharashtra"
-                  className="input w-full"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="packing-field-3" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Destination
-                </label>
-                <input id="packing-field-3"
-                  type="text"
-                  value={bookForm.destination}
-                  onChange={e => setBookForm(prev => ({ ...prev, destination: e.target.value }))}
-                  placeholder="e.g., Delhi, NCR"
-                  className="input w-full"
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => setShowBookModal(false)}
-                className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBookTruckSubmit}
-                disabled={bookingInProgress}
-                className="flex-1 px-4 py-2 bg-primary-500 hover:bg-primary-600 text-white rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {bookingInProgress ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Booking...
-                  </>
-                ) : (
-                  <>
-                    <Truck className="w-4 h-4" />
-                    Book Truck
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
