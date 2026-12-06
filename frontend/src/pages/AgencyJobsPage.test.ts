@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Pins the CURRENT behaviour of the page against its two service clients:
 //   - agencyJobsApi from ../services/agencyPortalApi (Edge-function client):
 //     list / updateStatus / assignDriver / getAssignableDrivers /
-//     getDriverLatestLocation
+//     getDriverLatestLocation (agency_trip_live since OPS-4)
 //   - agencyJobsApi from ../services/agencySupabaseApi (direct RLS client,
 //     TO-143-D1 consent-gated job creation): listAuthorizations / createJob
 //
@@ -21,10 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // App.tsx today because the agency routes sit behind ProtectedRoute; the
 // loading test below uses a never-resolving list() instead of pinning this.
 //
-// FINDING (pinned deliberately): opening "Track Live" fetches the driver
-// location twice — once in openTrackModal and once in the polling effect's
-// immediate call. The tracking test asserts exactly two calls so anyone
-// fixing the double fetch must consciously update the pin.
+// OPS-4: opening "Track Live" fetches the driver location once (the polling
+// effect's immediate call); the earlier double fetch was removed.
 // ============================================================================
 
 const h = vi.hoisted(() => ({
@@ -541,7 +539,7 @@ describe('AgencyJobsPage', () => {
         expect(buttons(/Assign Driver/)).toHaveLength(0)
     })
 
-    it('Track Live without a location: driver fallbacks, waiting copy, close aria-label, two initial fetches', async () => {
+    it('Track Live without a location: driver fallbacks, waiting copy, close aria-label, one initial fetch (OPS-4)', async () => {
         h.list.mockResolvedValue([row({ id: 'job-t', status: 'in_transit', driver_id: 'driver-1' })])
         await mountPage()
         await click(buttons(/Track Live/)[0])
@@ -553,9 +551,18 @@ describe('AgencyJobsPage', () => {
         expect(text()).toContain("Driver hasn't started sharing location yet")
         expect(q('button[aria-label="Close tracking dialog"]')).not.toBeNull()
         expect(q('[data-testid="map-view"]')).toBeNull()
-        // openTrackModal fetches once, then the polling effect fetches again
-        expect(h.getDriverLatestLocation).toHaveBeenCalledTimes(2)
+        // OPS-4: only the polling effect fetches on open (the old double fetch is gone)
+        expect(h.getDriverLatestLocation).toHaveBeenCalledTimes(1)
         expect(h.getDriverLatestLocation).toHaveBeenCalledWith('job-t')
+    })
+
+    it('Track Live when the location cannot be loaded shows the reason instead of waiting forever (OPS-4)', async () => {
+        h.list.mockResolvedValue([row({ id: 'job-t', status: 'in_transit', driver_id: 'driver-1' })])
+        h.getDriverLatestLocation.mockRejectedValue(new Error('Failed to load driver location'))
+        await mountPage()
+        await click(buttons(/Track Live/)[0])
+        expect(q('[role="dialog"] [role="alert"]')?.textContent).toContain('Failed to load driver location')
+        expect(text()).not.toContain('Waiting for driver location...')
     })
 
     it('Track Live with coordinates renders the map, the truck marker, the Live badge and the update time', async () => {

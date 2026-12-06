@@ -620,53 +620,46 @@ describe('agencyPortalApi', () => {
         })
     })
 
-    describe('agencyJobsApi.getDriverLatestLocation', () => {
-        it('returns null when no location exists', async () => {
-            invokeMock.mockResolvedValue({
-                data: null,
+    describe('agencyJobsApi.getDriverLatestLocation (OPS-4: reads agency_trip_live, not the removed edge action)', () => {
+        it('reads the latest tracking ping through agency_trip_live and never calls the edge function', async () => {
+            rpcMock.mockResolvedValue({
+                data: {
+                    ok: true,
+                    ping_count: 3,
+                    open_incidents: 0,
+                    last_ping: { recorded_at: '2024-01-01T00:00:00Z', lat: 19.076, lng: 72.8777, speed_kmph: 45 },
+                },
                 error: null,
             })
-            
+
             const result = await agencyJobsApi.getDriverLatestLocation('job_1')
-            
-            expect(result).toBeNull()
+
+            expect(rpcMock).toHaveBeenCalledWith('agency_trip_live', { p_job_id: 'job_1' })
+            expect(invokeMock).not.toHaveBeenCalled()
+            expect(result).toEqual({ lat: 19.076, lng: 72.8777, updated_at: '2024-01-01T00:00:00Z', speed_kmh: 45 })
         })
 
-        it('returns location when data exists', async () => {
-            const mockLocation = {
-                lat: 19.0760,
-                lng: 72.8777,
-                updated_at: '2024-01-01T00:00:00Z',
-                speed_kmh: 45,
-            }
-            
-            invokeMock.mockResolvedValue({
-                data: { location: mockLocation },
+        it('returns null when the trip has no location yet', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, ping_count: 0, open_incidents: 0, last_ping: null },
                 error: null,
             })
-            
-            const result = await agencyJobsApi.getDriverLatestLocation('job_1')
-            
-            expect(result).toEqual(mockLocation)
+
+            await expect(agencyJobsApi.getDriverLatestLocation('job_1')).resolves.toBeNull()
         })
 
-        it('handles missing location data gracefully', async () => {
-            invokeMock.mockResolvedValue({
-                data: {},
-                error: null,
-            })
-            
-            const result = await agencyJobsApi.getDriverLatestLocation('job_1')
-            
-            expect(result).toBeNull()
+        it('throws the refusal message when the job is not found for this agency', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'not_found' }, error: null })
+
+            await expect(agencyJobsApi.getDriverLatestLocation('job_1'))
+                .rejects.toThrow('This trip or incident could not be found. Reload to continue.')
         })
 
-        it('throws UserFacingError on function failure', async () => {
-            invokeMock.mockResolvedValue({
-                data: null,
-                error: { message: 'Function error' },
-            })
-            
+        it('throws UserFacingError on a database failure', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'boom' } })
+
+            await expect(agencyJobsApi.getDriverLatestLocation('job_1'))
+                .rejects.toBeInstanceOf(UserFacingError)
             await expect(agencyJobsApi.getDriverLatestLocation('job_1'))
                 .rejects.toThrow('Failed to load driver location')
         })

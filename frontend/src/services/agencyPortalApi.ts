@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { UserFacingError, portalDenialFromStatus, portalDenialMessage, reportFunctionFailure, resolveFunctionUserMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from './agencyJobAssignCopy'
+import { agencyTrackingApi } from './agencyTrackingApi'
 
 // ============= TYPES =============
 export interface AgencyJob {
@@ -627,28 +628,26 @@ export const agencyJobsApi = {
         }
     },
 
+    /**
+     * OPS-4: the latest position the driver shared for this job, read from the tracking pings through
+     * agency_trip_live (the edge function's old 'latest-driver-location' action answers 410). Null while
+     * the driver has not shared a location yet; a refusal or failure throws a plain message.
+     */
     async getDriverLatestLocation(jobId: string): Promise<{ lat: number | null; lng: number | null; updated_at: string; speed_kmh: number | null } | null> {
+        let live: Awaited<ReturnType<typeof agencyTrackingApi.getTripLive>>
         try {
-            const { data, error } = await supabase.functions.invoke<{
-                location: { lat: number | null; lng: number | null; updated_at: string; speed_kmh: number | null } | null
-            }>('agency-portal-jobs', {
-                method: 'POST',
-                body: { action: 'latest-driver-location', jobId },
-            })
-
-            if (error) {
-                reportFunctionFailure('agency-portal-jobs', error)
-                throw new UserFacingError(resolveFunctionUserMessage(error, 'Failed to load driver location'))
-            }
-
-            return data?.location ?? null
+            live = await agencyTrackingApi.getTripLive(jobId)
         } catch (e) {
-            if (e instanceof UserFacingError) {
-                throw e
-            }
-
-            reportFunctionFailure('agency-portal-jobs', e)
+            reportFunctionFailure('agency_trip_live', e)
             throw new UserFacingError('Failed to load driver location')
+        }
+        if (!live.ok) throw new UserFacingError(live.message)
+        if (!live.lastPing) return null
+        return {
+            lat: live.lastPing.lat,
+            lng: live.lastPing.lng,
+            updated_at: live.lastPing.recordedAt,
+            speed_kmh: live.lastPing.speedKmph,
         }
     },
 }

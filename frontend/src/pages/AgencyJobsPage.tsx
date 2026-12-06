@@ -199,6 +199,7 @@ export default function AgencyJobsPage() {
   const [showTrackModal, setShowTrackModal] = useState(false)
   const [trackingJob, setTrackingJob] = useState<AgencyJob | null>(null)
   const [driverLocation, setDriverLocation] = useState<DriverLocation | null>(null)
+  const [locationError, setLocationError] = useState<string | null>(null)
   // Dialogs return focus to the control that opened them.
   const lastOutsideFocus = useRef<HTMLElement | null>(null)
   const assignDialogRef = useRef<HTMLDivElement | null>(null)
@@ -626,19 +627,16 @@ export default function AgencyJobsPage() {
     }
   }
 
-  // Track Live functions
-  const openTrackModal = async (job: AgencyJob) => {
+  // Track Live functions. OPS-4: the polling effect below makes the first read, so opening the dialog does not
+  // fetch a second time; a failed read shows its reason in the dialog instead of an endless wait.
+  const openTrackModal = (job: AgencyJob) => {
+    setDriverLocation(null)
+    setLocationError(null)
     setTrackingJob(job)
     setShowTrackModal(true)
-
-    // Fetch initial location
-    if (job.driver_id) {
-      const loc = await agencyJobsApi.getDriverLatestLocation(job.id)
-      setDriverLocation(loc)
-    }
   }
 
-  // Poll trusted backend for driver location updates while the modal is open.
+  // Poll the latest tracking ping (agency_trip_live) while the modal is open.
   useEffect(() => {
     if (!showTrackModal || !trackingJob?.id) return
 
@@ -650,9 +648,11 @@ export default function AgencyJobsPage() {
 
         if (isActive) {
           setDriverLocation(nextLocation as DriverLocation | null)
+          setLocationError(null)
         }
       } catch (error) {
         logger.error('[AgencyJobsPage] loadLatestLocation', error)
+        if (isActive) setLocationError(toUserFacingErrorMessage(error, 'Failed to load driver location'))
       }
     }
 
@@ -1268,6 +1268,14 @@ export default function AgencyJobsPage() {
                   zoom={14}
                   height="100%"
                 />
+              ) : locationError ? (
+                <div className="h-full flex items-center justify-center">
+                  <div role="alert" className="text-center px-4">
+                    <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-2" aria-hidden="true" />
+                    <p className="text-sm text-slate-600 dark:text-slate-300">{locationError}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">We will try again in a few seconds.</p>
+                  </div>
+                </div>
               ) : (
                 <div className="h-full flex items-center justify-center">
                   <div className="text-center">
