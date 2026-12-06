@@ -61,7 +61,7 @@ const GST_CONFIRMED = {
 
 function invoice(over: Record<string, unknown> = {}) {
     return {
-        id: 'i-1', client_id: 'c-1', invoice_number: 'INV/2026-27/000001', status: 'issued',
+        id: 'i-1', client_id: 'c-1', invoice_number: 'INV/26-27/000001', status: 'issued',
         supplier_state_code: '27', place_of_supply_state_code: '07', gst_rate_pct: 18, reverse_charge: false,
         subtotal_paise: 100000, cgst_paise: 0, sgst_paise: 0, igst_paise: 18000, round_off_paise: 0,
         total_paise: 118000, paid_paise: 0, tds_paise: 0, version: 1, cancelled_reason: null, created_at: '2026-11-10T00:00:00Z',
@@ -188,7 +188,7 @@ describe('AgencyInvoicesPage', () => {
     it('lists invoices with a status chip and the outstanding amount in Indian grouping', async () => {
         h.listInvoices.mockResolvedValue([
             invoice({ total_paise: 12345678, paid_paise: 100000, status: 'partly_paid' }),
-            invoice({ id: 'i-2', invoice_number: 'INV/2026-27/000002', status: 'cancelled', total_paise: 5000 }),
+            invoice({ id: 'i-2', invoice_number: 'INV/26-27/000002', status: 'cancelled', total_paise: 5000 }),
         ])
         await mountPage()
         const list = q('[data-testid="invoice-list"]')!.textContent!
@@ -216,7 +216,7 @@ describe('AgencyInvoicesPage', () => {
     })
 
     it('issues with the exact payload, one key, and shows the server total after the single refetch', async () => {
-        h.issueInvoice.mockResolvedValue({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/2026-27/000001', replay: false })
+        h.issueInvoice.mockResolvedValue({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/26-27/000001', replay: false })
         h.listInvoices.mockResolvedValueOnce([]).mockResolvedValue([invoice({ total_paise: 295148 })])
         await mountPage()
         await fillValidForm()
@@ -364,7 +364,7 @@ describe('AgencyInvoicesPage', () => {
         await setValue(q('#upi-vpa')!, 'agency@okbank')
         await setValue(q('#upi-name')!, 'Sri Balaji')
         const link = q('[data-testid="upi-link"]')!.textContent!
-        expect(link).toBe('upi://pay?pa=agency%40okbank&pn=Sri%20Balaji&am=1180.00&tn=INV%2F2026-27%2F000001&cu=INR')
+        expect(link).toBe('upi://pay?pa=agency%40okbank&pn=Sri%20Balaji&am=1180.00&tn=INV%2F26-27%2F000001&cu=INR')
         await click(button(/Copy pay link/)!)
         expect(writeText).toHaveBeenCalledWith(link)
         expect(setItem).not.toHaveBeenCalled()
@@ -475,7 +475,7 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
     it('exports the visible invoice list as CSV with formula cells guarded', async () => {
         h.listClients.mockResolvedValue([CLIENT, { id: 'c-3', client_name: '=2+3 Logistics', status: 'active' }])
         h.listInvoices.mockResolvedValue([
-            invoice({ client_id: 'c-3', invoice_number: 'INV/2026-27/000001', status: 'issued', total_paise: 118000, paid_paise: 0 }),
+            invoice({ client_id: 'c-3', invoice_number: 'INV/26-27/000001', status: 'issued', total_paise: 118000, paid_paise: 0 }),
         ])
         const createUrl = vi.fn((_blob: Blob) => 'blob:csv')
         const urlApi = URL as unknown as Record<string, unknown>
@@ -495,7 +495,7 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
             })).replace(String.fromCharCode(0xfeff), '')
             const lines = csv.trimEnd().split('\r\n')
             expect(lines[0]).toBe('Invoice,Client,Status,Issued on,Total (INR),Received (INR),TDS (INR),Outstanding (INR)')
-            expect(lines[1]).toBe("INV/2026-27/000001,'=2+3 Logistics,Issued,2026-11-10,1180.00,0.00,0.00,1180.00")
+            expect(lines[1]).toBe("INV/26-27/000001,'=2+3 Logistics,Issued,2026-11-10,1180.00,0.00,0.00,1180.00")
         } finally {
             clickSpy.mockRestore()
             delete urlApi.createObjectURL
@@ -541,12 +541,12 @@ describe('AgencyInvoicesPage consignment link', () => {
 
     it('a GR that already has a live invoice is marked Invoiced with a link and no create button', async () => {
         h.listInvoiceableGrs.mockResolvedValue([GR_A])
-        h.listInvoices.mockResolvedValue([invoice({ id: 'i-7', invoice_number: 'INV/2026-27/000007', consignment_id: 'g-1' })])
+        h.listInvoices.mockResolvedValue([invoice({ id: 'i-7', invoice_number: 'INV/26-27/000007', consignment_id: 'g-1' })])
         await mountPage()
         expect(q('[data-testid="gr-invoiced"]')?.textContent).toContain('Invoiced')
-        expect(q('[data-testid="gr-invoiced"]')?.textContent).toContain('INV/2026-27/000007')
+        expect(q('[data-testid="gr-invoiced"]')?.textContent).toContain('INV/26-27/000007')
         expect(button(/Create invoice from consignment AGY/)).toBeUndefined()
-        await click(button(/Open invoice INV\/2026-27\/000007 for GR/)!)
+        await click(button(/Open invoice INV\/26-27\/000007 for GR/)!)
         expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7')
     })
 
@@ -562,9 +562,9 @@ describe('AgencyInvoicesPage consignment link', () => {
         h.listInvoiceableGrs.mockResolvedValue([GR_A])
         h.issueInvoice.mockResolvedValue({
             ok: false, error: 'consignment_already_invoiced', message: 'This consignment already has an invoice. Open it instead of issuing another.',
-            problems: [], invoiceId: 'i-7', invoiceNumber: 'INV/2026-27/000007',
+            problems: [], invoiceId: 'i-7', invoiceNumber: 'INV/26-27/000007',
         })
-        h.listInvoices.mockResolvedValueOnce([]).mockResolvedValue([invoice({ id: 'i-7', invoice_number: 'INV/2026-27/000007', consignment_id: 'g-1' })])
+        h.listInvoices.mockResolvedValueOnce([]).mockResolvedValue([invoice({ id: 'i-7', invoice_number: 'INV/26-27/000007', consignment_id: 'g-1' })])
         await mountPage()
         await startFromGr(GR_A)
         await submit(q('[data-testid="invoice-form"]')!)

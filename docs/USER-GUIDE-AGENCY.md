@@ -93,7 +93,7 @@ TruckOpti never holds or moves freight money. Clients pay your own account. This
 
 1. Press **New invoice**. Choose the client and fill in each line (description, quantity, rate). Press **Add line** for more.
 2. Enter the supplier and place-of-supply state codes. Same codes give CGST and SGST (half the rate each). Different codes give IGST. The GST rate comes from your **GST treatment** (below), not from this form.
-3. Press **Issue invoice**. The server recalculates the final amounts. It refuses to issue until you have confirmed your GST treatment.
+3. Press **Issue invoice**. The server recalculates the final amounts. It refuses to issue until you have confirmed your GST treatment. The invoice gets the next number of your series for the financial year, for example `INV/26-27/000001`. GST rules allow at most 16 characters. Invoices issued earlier keep their old numbers (for example `INV/2026-27/000003`), and the series continues from them.
 4. Or, under **Delivered GRs ready to invoice**, press **Create invoice from consignment**.
 5. **Record payment** takes the amount, method (UPI, Bank transfer, Cash or Cheque), optional reference and date. Nothing is charged.
 6. For a UPI link, enter your UPI ID and payee name, then **Copy pay link** or **Open in UPI app**.

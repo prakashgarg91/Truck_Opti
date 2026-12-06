@@ -1205,7 +1205,7 @@ async function main() {
     S.freightId = r.invoice_id
     const row = await suOne(`SELECT * FROM public.agency_invoices WHERE id = $1`, [r.invoice_id])
     expect(big(row.total_paise) === 236000n && big(row.cgst_paise) === 18000n && big(row.sgst_paise) === 18000n && big(row.igst_paise) === 0n, JSON.stringify(row))
-    expect(/^INV\/\d{4}-\d\d\/\d{6}$/.test(row.invoice_number), row.invoice_number)
+    expect(/^INV\/\d\d-\d\d\/\d{6}$/.test(row.invoice_number) && row.invoice_number.length <= 16, row.invoice_number)
   })
   await jc('J8', 'recording payments is record-only: partly_paid then paid, an overpayment is refused', async () => {
     const today = await dayOffset(-1)
