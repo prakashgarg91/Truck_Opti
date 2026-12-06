@@ -110,6 +110,9 @@ const SNAPSHOT = {
         { amount: 500, status: 'pending' },
         { amount: 300, status: 'rejected' },
     ],
+    // OPS-10: the server (driver_withdrawable) says what may be withdrawn; 9000 − (4500 + 1500 + 500).
+    available: 2500,
+    basis: 'trips',
 }
 
 let root: Root | null = null
@@ -253,7 +256,7 @@ describe('DriverEarningsPage', () => {
         expect(txt).toContain(formatCurrency(1200)) // Nov 4
     })
 
-    it('does not reserve rejected payouts in the available balance', async () => {
+    it('shows the available amount the server returns, not one worked out in the browser (OPS-10)', async () => {
         h.getBalanceSnapshot.mockResolvedValue({
             paid: 5000,
             approved: 0,
@@ -263,9 +266,12 @@ describe('DriverEarningsPage', () => {
                 { amount: 5000, status: 'paid' },
                 { amount: 777, status: 'rejected' },
             ],
+            available: 1999,
+            basis: 'trips',
         })
         await mountPage()
-        expect(text()).toContain(inr(2000)) // 7000 − 5000 paid; the rejected 777 is ignored
+        expect(text()).toContain(inr(1999))
+        expect(text()).not.toContain(inr(2000))
     })
 
     it('clamps the available balance at zero and disables Withdraw', async () => {
@@ -278,6 +284,8 @@ describe('DriverEarningsPage', () => {
                 { amount: 2500, status: 'paid' },
                 { amount: 100, status: 'approved' },
             ],
+            available: 0,
+            basis: 'trips',
         })
         await mountPage()
         expect(text()).toContain(inr(0))
@@ -398,6 +406,38 @@ describe('DriverEarningsPage', () => {
         })
         expect(h.toastSuccess).toHaveBeenCalledWith('Withdrawal request submitted!')
         expect(text()).not.toContain('Request Withdrawal')
+    })
+
+    it('an employed driver sees closed pay as the amount to withdraw, never the trip freight (OPS-10)', async () => {
+        h.getBalanceSnapshot.mockResolvedValue({ ...SNAPSHOT, available: 12999.5, basis: 'payroll' })
+        await mountPage()
+        const txt = text()
+        expect(txt).toContain('Available to withdraw')
+        expect(txt).not.toContain('Available to withdraw (estimate)')
+        expect(txt).not.toContain('Based on customer quotes')
+        expect(txt).toContain('From your closed pay periods, less payouts already asked for or paid.')
+        expect(txt).toContain(formatCurrency(12999.5))
+        await click(buttons(/^Withdraw$/)[0])
+        await typeAmount('13000')
+        await click(buttons(/Submit Request/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('Amount exceeds available balance')
+        expect(h.requestPayout).not.toHaveBeenCalled()
+    })
+
+    it('an employed driver with no closed pay cannot press Withdraw, whatever the trip freight (OPS-10)', async () => {
+        h.getBalanceSnapshot.mockResolvedValue({ ...SNAPSHOT, available: 0, basis: 'payroll' })
+        await mountPage()
+        expect(buttons(/^Withdraw$/)[0].disabled).toBe(true)
+    })
+
+    it('a refusal from the server cap is shown in plain words (OPS-10)', async () => {
+        const { UserFacingError } = await import('../utils/userFacingError')
+        h.requestPayout.mockRejectedValue(new UserFacingError('This is more than you can withdraw now. Refresh to see the amount available.'))
+        await mountPage()
+        await click(buttons(/^Withdraw$/)[0])
+        await typeAmount('1000')
+        await click(buttons(/Submit Request/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('This is more than you can withdraw now. Refresh to see the amount available.')
     })
 
     it('a failed payout toasts, keeps the dialog open and re-enables submit', async () => {

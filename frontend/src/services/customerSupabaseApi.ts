@@ -433,6 +433,12 @@ export const customerTrackingApi = {
 }
 
 // ============= DRIVER EARNINGS API =============
+/** How the server worked out what a driver may withdraw (driver_withdrawable, OPS-10). */
+export type WithdrawBasis = 'payroll' | 'trips'
+
+/** The exact refusal raised by the driver_payouts withdrawal cap trigger (20261212020000). */
+const WITHDRAW_CAP_MESSAGE = 'Withdrawal amount is more than the amount available to withdraw.'
+
 export const driverEarningsApi = {
     async getEarnings(driverId: string): Promise<DriverEarnings> {
         try {
@@ -474,14 +480,22 @@ export const driverEarningsApi = {
         }
     },
 
+    /**
+     * Payout totals plus what the driver may withdraw now. `available` (rupees) and `basis` come from the server
+     * (driver_withdrawable, OPS-10): closed payroll net less payouts for a driver employed by an agency ('payroll'),
+     * the delivered trips' customer quotes less payouts for a marketplace driver ('trips'). The database refuses a
+     * withdrawal above it.
+     */
     async getBalanceSnapshot(driverId: string): Promise<{
         paid: number
         approved: number
         pending: number
         totalDelivered: number
         payouts: Array<{ amount: number; status: string }>
+        available: number
+        basis: WithdrawBasis
     }> {
-        const [payoutsRes, deliveredRes] = await Promise.all([
+        const [payoutsRes, deliveredRes, withdrawableRes] = await Promise.all([
             supabase
                 .from('driver_payouts')
                 .select('amount, status')
@@ -491,9 +505,18 @@ export const driverEarningsApi = {
                 .select('shipments(estimated_cost)')
                 .eq('driver_id', driverId)
                 .eq('status', 'delivered'),
+            supabase.rpc('driver_withdrawable', { p_driver_id: driverId }),
         ])
 
-        if (payoutsRes.error || deliveredRes.error) {
+        if (payoutsRes.error || deliveredRes.error || withdrawableRes.error) {
+            throw new UserFacingError('Failed to load balance')
+        }
+        const withdrawable = withdrawableRes.data as { ok?: unknown; basis?: unknown; available_paise?: unknown } | null
+        if (
+            !withdrawable || withdrawable.ok !== true
+            || (withdrawable.basis !== 'payroll' && withdrawable.basis !== 'trips')
+            || typeof withdrawable.available_paise !== 'number'
+        ) {
             throw new UserFacingError('Failed to load balance')
         }
 
@@ -506,7 +529,15 @@ export const driverEarningsApi = {
             return sum + Number(shipment?.estimated_cost ?? 0)
         }, 0)
 
-        return { paid, approved, pending, totalDelivered, payouts }
+        return {
+            paid,
+            approved,
+            pending,
+            totalDelivered,
+            payouts,
+            available: withdrawable.available_paise / 100,
+            basis: withdrawable.basis,
+        }
     },
 
     async requestPayout(driverId: string, amount: number): Promise<void> {
@@ -520,6 +551,10 @@ export const driverEarningsApi = {
             })
 
         if (error) {
+            // The database cap (OPS-10) refuses an amount above what is available now.
+            if (error.message === WITHDRAW_CAP_MESSAGE) {
+                throw new UserFacingError('This is more than you can withdraw now. Refresh to see the amount available.')
+            }
             throw new UserFacingError('Failed to submit withdrawal request')
         }
     }

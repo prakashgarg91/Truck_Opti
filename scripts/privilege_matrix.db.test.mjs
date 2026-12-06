@@ -61,6 +61,7 @@ const AUTHENTICATED_RPC = [
   'agency_tally_mapping_save', // owner or finance scope: the Tally / Busy export mapping and client overrides (20261206020000)
   'agency_vendor_save', 'agency_vendor_bill_create', 'agency_vendor_bill_cancel', 'agency_vendor_payment_record', // finance scope: payables (20261207020000)
   'agency_driver_advance_give', 'agency_driver_advance_recover', 'agency_driver_advance_cancel', // finance scope: driver advances (20261207020000)
+  'driver_withdrawable', // the driver's own (drivers.user_id = auth.uid()) or an admin: what may be withdrawn (OPS-10, 20261212020000)
   'agency_truck_profitability', // finance scope, read-only truck profitability report (20261208020000)
   'agency_incident_update', 'agency_invoice_cancel', 'agency_invoice_issue', 'agency_invoice_record_payment',
   'agency_job_assign_driver', 'agency_job_set_status', 'agency_load_plan_approve', 'agency_load_plan_cancel',
@@ -164,6 +165,7 @@ const TRIGGER_FN = [
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
   'guard_one_agency_per_user', 'guard_one_driver_per_user', // AUTH-3 one profile per account (20261211010000)
+  'driver_payouts_withdrawal_cap', // OPS-10 driver withdrawal cap, invoker rights (20261212020000)
 ]
 
 /** Internal, no grant to any API role at all. */

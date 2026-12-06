@@ -5,7 +5,7 @@ import {
   Wallet, Navigation, Mail, RefreshCw, UserCircle, X, IndianRupee, FileText
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { driverDashboardApi, driverEarningsApi, driverSupabaseApi } from '../services/supabaseApi'
+import { driverDashboardApi, driverEarningsApi, driverSupabaseApi, type WithdrawBasis } from '../services/supabaseApi'
 import { SUPPORT_EMAIL } from '../config/support'
 import { useAuthStore } from '../stores/authStore'
 import { useLanguageStore } from '../stores/languageStore'
@@ -89,15 +89,6 @@ function getCountdownFromExpiry(expiresAt: string | null | undefined) {
   return Math.max(0, Math.ceil(remainingMs / 1000))
 }
 
-function calculateWalletBalance(total: number, payouts: { amount: number; status: string }[]) {
-  const reservedStatuses = new Set(['pending', 'approved', 'paid'])
-  const alreadyReserved = payouts.reduce((sum, payout) => {
-    return reservedStatuses.has(payout.status) ? sum + payout.amount : sum
-  }, 0)
-
-  return Math.max(0, total - alreadyReserved)
-}
-
 /** Readable labels for the trip status chip; never show the raw status code. */
 const TRIP_STATUS_LABELS: Record<string, string> = {
   pending: 'Offered',
@@ -137,7 +128,9 @@ export default function DriverDashboardPage() {
   const [todayEarnings, setTodayEarnings] = useState(0)
   const [todayTrips, setTodayTrips] = useState(0)
   const [respondingJob, setRespondingJob] = useState(false)
+  // What may be withdrawn now, from the server (driver_withdrawable, OPS-10). The database refuses more.
   const [walletBalance, setWalletBalance] = useState(0)
+  const [withdrawBasis, setWithdrawBasis] = useState<WithdrawBasis>('trips')
   const [totalEarned, setTotalEarned] = useState(0)
   // The wallet numbers come from the complete balance snapshot (all delivered
   // trips and all payouts), not from the 10-trip recent list. When that read
@@ -261,13 +254,14 @@ export default function DriverDashboardPage() {
       toast.error('Failed to load trip history')
     }
 
-    // Complete aggregate (no row limits) shared with the Earnings page. No
-    // server-side balance RPC exists yet; the value is a customer-quote
-    // estimate and is labelled as such.
+    // Complete aggregate (no row limits) shared with the Earnings page. The amount
+    // to withdraw comes from the server: closed pay for an agency's driver, the
+    // customer-quote estimate (labelled as such) for a marketplace driver.
     try {
       const snapshot = await driverEarningsApi.getBalanceSnapshot(driverId)
       setTotalEarned(snapshot.totalDelivered)
-      setWalletBalance(calculateWalletBalance(snapshot.totalDelivered, snapshot.payouts))
+      setWalletBalance(snapshot.available)
+      setWithdrawBasis(snapshot.basis)
       setBalanceUnavailable(false)
     } catch (_error) {
       setBalanceUnavailable(true)
@@ -781,14 +775,17 @@ export default function DriverDashboardPage() {
               </div>
               <button
                 onClick={() => setShowWithdrawalModal(true)}
-                className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-full transition-colors"
+                disabled={!balanceUnavailable && walletBalance <= 0}
+                className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Request Withdrawal →
               </button>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-emerald-100 text-sm">Available to withdraw (estimate)</p>
+                <p className="text-emerald-100 text-sm">
+                  {withdrawBasis === 'payroll' ? 'Available to withdraw' : 'Available to withdraw (estimate)'}
+                </p>
                 <p className="text-2xl font-bold text-white">{balanceUnavailable ? '—' : formatCurrency(walletBalance)}</p>
               </div>
               <div>
@@ -799,7 +796,9 @@ export default function DriverDashboardPage() {
             <p className="mt-3 text-xs text-emerald-100">
               {balanceUnavailable
                 ? 'Could not load your totals right now.'
-                : 'Based on customer quotes for all your delivered trips. Your agency sets your actual pay.'}
+                : withdrawBasis === 'payroll'
+                  ? 'From your closed pay periods, less payouts already asked for or paid. Delivered trips show the customer quote only.'
+                  : 'Based on customer quotes for all your delivered trips. Your agency sets your actual pay.'}
             </p>
           </div>
         )}

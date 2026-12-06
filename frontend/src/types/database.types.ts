@@ -3094,6 +3094,9 @@ isOneToOne: false
 "cancel_shipment":
 { Args: { "p_shipment_id": string }; Returns: Json
                            },
+"driver_withdrawable":
+{ Args: { "p_driver_id": string }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never

@@ -392,6 +392,9 @@ describe('DriverDashboardPage wallet and copy', () => {
             { amount: 500, status: 'pending' },
             { amount: 900, status: 'rejected' },
         ],
+        // OPS-10: the server (driver_withdrawable) says what may be withdrawn: 25000 − (4000 + 1000 + 500).
+        available: 19500,
+        basis: 'trips' as const,
     }
 
     beforeEach(() => {
@@ -419,6 +422,24 @@ describe('DriverDashboardPage wallet and copy', () => {
         expect(txt).not.toContain('Available Balance')
         expect(txt).not.toContain('Total Earned')
         expect(h.getBalanceSnapshot).toHaveBeenCalledWith('driver-1')
+    })
+
+    it('an employed driver sees closed pay to withdraw, not the trip freight, and cannot ask with none (OPS-10)', async () => {
+        h.getBalanceSnapshot.mockResolvedValue({ ...SNAPSHOT, available: 0, basis: 'payroll' })
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('From your closed pay periods'), 'payroll wallet note')
+        const txt = view.textContent || ''
+        expect(txt).toContain('Available to withdraw')
+        expect(txt).not.toContain('Available to withdraw (estimate)')
+        expect(txt).not.toContain('₹19,500')
+        expect(findButton(/Request Withdrawal/).disabled).toBe(true)
+    })
+
+    it('an employed driver with closed pay sees that amount and may ask for it (OPS-10)', async () => {
+        h.getBalanceSnapshot.mockResolvedValue({ ...SNAPSHOT, available: 1200, basis: 'payroll' })
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('₹1,200'), 'payroll amount')
+        expect(findButton(/Request Withdrawal/).disabled).toBe(false)
     })
 
     it('hides the wallet numbers instead of guessing when the snapshot cannot be loaded', async () => {
@@ -478,6 +499,8 @@ const WALLET_SNAPSHOT = {
         { amount: 500, status: 'pending' },
         { amount: 900, status: 'rejected' },
     ],
+    available: 19500,
+    basis: 'trips' as const,
 }
 
 function makeTrip(id: string, status: string, deliveredAt: string | null, origin: string, cost: number) {

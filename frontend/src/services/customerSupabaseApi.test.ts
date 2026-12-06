@@ -583,6 +583,13 @@ describe('customerSupabaseApi', () => {
     })
 
     describe('driverEarningsApi.getBalanceSnapshot', () => {
+        beforeEach(() => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, basis: 'trips', earned_paise: 0, committed_paise: 0, available_paise: 0 },
+                error: null,
+            })
+        })
+
         it('returns zero balance when no payouts exist', async () => {
             limitMock.mockResolvedValue({
                 data: [],
@@ -597,7 +604,33 @@ describe('customerSupabaseApi', () => {
                 pending: 0,
                 totalDelivered: 0,
                 payouts: [],
+                available: 0,
+                basis: 'trips',
             })
+        })
+
+        // OPS-10: the amount the driver may withdraw comes from the server (driver_withdrawable), never the browser.
+        it('takes the available amount and its basis from driver_withdrawable, in rupees', async () => {
+            limitMock.mockResolvedValue({ data: [], error: null })
+            rpcMock.mockResolvedValue({
+                data: { ok: true, basis: 'payroll', earned_paise: 1500000, committed_paise: 200050, available_paise: 1299950 },
+                error: null,
+            })
+
+            const result = await driverEarningsApi.getBalanceSnapshot('driver_1')
+
+            expect(rpcMock).toHaveBeenCalledWith('driver_withdrawable', { p_driver_id: 'driver_1' })
+            expect(result.available).toBe(12999.5)
+            expect(result.basis).toBe('payroll')
+        })
+
+        it('throws when the server cannot say what is available', async () => {
+            limitMock.mockResolvedValue({ data: [], error: null })
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'not_found' }, error: null })
+            await expect(driverEarningsApi.getBalanceSnapshot('driver_1')).rejects.toThrow('Failed to load balance')
+
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'boom' } })
+            await expect(driverEarningsApi.getBalanceSnapshot('driver_1')).rejects.toThrow('Failed to load balance')
         })
 
         it('calculates balance correctly', async () => {
@@ -651,6 +684,15 @@ describe('customerSupabaseApi', () => {
             
             await expect(driverEarningsApi.requestPayout('driver_1', 1000))
                 .rejects.toThrow('Failed to submit withdrawal request')
+        })
+
+        it('says plainly when the server cap refuses the amount', async () => {
+            insertMock.mockResolvedValue({
+                error: { message: 'Withdrawal amount is more than the amount available to withdraw.' },
+            })
+
+            await expect(driverEarningsApi.requestPayout('driver_1', 1000))
+                .rejects.toThrow('This is more than you can withdraw now. Refresh to see the amount available.')
         })
     })
 
