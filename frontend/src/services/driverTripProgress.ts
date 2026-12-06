@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 export const JOB_PROGRESS_RESULT_OK = 'OK'
 export const JOB_PROGRESS_RESULT_OTP_INCORRECT = 'OTP_INCORRECT'
 export const JOB_PROGRESS_RESULT_OTP_LOCKED = 'OTP_LOCKED'
+/** The shipment was cancelled: the server closed the offer and cleared the driver's active job. */
+export const JOB_PROGRESS_RESULT_SHIPMENT_CANCELLED = 'SHIPMENT_CANCELLED'
 
 export interface JobProgressResult {
     job_offer_id: string
@@ -15,7 +17,7 @@ export interface JobProgressResult {
     photo_loading_url: string | null
     photo_delivery_url: string | null
     total_trips: number
-    /** Server-authoritative outcome: OK, OTP_INCORRECT or OTP_LOCKED. */
+    /** Server-authoritative outcome: OK, OTP_INCORRECT, OTP_LOCKED or SHIPMENT_CANCELLED. */
     result_code: string
     /** Remaining guesses for the code used in this call, when applicable. */
     otp_attempts_remaining: number | null
@@ -71,6 +73,8 @@ export function resolveJobProgressFailureMessage(result: JobProgressResult | nul
                 : 'Incorrect OTP.'
         case JOB_PROGRESS_RESULT_OTP_LOCKED:
             return 'Too many incorrect OTP attempts. Please try again in 15 minutes.'
+        case JOB_PROGRESS_RESULT_SHIPMENT_CANCELLED:
+            return 'The customer cancelled this shipment. The trip is closed and you are free to take new jobs.'
         default:
             return 'Failed to update trip status.'
     }

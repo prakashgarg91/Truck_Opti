@@ -155,6 +155,8 @@ describe('driverTripProgress', () => {
             .toBe('Incorrect OTP. 1 attempt remaining.')
         expect(resolveJobProgressFailureMessage({ ...base, result_code: 'OTP_LOCKED', otp_attempts_remaining: 0 }))
             .toBe('Too many incorrect OTP attempts. Please try again in 15 minutes.')
+        expect(resolveJobProgressFailureMessage({ ...base, result_code: 'SHIPMENT_CANCELLED', status: 'cancelled' }))
+            .toBe('The customer cancelled this shipment. The trip is closed and you are free to take new jobs.')
         expect(resolveJobProgressFailureMessage({ ...base, result_code: 'UNEXPECTED' }))
             .toBe('Failed to update trip status.')
         expect(resolveJobProgressFailureMessage(null)).toBe('Failed to update trip status.')
