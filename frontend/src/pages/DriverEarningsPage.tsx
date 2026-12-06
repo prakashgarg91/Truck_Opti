@@ -3,7 +3,7 @@ import { Wallet, TrendingUp, Calendar, CheckCircle2, RefreshCw, IndianRupee, X, 
 import { driverEarningsApi, driverTripsApi } from '../services/supabaseApi'
 import { useAuthStore } from '../stores/authStore'
 import { formatCurrency } from '../utils/formatters'
-import { formatFreight, freightAmount } from '../lib/freight'
+import { formatFreight, freightAmount, shipmentFreight } from '../lib/freight'
 import { downloadCsv, downloadJson, downloadXlsx, type ExportColumn } from '../utils/dataExport'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
@@ -154,7 +154,8 @@ export default function DriverEarningsPage() {
               shipment_id: (shipment as Record<string, unknown>).shipment_id as string | undefined,
               origin: (shipment as Record<string, unknown>).origin as string,
               destination: (shipment as Record<string, unknown>).destination as string,
-              estimated_cost: Number((shipment as Record<string, unknown>).estimated_cost ?? 0),
+              // A pre-#104 goods value is not freight: shipmentFreight counts it as 0 here.
+              estimated_cost: shipmentFreight(shipment) ?? 0,
             }
             : undefined,
         }

@@ -554,6 +554,26 @@ describe('customerSupabaseApi', () => {
             expect(result.last_thirty_days).toBe(100)
         })
 
+        it('does not count a pre-#104 goods value as earnings and selects the columns the rule needs', async () => {
+            limitMock.mockResolvedValue({
+                data: [
+                    { shipments: { estimated_cost: 1000, estimated_value: 50000, truck_id: null } },
+                    { shipments: { estimated_cost: 50000, estimated_value: 50000, truck_id: null } },
+                ],
+                error: null,
+            })
+            singleMock.mockResolvedValue({ data: { rating: 4.5 }, error: null })
+
+            const result = await driverEarningsApi.getEarnings('driver_1')
+
+            expect(result.total_earnings).toBe(1000)
+            const earningsSelect = selectMock.mock.calls
+                .map((call) => String(call[0]))
+                .find((columns) => columns.includes('shipments'))
+            expect(earningsSelect).toContain('estimated_value')
+            expect(earningsSelect).toContain('truck_id')
+        })
+
         it('handles array shipments structure', async () => {
             limitMock.mockResolvedValue({
                 data: [

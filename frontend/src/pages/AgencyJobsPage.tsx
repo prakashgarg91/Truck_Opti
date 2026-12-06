@@ -8,7 +8,7 @@ import { useAuthStore } from '../stores/authStore'
 import toast from 'react-hot-toast'
 import MapViewWrapper, { MapMarker, MapRoute } from '../components/MapViewWrapper'
 import { logger } from '../utils/logger'
-import { formatFreight, freightAmount } from '../lib/freight'
+import { formatFreight, freightAmount, shipmentFreight } from '../lib/freight'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
@@ -92,6 +92,8 @@ interface AgencyPortalJobRow {
     destination: string | null
     total_weight: number | string | null
     estimated_cost: number | string | null
+    estimated_value?: number | string | null
+    truck_id?: string | null
   } | null
 }
 
@@ -307,7 +309,8 @@ export default function AgencyJobsPage() {
           offered_at: j.created_at,
           completed_at: j.status === 'delivered' ? j.updated_at : null,
           weight_kg: Number(s?.total_weight ?? 0),
-          estimated_fare: Number(j.fare ?? s?.estimated_cost ?? 0),
+          // An agency fare wins; else the shipment freight, never a pre-#104 goods value (shipmentFreight).
+          estimated_fare: Number(j.fare ?? shipmentFreight(s) ?? 0),
           driver_id: j.driver_id ?? undefined,
           driver_name: driver?.name,
           driver_phone: driver?.phone_last4 ? `Phone ending ${driver.phone_last4}` : undefined,

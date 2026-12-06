@@ -10,7 +10,7 @@ import { SUPPORT_EMAIL } from '../config/support'
 import { useAuthStore } from '../stores/authStore'
 import { useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../utils/formatters'
-import { FREIGHT_PENDING_LABEL, formatFreight, freightAmount } from '../lib/freight'
+import { FREIGHT_PENDING_LABEL, formatFreight, freightAmount, shipmentFreight } from '../lib/freight'
 import { indiaCalendarDate } from '../lib/indiaDate'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
@@ -77,7 +77,8 @@ function normalizeShipmentSummary(shipment: Record<string, unknown> | null | und
     origin: typeof shipment.origin === 'string' ? shipment.origin : '—',
     destination: typeof shipment.destination === 'string' ? shipment.destination : '—',
     total_weight: Number(shipment.total_weight ?? 0),
-    estimated_cost: Number(shipment.estimated_cost ?? 0),
+    // A pre-#104 goods value is not freight: shipmentFreight reads it as not yet priced (0 here).
+    estimated_cost: shipmentFreight(shipment) ?? 0,
   }
 }
 
