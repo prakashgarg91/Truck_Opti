@@ -324,8 +324,13 @@ const FLEET_COMMAND_ERROR_MESSAGES: Readonly<Record<string, string>> = Object.fr
     'RC number is required.': 'RC number is required.',
 })
 
+/** The server's payload bound refusal (20261210050000). Kept out of FLEET_COMMAND_ERROR_MESSAGES: it is not a denial. */
+const PAYLOAD_RANGE_SERVER_MESSAGE = 'Payload must be more than 0 kg and at most 60000 kg.'
+const PAYLOAD_RANGE_USER_MESSAGE = 'Payload must be more than 0 kg and at most 60,000 kg.'
+
 function resolveCommandUserMessage(error: unknown, fallback: string): string {
     const message = (error as { message?: unknown } | null)?.message
+    if (message === PAYLOAD_RANGE_SERVER_MESSAGE) return PAYLOAD_RANGE_USER_MESSAGE
     if (typeof message === 'string' && Object.prototype.hasOwnProperty.call(FLEET_COMMAND_ERROR_MESSAGES, message)) {
         return FLEET_COMMAND_ERROR_MESSAGES[message]
     }
@@ -731,6 +736,25 @@ export const agencyFleetApi = {
 
         if (error) {
             throw new UserFacingError(resolveCommandUserMessage(error, 'Failed to update vehicle'))
+        }
+
+        return mapVehicleCommandEnvelope(data)
+    },
+
+    /**
+     * OPS-1: correct one truck's payload (kg) with an expected version (20261210050000). The server allows
+     * the owner, a dispatcher or a fleet manager of the truck's own agency, and only 0 < payload <= 60,000 kg.
+     * A version_conflict is a typed result, never an exception.
+     */
+    async setPayload(vehicleId: string, expectedVersion: number, payloadKg: number): Promise<VehicleCommandResult> {
+        const { data, error } = await supabase.rpc('agency_vehicle_set_payload', {
+            p_vehicle_id: vehicleId,
+            p_expected_version: expectedVersion,
+            p_payload_kg: payloadKg,
+        })
+
+        if (error) {
+            throw new UserFacingError(resolveCommandUserMessage(error, 'Failed to update payload'))
         }
 
         return mapVehicleCommandEnvelope(data)
