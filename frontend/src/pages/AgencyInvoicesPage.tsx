@@ -33,6 +33,7 @@ import {
 import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
 import { STATE_CODE_PATTERN, formatInr, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
 import { csvCell, paiseToPlain } from '../lib/payrollCsv'
+import { indiaCalendarDate } from '../lib/indiaDate'
 import { buildAccountingFile, countSkippedInvoices, invoiceVouchers, type InvoiceSource } from '../lib/accounting'
 import AccountingExportMenu from '../components/accounting/AccountingExportMenu'
 
@@ -68,6 +69,9 @@ function StatusChip({ status }: { status: InvoiceStatus }) {
 
 const outstandingOf = (inv: InvoiceRow) => (inv.status === 'cancelled' ? 0 : inv.total_paise - inv.paid_paise)
 
+/** The India calendar day an invoice was issued on (the server numbers invoices by the IST financial year). */
+const issuedOnIst = (inv: InvoiceRow) => indiaCalendarDate(inv.created_at) ?? inv.created_at.slice(0, 10)
+
 const CSV_HEADER = ['Invoice', 'Client', 'Status', 'Issued on', 'Total (INR)', 'Received (INR)', 'TDS (INR)', 'Outstanding (INR)']
 
 /** CSV of the invoice list as shown. Every cell goes through csvCell (formula-injection guard). */
@@ -77,7 +81,7 @@ function invoicesCsv(rows: InvoiceRow[], clientName: ReadonlyMap<string, string>
       inv.invoice_number,
       clientName.get(inv.client_id) ?? 'Client',
       STATUS_STYLE[inv.status].label,
-      inv.created_at.slice(0, 10),
+      issuedOnIst(inv),
       paiseToPlain(inv.total_paise),
       paiseToPlain(inv.paid_paise - inv.tds_paise),
       paiseToPlain(inv.tds_paise),
@@ -267,7 +271,7 @@ export default function AgencyInvoicesPage() {
       invoices.map((inv) => ({
         id: inv.id,
         invoiceNumber: inv.invoice_number,
-        issuedOn: inv.created_at.slice(0, 10),
+        issuedOn: issuedOnIst(inv),
         clientName: clientName.get(inv.client_id) ?? '',
         status: inv.status,
         subtotalPaise: inv.subtotal_paise,

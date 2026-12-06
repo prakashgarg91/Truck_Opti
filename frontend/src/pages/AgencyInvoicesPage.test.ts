@@ -503,6 +503,31 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
         }
     })
 
+    it('dates a CSV row by its India calendar day, not the UTC day (MONEY-6)', async () => {
+        // 2026-11-09T20:00Z is 01:30 IST on 10 November.
+        h.listInvoices.mockResolvedValue([invoice({ created_at: '2026-11-09T20:00:00Z' })])
+        const createUrl = vi.fn((_blob: Blob) => 'blob:csv')
+        const urlApi = URL as unknown as Record<string, unknown>
+        urlApi.createObjectURL = createUrl
+        urlApi.revokeObjectURL = vi.fn()
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+        try {
+            await mountPage()
+            await click(button(/Export CSV/)!)
+            const blob = createUrl.mock.calls[0][0] as Blob
+            const csv = await new Promise<string>((resolve) => {
+                const reader = new FileReader()
+                reader.onload = () => resolve(String(reader.result))
+                reader.readAsText(blob)
+            })
+            expect(csv.trimEnd().split('\r\n')[1].split(',')[3]).toBe('2026-11-10')
+        } finally {
+            clickSpy.mockRestore()
+            delete urlApi.createObjectURL
+            delete urlApi.revokeObjectURL
+        }
+    })
+
     it('disables the CSV export when there are no invoices', async () => {
         h.listInvoices.mockResolvedValue([])
         await mountPage()
