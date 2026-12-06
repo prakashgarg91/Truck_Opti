@@ -581,6 +581,43 @@ describe('DriverRegisterPage', () => {
         expect(text()).toContain('Application Submitted!')
     })
 
+    // AUTH-3: a double tap or a retry must never create a second driver row.
+    it('a double tap on Submit sends one registration', async () => {
+        h.register.mockImplementation(() => new Promise<void>(() => {}))
+        await gotoStep3()
+        await type(f.bank(), '123456789012')
+        await type(f.ifsc(), 'SBIN0001234')
+        const submit = nextButton()
+        await act(async () => {
+            submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.register).toHaveBeenCalledTimes(1)
+    })
+
+    it('a signed-in driver sees that they are already registered, not a second form', async () => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'driver' }
+        await mountPage()
+        expect(text()).toContain('You are already registered as a driver')
+        expect(f.name()).toBeNull()
+        await click(buttons(/Open Driver Portal/)[0])
+        expect(locations).toContain('/driver/dashboard')
+        expect(h.register).not.toHaveBeenCalled()
+    })
+
+    it('when the server says a driver profile already exists, the page shows the registered state, not a failure', async () => {
+        h.register.mockRejectedValueOnce(Object.assign(new Error('exists'), { name: 'ProfileAlreadyExistsError' }))
+        await gotoStep3()
+        await type(f.bank(), '123456789012')
+        await type(f.ifsc(), 'SBIN0001234')
+        await click(nextButton())
+        expect(h.toastError).not.toHaveBeenCalledWith('Submission failed. Please try again.')
+        expect(text()).toContain('You are already registered as a driver')
+        expect(h.updateUser).toHaveBeenCalledWith({ role: 'driver' })
+        expect(h.uploadDocument).not.toHaveBeenCalled()
+    })
+
     it('the step-1 header arrow and the Sign In link both go to driver login', async () => {
         await mountPage()
         await click(q('button') as HTMLButtonElement)

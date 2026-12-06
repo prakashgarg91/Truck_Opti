@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The database CHECK regex (agency_members_clients_tariffs migration) expects uppercase.
 
 const h = vi.hoisted(() => ({
-    user: null as { id: string; email: string; name: string } | null,
+    user: null as { id: string; email: string; name: string; role?: string } | null,
     register: vi.fn(),
     updateUser: vi.fn(),
     storeAuthReturnTo: vi.fn(),
@@ -459,5 +459,41 @@ describe('AgencyRegisterPage', () => {
         await mountPage()
         await click(q('button[aria-label="Go back"]') as HTMLButtonElement)
         expect(probe()).toBe('/login?mode=agency')
+    })
+
+    // AUTH-3: a double tap, a retry or an owner reopening this page must never create a second agency row.
+    it('a double tap on Submit sends one registration', async () => {
+        h.register.mockImplementation(() => new Promise<void>(() => {}))
+        await mountPage()
+        await reachStep3()
+        await fillStep3()
+        const submit = buttons(/Submit Application/)[0]
+        await act(async () => {
+            submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.register).toHaveBeenCalledTimes(1)
+    })
+
+    it('an agency owner who opens the page again sees that the agency is already registered', async () => {
+        h.user = { ...USER, role: 'agency' }
+        await mountPage()
+        expect(text()).toContain('Your agency is already registered')
+        expect(field('Sharma Transport Co.')).toBeNull()
+        await click(buttons(/Open Agency Portal/)[0])
+        expect(probe()).toBe('/agency/dashboard')
+        expect(h.register).not.toHaveBeenCalled()
+    })
+
+    it('when the server says an agency profile already exists, the page shows the registered state, not a failure', async () => {
+        h.register.mockRejectedValueOnce(Object.assign(new Error('exists'), { name: 'ProfileAlreadyExistsError' }))
+        await mountPage()
+        await reachStep3()
+        await fillStep3()
+        await click(buttons(/Submit Application/)[0])
+        expect(h.toastError).not.toHaveBeenCalledWith('Registration failed. Please try again.')
+        expect(text()).toContain('Your agency is already registered')
+        expect(h.updateUser).toHaveBeenCalledWith({ role: 'agency' })
     })
 })

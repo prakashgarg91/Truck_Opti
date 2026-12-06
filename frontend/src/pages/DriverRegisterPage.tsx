@@ -13,6 +13,7 @@ import { logger } from '../utils/logger'
 import { storeAuthReturnTo } from '../utils/authReturnTo'
 import { useVehicleTypes } from '../lib/vehicleLabels'
 import { normaliseIndianPhone } from '../lib/whatsappLink'
+import { isProfileAlreadyExistsError } from '../utils/profileAlreadyExists'
 
 interface FormData {
   // Step 1
@@ -63,6 +64,10 @@ export default function DriverRegisterPage() {
   const [step, setStep] = useState(1)
   const [form, setForm] = useState<FormData>(INITIAL)
   const [submitting, setSubmitting] = useState(false)
+  // AUTH-3: one driver profile per account. A synchronous guard stops a double tap before
+  // React re-renders the disabled button; the database refuses any second row anyway.
+  const submittingRef = useRef(false)
+  const [alreadyRegistered, setAlreadyRegistered] = useState(user?.role === 'driver')
   // Files are only held locally until the driver row exists; they upload on submit.
   const [selectedDocs, setSelectedDocs] = useState<Record<DocField, File | null>>({ licence: null, rc: null })
   const [docResult, setDocResult] = useState<{ uploaded: DocField[]; failed: DocField[] }>({ uploaded: [], failed: [] })
@@ -119,6 +124,8 @@ export default function DriverRegisterPage() {
       return
     }
 
+    if (submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
     try {
       // dl_url/rc_url stay null: documents are stored as KYC records by driver-kyc, not as drivers columns.
@@ -141,9 +148,15 @@ export default function DriverRegisterPage() {
         status: 'pending',
       })
     } catch (err: unknown) {
+      submittingRef.current = false
+      setSubmitting(false)
+      if (isProfileAlreadyExistsError(err)) {
+        updateUser({ role: 'driver' })
+        setAlreadyRegistered(true)
+        return
+      }
       logger.error('[DriverRegisterPage]', err)
       toast.error('Submission failed. Please try again.')
-      setSubmitting(false)
       return
     }
 
@@ -167,6 +180,7 @@ export default function DriverRegisterPage() {
     if (failed.length > 0) {
       toast.error('Some documents did not upload. You can add them from your profile.')
     }
+    submittingRef.current = false
     setSubmitting(false)
     setStep(4)
   }
@@ -190,6 +204,28 @@ export default function DriverRegisterPage() {
             className="w-full py-3 bg-primary-600 text-white rounded-2xl font-semibold hover:bg-primary-700 transition-colors"
           >
             Continue To Driver Login
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (alreadyRegistered && step !== 4) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-primary-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl p-8 max-w-md w-full text-center">
+          <div className="w-16 h-16 bg-emerald-100 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mx-auto mb-5">
+            <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-3">You are already registered as a driver</h1>
+          <p className="text-slate-500 dark:text-slate-400 mb-6 text-sm">
+            This account already has a driver application. Open the driver portal to check its status or add documents.
+          </p>
+          <button
+            onClick={() => navigate('/driver/dashboard')}
+            className="w-full py-3 bg-primary-600 text-white rounded-2xl font-semibold hover:bg-primary-700 transition-colors"
+          >
+            Open Driver Portal
           </button>
         </div>
       </div>
