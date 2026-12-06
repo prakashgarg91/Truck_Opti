@@ -100,8 +100,11 @@ describe('WCAG AA contrast contract for the shipment/agency-jobs command panels'
     })
 
     it('NewShipmentPage success copy uses green-700 and keeps the dark variant', () => {
+        // BOOK-11 moved the agency authorisation form into its own component.
         const source = readFrontendFile('pages/NewShipmentPage.tsx')
-        expect(source).toContain("'text-green-700 dark:text-green-400'")
+        const form = readFrontendFile('components/AuthorizeAgencyForm.tsx')
+        expect(form).toContain("'text-green-700 dark:text-green-400'")
+        expect(form).not.toMatch(/(^|[\s"'])text-green-600(?![\w-])/)
         // The failing light-mode token must be gone from the page entirely
         // (boundary-guarded so a dark:text-green-600 tail can never satisfy it).
         expect(source).not.toMatch(/(^|[\s"'])text-green-600(?![\w-])/)

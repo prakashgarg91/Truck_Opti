@@ -159,12 +159,13 @@ describe('PackingPage booking hand-off', () => {
         // too tall for the truck: never packed
         { id: 'i2', name: 'Pole', length: 50, width: 50, height: 500, weight: 100, quantity: 1, fragile: false, stackable: true },
     ]
-    let seenState: unknown = null
-
     function BookingProbe() {
         const location = useLocation()
-        seenState = location.state
-        return createElement('div', { 'data-testid': 'booking-probe' }, 'booking page')
+        return createElement('div', { 'data-testid': 'booking-probe', 'data-state': JSON.stringify(location.state ?? null) }, 'booking page')
+    }
+    function seenState(): unknown {
+        const probe = container?.querySelector('[data-testid="booking-probe"]')
+        return probe ? JSON.parse(probe.getAttribute('data-state') ?? 'null') : null
     }
 
     async function mountWithItems() {
@@ -214,7 +215,6 @@ describe('PackingPage booking hand-off', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
-        seenState = null
         h.getAll.mockResolvedValue([tata407Row])
     })
 
@@ -227,7 +227,7 @@ describe('PackingPage booking hand-off', () => {
         expect(text()).toMatch(/Est\. cost \(\d+ km\)/)
         await click(button(/^Book Tata 407$/)!)
         expect(q('[data-testid="booking-probe"]')).not.toBeNull()
-        const draft = (seenState as { fromPacking: Record<string, unknown> }).fromPacking
+        const draft = (seenState() as { fromPacking: Record<string, unknown> }).fromPacking
         expect(draft.vehicleType).toBe('tata_407')
         expect(draft.weightKg).toBe(60) // the three cartons; the pole did not fit
         expect(draft.unfitCount).toBe(1)
