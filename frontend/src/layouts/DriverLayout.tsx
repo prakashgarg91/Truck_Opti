@@ -1,7 +1,6 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, Clock, Wallet, User, Truck, LogOut } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
-import { supabase } from '../lib/supabase'
 import toast from 'react-hot-toast'
 import OfflineBanner from '../components/OfflineBanner'
 
@@ -13,17 +12,19 @@ const driverNavItems = [
 ]
 
 export default function DriverLayout() {
-  const { user } = useAuthStore()
+  const { user, logout } = useAuthStore()
   const navigate = useNavigate()
 
+  // AUTH-5: the app's own logout ends the session on this device even when the revoke
+  // call fails offline, and clears a device-local session too. "Signed out" only after it.
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut()
+      await logout()
     } catch {
       toast.error('Could not sign out. Check your connection and try again.')
       return
     }
-    navigate('/login')
+    navigate('/login', { replace: true })
     toast.success('Signed out')
   }
 
