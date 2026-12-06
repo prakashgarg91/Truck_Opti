@@ -722,6 +722,17 @@ export const shipmentsSupabaseApi = {
     return data as Shipment
   },
 
+  /**
+   * Cancel a shipment through the server command (BOOK-4). It also cancels the shipment's pending and
+   * accepted driver offers and frees the accepted driver; it refuses once the trip has started.
+   */
+  async cancel(id: string): Promise<{ ok: boolean; state?: 'cancelled' | 'unchanged'; error?: string }> {
+    const { data, error } = await supabase.rpc('cancel_shipment', { p_shipment_id: id })
+    if (error) throw new UserFacingError('Could not cancel the shipment')
+    const reply = (data ?? {}) as { ok?: boolean; state?: 'cancelled' | 'unchanged'; error?: string }
+    return { ok: reply.ok === true, state: reply.state, error: reply.error }
+  },
+
   async updateLocation(id: string, latitude: number, longitude: number): Promise<Shipment> {
     const { data, error } = await supabase
       .from('shipments')
