@@ -172,13 +172,13 @@ isOneToOne: false
                   ]
                 },"cartons": {
                   Row: {
-                    "created_at": string | null,"fragile": boolean | null,"height": number,"id": string,"length": number,"name": string,"stackable": boolean | null,"updated_at": string | null,"weight": number,"width": number
+                    "created_at": string | null,"created_by": string | null,"fragile": boolean | null,"height": number,"id": string,"length": number,"name": string,"stackable": boolean | null,"updated_at": string | null,"weight": number,"width": number
                   }
                   Insert: {
-                    "created_at"?: string | null,"fragile"?: boolean | null,"height": number,"id"?: string,"length": number,"name": string,"stackable"?: boolean | null,"updated_at"?: string | null,"weight": number,"width": number
+                    "created_at"?: string | null,"created_by"?: string | null,"fragile"?: boolean | null,"height": number,"id"?: string,"length": number,"name": string,"stackable"?: boolean | null,"updated_at"?: string | null,"weight": number,"width": number
                   }
                   Update: {
-                    "created_at"?: string | null,"fragile"?: boolean | null,"height"?: number,"id"?: string,"length"?: number,"name"?: string,"stackable"?: boolean | null,"updated_at"?: string | null,"weight"?: number,"width"?: number
+                    "created_at"?: string | null,"created_by"?: string | null,"fragile"?: boolean | null,"height"?: number,"id"?: string,"length"?: number,"name"?: string,"stackable"?: boolean | null,"updated_at"?: string | null,"weight"?: number,"width"?: number
                   }
                   Relationships: [
                     

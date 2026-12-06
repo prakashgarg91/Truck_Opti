@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Package, Plus, Edit2, Trash2, ChevronLeft, Search, X, Save, AlertTriangle, Layers } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import { cartonsLocalApi } from '../services/localApi'
+import { cartonsApi } from '../services/cartonsApi'
+import { isBuiltInCarton } from '../lib/cartonTypes'
 import { useLanguageStore } from '../stores/languageStore'
 import { itemSchema, validateWithZod } from '../utils/validators'
 import { queryClient } from '../lib/queryClient'
@@ -18,6 +19,7 @@ interface CartonType {
   weight: number
   fragile: boolean
   stackable: boolean
+  created_by?: string | null
 }
 
 export default function CartonsPage() {
@@ -48,12 +50,12 @@ export default function CartonsPage() {
     isError: loadError
   } = useQuery({
     queryKey: ['cartons'],
-    queryFn: cartonsLocalApi.getAll,
+    queryFn: cartonsApi.getAll,
   })
 
   // React Query: Create carton mutation
   const createMutation = useMutation({
-    mutationFn: cartonsLocalApi.create,
+    mutationFn: cartonsApi.create,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cartons'] })
       toast.success('Carton type added')
@@ -69,7 +71,7 @@ export default function CartonsPage() {
   // React Query: Update carton mutation
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<CartonType> }) =>
-      cartonsLocalApi.update(id, data),
+      cartonsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cartons'] })
       toast.success('Carton type updated')
@@ -84,7 +86,7 @@ export default function CartonsPage() {
 
   // React Query: Delete carton mutation
   const deleteMutation = useMutation({
-    mutationFn: cartonsLocalApi.delete,
+    mutationFn: cartonsApi.delete,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cartons'] })
       toast.success('Carton type deleted')
@@ -265,6 +267,11 @@ export default function CartonsPage() {
                     </div>
                   </div>
                 </div>
+                {isBuiltInCarton(carton) ? (
+                  <span className="text-xs px-2 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-full">
+                    Built-in
+                  </span>
+                ) : (
                 <div className="flex gap-1">
                   <button aria-label={`Edit ${carton.name}`}
                     onClick={() => handleOpenModal(carton)}
@@ -280,6 +287,7 @@ export default function CartonsPage() {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+                )}
               </div>
 
               <div className="mt-4 grid grid-cols-3 gap-2">

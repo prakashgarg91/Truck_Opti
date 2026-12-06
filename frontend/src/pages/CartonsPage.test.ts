@@ -4,13 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// Carton types (/management/cartons). Reads the device-only localApi store (gap G1);
-// these tests pin the page's own states and named controls, not the data source choice.
+// Carton types (/management/cartons). Reads and writes through services/cartonsApi (the cloud
+// `cartons` table when signed in, BOOK-13); these tests pin the page's own states and named controls.
 
-const api = vi.hoisted(() => ({ getAll: vi.fn() }))
+const api = vi.hoisted(() => ({ getAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }))
 
-vi.mock('../services/localApi', () => ({
-    cartonsLocalApi: { getAll: api.getAll, create: vi.fn(), update: vi.fn(), delete: vi.fn(), seed: vi.fn() },
+vi.mock('../services/cartonsApi', () => ({
+    cartonsApi: { getAll: api.getAll, create: api.create, update: api.update, delete: api.delete },
 }))
 vi.mock('../stores/languageStore', () => ({
     useLanguageStore: () => ({ language: 'en' }),
@@ -55,5 +55,21 @@ describe('CartonsPage', () => {
         renderPage()
 
         expect(await screen.findByText('Failed to load cartons')).toBeTruthy()
+    })
+
+    it('lists built-in cartons read-only and lets the user edit their own (BOOK-13)', async () => {
+        api.getAll.mockResolvedValue([
+            { id: 'ref-1', name: 'Small Box', length: 30, width: 25, height: 20, weight: 5, fragile: false, stackable: true, created_by: null },
+            { id: 'own-1', name: 'Fan carton', length: 60, width: 60, height: 20, weight: 7, fragile: false, stackable: true, created_by: 'user-1' },
+        ])
+        renderPage()
+
+        expect(await screen.findByText('Fan carton')).toBeTruthy()
+        expect(screen.getByText('Small Box')).toBeTruthy()
+        expect(screen.getByText('Built-in')).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Edit Small Box' })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Delete Small Box' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Edit Fan carton' })).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Delete Fan carton' })).toBeTruthy()
     })
 })
