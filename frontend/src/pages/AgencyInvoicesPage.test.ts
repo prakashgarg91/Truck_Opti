@@ -574,7 +574,7 @@ describe('AgencyInvoicesPage consignment link', () => {
         expect(q('[data-testid="gr-invoiced"]')?.textContent).toContain('INV/26-27/000007')
         expect(button(/Create invoice from consignment AGY/)).toBeUndefined()
         await click(button(/Open invoice INV\/26-27\/000007 for GR/)!)
-        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7')
+        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7', 'c-1')
     })
 
     it('a cancelled invoice frees the GR: the create button is back', async () => {
@@ -599,7 +599,7 @@ describe('AgencyInvoicesPage consignment link', () => {
         expect(h.toastError).not.toHaveBeenCalled()
         expect(q('[data-testid="gr-invoiced"]')).not.toBeNull()
         await click(q('[data-testid="open-existing-invoice"]') as HTMLButtonElement)
-        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7')
+        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7', 'c-1')
         expect(q('[data-testid="invoice-form"]')).toBeNull()
     })
 
@@ -629,6 +629,77 @@ describe('AgencyInvoicesPage consignment link', () => {
         await setValue(q('#inv-client')!, 'c-2')
         await submit(q('[data-testid="invoice-form"]')!)
         expect(h.issueInvoice.mock.calls[0][0].consignmentId ?? null).toBeNull()
+    })
+})
+
+describe('AgencyInvoicesPage printed invoice (MONEY-5)', () => {
+    const PRINTABLE = {
+        supplier_gstin: '27ABCDE1234F1Z5', recipient_gstin: '07ABCDE1234F1Z5', recipient_gstin_recorded: true,
+        created_at: '2026-11-09T20:00:00Z',
+    }
+    const header = () => q('[data-testid="invoice-print-header"]') as HTMLElement | null
+
+    beforeEach(() => {
+        h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, address: '12 Ring Road, Pune 411001' })
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, billTo: '5 MG Road, Delhi 110001' })
+        h.listInvoices.mockResolvedValue([invoice(PRINTABLE)])
+    })
+
+    it('loads the detail with the client id so the bill-to address can be read', async () => {
+        await mountPage()
+        await openInvoice()
+        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-1', 'c-1')
+    })
+
+    it('shows the Tax Invoice title, IST invoice date, both parties and the place of supply by state name', async () => {
+        await mountPage()
+        await openInvoice()
+        const t = header()!.textContent || ''
+        expect(t).toContain('Tax Invoice')
+        expect(t).toContain('INV/26-27/000001')
+        // 2026-11-09T20:00Z is 10 November in India.
+        expect(t).toContain('10 Nov 2026')
+        expect(t).toContain('Test Transport Pvt Ltd')
+        expect(t).toContain('12 Ring Road, Pune 411001')
+        expect(t).toContain('27ABCDE1234F1Z5')
+        expect(t).toContain('27-Maharashtra')
+        expect(t).toContain('Sri Balaji Transport')
+        expect(t).toContain('5 MG Road, Delhi 110001')
+        expect(t).toContain('07ABCDE1234F1Z5')
+        expect(t).toContain('Place of supply')
+        expect(t).toContain('07-Delhi')
+    })
+
+    it('says plainly when an address is not recorded, and never invents one', async () => {
+        h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, address: null })
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, billTo: null })
+        await mountPage()
+        await openInvoice()
+        const t = header()!.textContent || ''
+        expect((t.match(/Address not recorded/g) || []).length).toBe(2)
+    })
+
+    it('an invoice issued with no agency GSTIN is not titled Tax Invoice', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ ...PRINTABLE, supplier_gstin: null })])
+        await mountPage()
+        await openInvoice()
+        const t = header()!.textContent || ''
+        expect(t).not.toContain('Tax Invoice')
+        expect(t).toContain('Invoice')
+        expect(t).toContain('Not registered for GST')
+    })
+
+    it('keeps internal receipts, receipt totals and the payment form off the printout', async () => {
+        h.getInvoiceDetail.mockResolvedValue({
+            ...DETAIL,
+            billTo: null,
+            payments: [{ id: 'p-1', invoice_id: 'i-1', amount_paise: 5000, tds_paise: 0, method: 'upi', reference: 'UTR', received_on: '2026-11-11', created_at: '2026-11-11T00:00:00Z' }],
+        })
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-payments-section"]')!.className).toContain('print:hidden')
+        expect(q('[data-testid="invoice-receipt-totals"]')!.className).toContain('print:hidden')
+        expect(q('[data-testid="payment-form"]')!.className).toContain('print:hidden')
     })
 })
 

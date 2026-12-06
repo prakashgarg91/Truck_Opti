@@ -84,6 +84,8 @@ export interface GstSettings {
     sacCode: string
     confirmed: boolean
     confirmedAt: string | null
+    /** The agency's stored business address (address, city, pincode) for the printed invoice; null when none. */
+    address: string | null
 }
 
 export interface GstConfirmInput {
@@ -122,6 +124,8 @@ export interface InvoicePaymentRow {
 export interface InvoiceDetail {
     lines: InvoiceLineRow[]
     payments: InvoicePaymentRow[]
+    /** The client's active bill-to address, read only when the client id is given; null when none is recorded. */
+    billTo?: string | null
 }
 
 export interface IssueLineInput {
@@ -390,6 +394,36 @@ async function readAllPages<T>(table: string, columns: string, fallback: string,
 const eq = (column: string, value: string) => (q: unknown) =>
     (q as { eq: (c: string, v: string) => unknown }).eq(column, value)
 
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/**
+ * One address line from stored parts, e.g. ['12 Ring Road', ['Pune', '411001']] -> '12 Ring Road, Pune 411001'.
+ * A nested array is joined with spaces. Null when every part is blank: an address is never invented.
+ */
+function joinAddress(parts: (unknown | unknown[])[]): string | null {
+    const text = parts
+        .map((p) => (Array.isArray(p) ? p.map(str).filter(Boolean).join(' ') : str(p)))
+        .filter(Boolean)
+        .join(', ')
+    return text === '' ? null : text
+}
+
+interface SiteAddressRow { site_kind: string; status: string; address_line: string; city: string; state: string; pincode: string }
+const SITE_ADDRESS_COLUMNS = 'site_kind,status,address_line,city,state,pincode,created_at'
+
+/** The client's first active bill-to site as one line (MONEY-5 print). A failed read is null, never an error. */
+async function readBillTo(clientId: string): Promise<string | null> {
+    try {
+        const sites = await readOrdered<SiteAddressRow>(
+            'agency_client_sites', SITE_ADDRESS_COLUMNS, 'Failed to load the client address', 'created_at', true, eq('agreement_id', clientId)
+        )
+        const site = sites.find((x) => x.site_kind === 'bill_to' && x.status === 'active')
+        return site ? joinAddress([site.address_line, site.city, [site.state, site.pincode]]) : null
+    } catch {
+        return null
+    }
+}
+
 /** A delivered or receipt-confirmed GR, with the client it bills to (for the invoice shortcut). */
 export interface InvoiceableGr {
     consignmentId: string
@@ -430,6 +464,7 @@ export const agencyInvoicesApi = {
             sacCode: envelope.sac_code,
             confirmed: envelope.confirmed === true,
             confirmedAt: typeof envelope.confirmed_at === 'string' ? envelope.confirmed_at : null,
+            address: joinAddress([envelope.address, [envelope.city, envelope.pincode]]),
         }
     },
 
@@ -493,7 +528,8 @@ export const agencyInvoicesApi = {
         return out
     },
 
-    async getInvoiceDetail(invoiceId: string): Promise<InvoiceDetail> {
+    async getInvoiceDetail(invoiceId: string, clientId?: string): Promise<InvoiceDetail> {
+        const billTo = clientId ? readBillTo(clientId) : null
         const [lines, payments] = await Promise.all([
             readOrdered<InvoiceLineRow>(
                 'agency_invoice_lines', LINE_COLUMNS, 'Failed to load invoice lines', 'line_no', true, eq('invoice_id', invoiceId)
@@ -502,7 +538,7 @@ export const agencyInvoicesApi = {
                 'agency_invoice_payments', PAYMENT_COLUMNS, 'Failed to load payments', 'created_at', false, eq('invoice_id', invoiceId)
             ),
         ])
-        return { lines, payments }
+        return billTo ? { lines, payments, billTo: await billTo } : { lines, payments }
     },
 
     async issueInvoice(input: IssueInput): Promise<IssueResult> {

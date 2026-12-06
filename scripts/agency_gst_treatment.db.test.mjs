@@ -294,6 +294,14 @@ async function main() {
     }
   })
 
+  await testCase('G13. MONEY-5: the read also returns the stored business address for the printed invoice', async () => {
+    await su(`UPDATE public.transport_agencies SET address = '12 Ring Road', city = 'Pune', pincode = '411001' WHERE id = $1`, [agencyA])
+    const r = (await asUser(financeA, `SELECT public.agency_gst_treatment_read() AS r`)).rows[0].r
+    expect(r.ok === true && r.address === '12 Ring Road' && r.city === 'Pune' && r.pincode === '411001', JSON.stringify(r))
+    const b = (await asUser(ownerB, `SELECT public.agency_gst_treatment_read() AS r`)).rows[0].r
+    expect(b.ok === true && b.address === null && b.pincode === null, `agency B must not see A's address: ${JSON.stringify(b)}`)
+  })
+
   const failed = results.filter((r) => !r.pass)
   console.log(`\n${results.length - failed.length}/${results.length} passed`)
   process.exit(failed.length === 0 ? 0 : 1)

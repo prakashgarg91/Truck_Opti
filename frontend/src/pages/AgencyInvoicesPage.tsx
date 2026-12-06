@@ -35,6 +35,7 @@ import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
 import { STATE_CODE_PATTERN, formatInr, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
 import { csvCell, paiseToPlain } from '../lib/payrollCsv'
 import { indiaCalendarDate } from '../lib/indiaDate'
+import { placeOfSupplyLabel } from '../lib/gstr1Export'
 
 // TO-148 Freight Invoices (RECORD-ONLY). The platform never holds freight
 // money: the agency collects into its own account and records receipts here.
@@ -70,6 +71,23 @@ const outstandingOf = (inv: InvoiceRow) => (inv.status === 'cancelled' ? 0 : inv
 
 /** The India calendar day an invoice was issued on (the server numbers invoices by the IST financial year). */
 const issuedOnIst = (inv: InvoiceRow) => indiaCalendarDate(inv.created_at) ?? inv.created_at.slice(0, 10)
+
+const INVOICE_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
+
+/** The invoice date as printed: the India calendar day of issue, e.g. 10 Nov 2026. */
+function invoiceDateIst(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : INVOICE_DATE_FORMAT.format(d)
+}
+
+/** State code with its name, e.g. 07-Delhi; the bare code when the name is not known. */
+function stateLabel(code: string): string {
+  try {
+    return placeOfSupplyLabel(code)
+  } catch {
+    return `State code ${code}`
+  }
+}
 
 const CSV_HEADER = ['Invoice', 'Client', 'Status', 'Issued on', 'Total (INR)', 'Received (INR)', 'TDS (INR)', 'Outstanding (INR)']
 
@@ -214,11 +232,16 @@ export default function AgencyInvoicesPage() {
     }
   }, [])
 
+  // The loaded invoices, for fetchDetail to find the client whose bill-to address goes on the printed invoice.
+  const invoicesRef = useRef<InvoiceRow[]>([])
+  invoicesRef.current = invoices
+
   const fetchDetail = useCallback(async (id: string) => {
     setDetailLoading(true)
     setDetailError(null)
     try {
-      setDetail(await agencyInvoicesApi.getInvoiceDetail(id))
+      const clientOfInvoice = invoicesRef.current.find((i) => i.id === id)?.client_id
+      setDetail(await agencyInvoicesApi.getInvoiceDetail(id, clientOfInvoice))
     } catch (e) {
       logger.error('[AgencyInvoicesPage] detail load failed:', e)
       setDetailError(toUserFacingErrorMessage(e, 'Failed to load invoice details'))
@@ -396,6 +419,7 @@ export default function AgencyInvoicesPage() {
         legalName: prev?.legalName ?? '',
         gstin: prev?.gstin ?? null,
         state: prev?.state ?? null,
+        address: prev?.address ?? null,
         treatment: result.confirmed.treatment,
         sacCode: result.confirmed.sacCode,
         confirmed: true,
@@ -1005,10 +1029,49 @@ export default function AgencyInvoicesPage() {
               </button>
             </div>
           </div>
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-slate-700 print:hidden">
             {clientName.get(selected.client_id) ?? 'Client'} · supplier state {selected.supplier_state_code}, place of supply {selected.place_of_supply_state_code}
             {selected.reverse_charge ? ' · reverse charge' : ''}
           </p>
+
+          {/* MONEY-5: the parts of a tax invoice the printout must carry, from data the app already stores. */}
+          <div className="space-y-3 rounded-xl border border-slate-200 p-3 text-sm" data-testid="invoice-print-header">
+            <p className="text-center text-base font-bold uppercase tracking-wide text-slate-900">
+              {selected.supplier_gstin ? 'Tax Invoice' : 'Invoice'}
+            </p>
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-slate-600">Invoice number</dt>
+                <dd className="break-all font-semibold text-slate-900">{selected.invoice_number}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-600">Invoice date</dt>
+                <dd className="text-slate-900">{invoiceDateIst(selected.created_at)}</dd>
+              </div>
+            </dl>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div data-testid="invoice-supplier">
+                <h3 className="text-xs font-semibold uppercase text-slate-600">Supplier</h3>
+                <p className="break-words font-semibold text-slate-900">{gst?.legalName ?? 'Agency name not available'}</p>
+                <p className="break-words text-slate-900">{gst ? (gst.address ?? 'Address not recorded') : 'Address not available'}</p>
+                <p className="break-all text-slate-900">GSTIN: {selected.supplier_gstin ?? 'Not registered for GST'}</p>
+                <p className="text-slate-900">State: {stateLabel(selected.supplier_state_code)}</p>
+              </div>
+              <div data-testid="invoice-recipient">
+                <h3 className="text-xs font-semibold uppercase text-slate-600">Recipient</h3>
+                <p className="break-words font-semibold text-slate-900">{clientName.get(selected.client_id) ?? 'Client'}</p>
+                <p className="break-words text-slate-900">{detail ? (detail.billTo ?? 'Address not recorded') : ''}</p>
+                <p className="break-all text-slate-900">
+                  GSTIN:{' '}
+                  {invoiceRecipientGstin(selected, clientById.get(selected.client_id)) ??
+                    (selected.recipient_gstin_recorded ? 'Unregistered at issue' : 'No GSTIN recorded')}
+                </p>
+              </div>
+            </div>
+            <p className="text-slate-900">
+              Place of supply: <span className="font-semibold">{stateLabel(selected.place_of_supply_state_code)}</span>
+            </p>
+          </div>
 
           <dl className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 p-3 text-sm sm:grid-cols-2" data-testid="invoice-tax-facts">
             <div>
@@ -1032,7 +1095,7 @@ export default function AgencyInvoicesPage() {
             </div>
             <div>
               <dt className="text-xs text-slate-600">Place of supply</dt>
-              <dd className="text-slate-900">State code {selected.place_of_supply_state_code}</dd>
+              <dd className="text-slate-900">{stateLabel(selected.place_of_supply_state_code)}</dd>
             </div>
             <div>
               <dt className="text-xs text-slate-600">Consignment note</dt>
@@ -1053,9 +1116,11 @@ export default function AgencyInvoicesPage() {
             {selected.igst_paise > 0 && <Row label={`IGST ${selected.gst_rate_pct}%`} value={formatInr(selected.igst_paise)} />}
             {selected.round_off_paise !== 0 && <Row label="Round off" value={formatInr(selected.round_off_paise)} />}
             <Row label="Total" value={formatInr(selected.total_paise)} strong />
-            <Row label="Received" value={formatInr(selected.paid_paise - selected.tds_paise)} />
-            <Row label="TDS received" value={formatInr(selected.tds_paise)} />
-            <Row label="Outstanding" value={formatInr(outstandingOf(selected))} strong />
+            <div className="print:hidden" data-testid="invoice-receipt-totals">
+              <Row label="Received" value={formatInr(selected.paid_paise - selected.tds_paise)} />
+              <Row label="TDS received" value={formatInr(selected.tds_paise)} />
+              <Row label="Outstanding" value={formatInr(outstandingOf(selected))} strong />
+            </div>
           </dl>
 
           {selected.status === 'cancelled' && selected.cancelled_reason && (
@@ -1088,7 +1153,7 @@ export default function AgencyInvoicesPage() {
                     ))}
                   </ul>
                 </div>
-                <div>
+                <div className="print:hidden" data-testid="invoice-payments-section">
                   <h3 className="text-sm font-semibold text-slate-900">Payments recorded</h3>
                   {detail.payments.length === 0 ? (
                     <p data-testid="invoice-no-payments" className="mt-1 text-sm text-slate-700">No payments recorded yet.</p>
@@ -1110,7 +1175,7 @@ export default function AgencyInvoicesPage() {
           )}
 
           {canPay && (
-            <form onSubmit={handleRecordPayment} noValidate aria-labelledby="record-payment-title" className="rounded-xl border border-slate-200 p-3 space-y-3" data-testid="payment-form">
+            <form onSubmit={handleRecordPayment} noValidate aria-labelledby="record-payment-title" className="rounded-xl border border-slate-200 p-3 space-y-3 print:hidden" data-testid="payment-form">
               <h3 id="record-payment-title" className="text-sm font-semibold text-slate-900">Record payment</h3>
               <p className="text-xs text-slate-600">Record money you have already received in your own account. Nothing is charged here.</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1157,7 +1222,7 @@ export default function AgencyInvoicesPage() {
           )}
 
           {canPay && (
-            <div className="rounded-xl border border-slate-200 p-3 space-y-3" data-testid="upi-section">
+            <div className="rounded-xl border border-slate-200 p-3 space-y-3 print:hidden" data-testid="upi-section">
               <h3 className="text-sm font-semibold text-slate-900">UPI pay link (optional)</h3>
               <p className="text-xs text-slate-600">
                 Type your UPI ID to build a link for the outstanding {formatInr(selectedOutstanding)}. It is used on this screen only and is never saved.
@@ -1188,7 +1253,7 @@ export default function AgencyInvoicesPage() {
           )}
 
           {canCancel && (
-            <div className="rounded-xl border border-slate-200 p-3 space-y-3" data-testid="cancel-section">
+            <div className="rounded-xl border border-slate-200 p-3 space-y-3 print:hidden" data-testid="cancel-section">
               {confirmCancel ? (
                 <>
                   <div>

@@ -274,6 +274,34 @@ describe('agencyInvoicesApi', () => {
             expect(eq).toHaveBeenCalledWith('invoice_id', 'i-1')
         })
 
+        it('with the client id, also reads the client bill-to address (MONEY-5)', async () => {
+            fromMock.mockImplementation((table: string) => {
+                const rows =
+                    table === 'agency_client_sites'
+                        ? [
+                              { site_kind: 'ship_to', status: 'active', address_line: 'Dock 4', city: 'Nashik', state: 'Maharashtra', pincode: '422001' },
+                              { site_kind: 'bill_to', status: 'inactive', address_line: 'Old office', city: 'Pune', state: 'Maharashtra', pincode: '411002' },
+                              { site_kind: 'bill_to', status: 'active', address_line: '5 MG Road', city: 'Delhi', state: 'Delhi', pincode: '110001' },
+                          ]
+                        : []
+                const order = vi.fn().mockResolvedValue({ data: rows, error: null })
+                const eq = vi.fn().mockReturnValue({ order })
+                return { select: vi.fn().mockReturnValue({ order, eq }) }
+            })
+            const detail = await agencyInvoicesApi.getInvoiceDetail('i-1', 'c-1')
+            expect(fromMock).toHaveBeenCalledWith('agency_client_sites')
+            expect(detail.billTo).toBe('5 MG Road, Delhi, Delhi 110001')
+        })
+
+        it('a failed bill-to read does not fail the invoice detail', async () => {
+            fromMock.mockImplementation((table: string) => {
+                const order = vi.fn().mockResolvedValue(table === 'agency_client_sites' ? { data: null, error: { message: 'x' } } : { data: [], error: null })
+                const eq = vi.fn().mockReturnValue({ order })
+                return { select: vi.fn().mockReturnValue({ order, eq }) }
+            })
+            expect(await agencyInvoicesApi.getInvoiceDetail('i-1', 'c-1')).toEqual({ lines: [], payments: [], billTo: null })
+        })
+
         it('lists clients and throws the fallback when a read fails', async () => {
             mockOrdered([{ id: 'c-1', client_name: 'A', status: 'active', payment_terms_days: 30 }])
             expect(await agencyInvoicesApi.listClients()).toHaveLength(1)
@@ -302,7 +330,19 @@ describe('agencyInvoicesApi GST treatment (issue #71)', () => {
         expect(settings).toEqual({
             legalName: 'Test Transport', gstin: '27ABCDE1234F1Z5', state: 'Maharashtra',
             treatment: 'forward_18_itc', sacCode: '9965', confirmed: true, confirmedAt: '2026-12-01T00:00:00Z',
+            address: null,
         })
+    })
+
+    it('joins the stored business address for the printed invoice (MONEY-5)', async () => {
+        rpcMock.mockResolvedValue({
+            data: {
+                ok: true, legal_name: 'Test Transport', gstin: null, state: null, gst_treatment: 'rcm_5', sac_code: '9965',
+                confirmed: true, confirmed_at: null, address: ' 12 Ring Road ', city: 'Pune', pincode: '411001',
+            },
+            error: null,
+        })
+        expect((await agencyInvoicesApi.getGstSettings()).address).toBe('12 Ring Road, Pune 411001')
     })
 
     it('throws the fallback when the read is refused or malformed', async () => {
