@@ -35,7 +35,7 @@ vi.mock('../stores/authStore', () => ({
     useAuthStore: () => ({ user: h.user, updateUser: h.updateUser }),
 }))
 
-vi.mock('../utils/authReturnTo', () => ({ storeAuthReturnTo: h.storeAuthReturnTo }))
+vi.mock('../utils/authReturnTo', async (orig) => ({ ...(await orig<typeof import('../utils/authReturnTo')>()), storeAuthReturnTo: h.storeAuthReturnTo }))
 
 vi.mock('../utils/logger', () => ({ logger: { error: h.loggerError } }))
 
@@ -45,7 +45,8 @@ const USER = { id: 'user-77', email: 'owner@sharma.in', name: 'Ramesh Sharma' }
 
 function LocationProbe() {
     const location = useLocation()
-    return createElement('div', { 'data-testid': 'location-probe' }, `${location.pathname}${location.search}`)
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+    return createElement('div', { 'data-testid': 'location-probe', 'data-from': from ?? '' }, `${location.pathname}${location.search}`)
 }
 
 let root: Root | null = null
@@ -84,6 +85,7 @@ const text = () => (container as HTMLElement).textContent || ''
 const buttons = (re: RegExp) =>
     Array.from((container as HTMLElement).querySelectorAll('button')).filter((b) => re.test(b.textContent || ''))
 const probe = () => q('[data-testid="location-probe"]')?.textContent || ''
+const probeFrom = () => q('[data-testid="location-probe"]')?.getAttribute('data-from') || ''
 const field = (ph: string) =>
     (container as HTMLElement).querySelector(`input[placeholder="${ph}"]`) as HTMLInputElement | null
 
@@ -166,20 +168,24 @@ describe('AgencyRegisterPage', () => {
         expect(h.updateUser).not.toHaveBeenCalled()
     })
 
-    it('the gate sends a new visitor to sign-up with the return-to path (no loop back to agency login)', async () => {
+    // AUTH-2: the gate passes the return path as router state and saves nothing, so a visitor who
+    // leaves and later uses the plain Login or Sign Up link gets the normal page.
+    it('the gate sends a new visitor to sign-up with the return path as router state (no loop back to agency login)', async () => {
         h.user = null
         await mountPage()
         await click(buttons(/^Create Login To Continue$/)[0])
-        expect(h.storeAuthReturnTo).toHaveBeenCalledWith('/agency/register')
         expect(probe()).toBe('/signup')
+        expect(probeFrom()).toBe('/agency/register')
+        expect(h.storeAuthReturnTo).not.toHaveBeenCalled()
     })
 
-    it('the gate keeps a path for existing agency logins', async () => {
+    it('the gate opens agency login with the return path as router state', async () => {
         h.user = null
         await mountPage()
         await click(buttons(/^I Already Have A Login$/)[0])
-        expect(h.storeAuthReturnTo).toHaveBeenCalledWith('/agency/register')
         expect(probe()).toBe('/login?mode=agency')
+        expect(probeFrom()).toBe('/agency/register')
+        expect(h.storeAuthReturnTo).not.toHaveBeenCalled()
     })
 
     it('mounting sets the document title', async () => {

@@ -10,7 +10,7 @@ import { UserFacingError, toUserFacingErrorMessage } from '../../utils/userFacin
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
 import { useSendSignedInUserOn } from '../../hooks/useSendSignedInUserOn'
-import { buildAuthReturnTo, peekAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
+import { buildAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
 
 const features = [
   { icon: '📦', text: '3D Smart Packing' },
@@ -24,7 +24,12 @@ export default function SignupPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { setPendingPhone } = useAuthStore()
-  const returnTo = buildAuthReturnTo(location.state as AuthRouteState) ?? peekAuthReturnTo()
+  // AUTH-2: the return path comes only from router state; save it, or clear a path saved by an
+  // earlier visit, before useSendSignedInUserOn runs.
+  const returnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  useEffect(() => {
+    storeAuthReturnTo(returnTo)
+  }, [returnTo])
   useSendSignedInUserOn(returnTo)
   // AUTH-10: keep the return path on every link out of signup.
   const returnState = returnTo ? { from: { pathname: returnTo } } : undefined

@@ -9,8 +9,11 @@ import { BANK_ACCOUNT_PATTERN, INDIAN_MOBILE_PATTERN, PINCODE_PATTERN } from '..
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
-import { storeAuthReturnTo } from '../utils/authReturnTo'
 import { isProfileAlreadyExistsError } from '../utils/profileAlreadyExists'
+
+// AUTH-2: the return path goes to login/signup as router state, never saved here, so a visitor
+// who leaves and later uses the plain Login link is not sent back to this page.
+const REGISTER_RETURN_STATE = { from: { pathname: '/agency/register' } }
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat',
@@ -115,8 +118,7 @@ export default function AgencyRegisterPage() {
   const handleSubmit = async () => {
     if (!user?.id) {
       toast.error('Please log in before submitting your agency registration.')
-      storeAuthReturnTo('/agency/register')
-      navigate('/login?mode=agency')
+      navigate('/login?mode=agency', { state: REGISTER_RETURN_STATE })
       return
     }
 
@@ -176,8 +178,7 @@ export default function AgencyRegisterPage() {
           </p>
           <button
             onClick={() => {
-              storeAuthReturnTo('/agency/register')
-              navigate('/signup')
+              navigate('/signup', { state: REGISTER_RETURN_STATE })
             }}
             className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold"
           >
@@ -185,8 +186,7 @@ export default function AgencyRegisterPage() {
           </button>
           <button
             onClick={() => {
-              storeAuthReturnTo('/agency/register')
-              navigate('/login?mode=agency')
+              navigate('/login?mode=agency', { state: REGISTER_RETURN_STATE })
             }}
             className="mt-3 w-full border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 py-3 rounded-xl font-semibold"
           >

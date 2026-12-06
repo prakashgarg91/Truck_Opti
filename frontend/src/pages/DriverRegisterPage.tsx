@@ -10,13 +10,17 @@ import { validateUploadFile, type KycDocKind } from '../services/driverKycDocume
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
-import { buildAuthReturnTo, consumeAuthReturnTo, peekAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
+import { buildAuthReturnTo, consumeAuthReturnTo, peekAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
 import { useVehicleTypes } from '../lib/vehicleLabels'
 import { normaliseIndianPhone } from '../lib/whatsappLink'
 import { isProfileAlreadyExistsError } from '../utils/profileAlreadyExists'
 import { AADHAAR_LAST4_PATTERN, BANK_ACCOUNT_PATTERN, INDIAN_MOBILE_PATTERN, UPI_ID_PATTERN } from '../utils/validators'
 import { useLanguageStore } from '../stores/languageStore'
 import LanguageToggle from '../components/LanguageToggle'
+
+// AUTH-2: the return path goes to login/signup as router state, never saved here, so a visitor
+// who leaves and later uses the plain Login link is not sent back to this page.
+const REGISTER_RETURN_STATE = { from: { pathname: '/driver/register' } }
 
 interface FormData {
   // Step 1
@@ -135,8 +139,7 @@ export default function DriverRegisterPage() {
   const handleSubmit = async () => {
     if (!user?.id) {
       toast.error(t('Please log in before submitting your driver application', 'आवेदन भेजने से पहले लॉग इन करें'))
-      storeAuthReturnTo('/driver/register')
-      navigate('/login?mode=driver')
+      navigate('/login?mode=driver', { state: REGISTER_RETURN_STATE })
       return
     }
 
@@ -215,8 +218,7 @@ export default function DriverRegisterPage() {
           </p>
           <button
             onClick={() => {
-              storeAuthReturnTo('/driver/register')
-              navigate('/login?mode=driver')
+              navigate('/login?mode=driver', { state: REGISTER_RETURN_STATE })
             }}
             className="w-full py-3 bg-primary-600 text-white rounded-2xl font-semibold hover:bg-primary-700 transition-colors"
           >

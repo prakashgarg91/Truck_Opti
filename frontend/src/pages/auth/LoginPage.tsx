@@ -8,7 +8,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { emailOrLoginIdSchema, emailSchema, loginPasswordSchema, phoneInputSchema } from '../../utils/validators'
 import { UserFacingError, toUserFacingErrorMessage } from '../../utils/userFacingError'
 import { logger } from '../../utils/logger'
-import { buildAuthReturnTo, peekAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
+import { buildAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../../utils/authReturnTo'
 import { isSupabaseReachable } from '../../lib/supabase'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
@@ -133,10 +133,14 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { setPendingPhone } = useAuthStore()
-  // AUTH-2: the driver and agency register pages save their path and open /login with no
-  // router state. Fall back to that saved path instead of clearing it.
-  const stateReturnTo = buildAuthReturnTo(location.state as AuthRouteState)
-  const returnTo = stateReturnTo ?? peekAuthReturnTo()
+  // AUTH-2: the return path comes only from router state (the driver and agency register pages
+  // pass it). Save it for every method (Google returns through the callback); with no state,
+  // clear any path saved by an earlier visit so a plain Login is not relabelled or redirected.
+  // This effect runs before useSendSignedInUserOn's, which uses the path up for a signed-in user.
+  const returnTo = buildAuthReturnTo(location.state as AuthRouteState)
+  useEffect(() => {
+    storeAuthReturnTo(returnTo)
+  }, [returnTo])
   useSendSignedInUserOn(returnTo)
   const requestedMode = new URLSearchParams(location.search).get('mode')
   const surfaceMode = resolveSurfaceMode(requestedMode, returnTo)
@@ -193,13 +197,6 @@ export default function LoginPage() {
   useEffect(() => {
     document.title = `${surface.title} - TruckOpti`
   }, [surface.title])
-
-  useEffect(() => {
-    // Keep the path from router state for every method (Google returns through the callback).
-    if (stateReturnTo) {
-      storeAuthReturnTo(stateReturnTo)
-    }
-  }, [stateReturnTo])
 
   useEffect(() => {
     if (!hasOtpChannel && isPasswordEnabled) {

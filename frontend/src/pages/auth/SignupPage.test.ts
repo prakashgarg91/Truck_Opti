@@ -214,6 +214,19 @@ describe('SignupPage keeps the return path and offers role sign-up (AUTH-10)', (
         root.unmount()
     })
 
+    it('AUTH-2: a plain Sign Up with a stale saved path clears it', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        window.sessionStorage.setItem('truckopti-auth-return-to', '/agency/register')
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page)
+        await act(async () => { await Promise.resolve() })
+        expect(window.sessionStorage.getItem('truckopti-auth-return-to')).toBeNull()
+        const link = [...container.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Log In') as HTMLAnchorElement
+        await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+        expect(container.textContent).not.toContain('from=/agency/register')
+        root.unmount()
+    })
+
     it('links to agency and driver registration', async () => {
         h.caps = capabilities({ email: true, google: true })
         const Page = await freshPage()

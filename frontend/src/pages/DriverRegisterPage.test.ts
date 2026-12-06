@@ -72,6 +72,8 @@ const locations: string[] = []
 function LocationProbe() {
     const location = useLocation()
     locations.push(`${location.pathname}${location.search}`)
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+    if (from) locations.push(`${location.pathname}${location.search} from=${from}`)
     return null
 }
 
@@ -188,12 +190,13 @@ describe('DriverRegisterPage', () => {
         expect(h.uploadDocument).not.toHaveBeenCalled()
     })
 
-    it('logged out: the gate button stores the return-to path and navigates to driver login', async () => {
+    it('logged out: the gate button opens driver login with the return path as router state', async () => {
         auth.user = null
         await mountPage()
         await click(buttons(/Continue To Driver Login/)[0])
-        expect(sessionStorage.getItem(RETURN_TO_KEY)).toBe('/driver/register')
-        expect(locations).toContain('/login?mode=driver')
+        expect(locations).toContain('/login?mode=driver from=/driver/register')
+        // AUTH-2: nothing is saved here, so a later plain Login is not relabelled.
+        expect(sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
     })
 
     it('sets the browser document title on mount', async () => {
