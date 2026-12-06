@@ -135,6 +135,7 @@ const SERVICE_ONLY_FN = [
   'subscription_support_reopen', 'subscription_tax_checked', 'subscription_tax_split',
   'subscription_verify_webhook_signature', 'subscription_webhook_process', 'agency_caller_email',
   'consume_login_resolver_quota', 'agency_load_plan_release_jobs', 'agency_licence_mask', 'agency_messaging_phone_e164',
+  'agency_load_plan_load_freight', // OPS-7 server-side load freight (20261211032000)
 ]
 
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is
@@ -164,6 +165,7 @@ const TRIGGER_FN = [
   'close_offers_on_shipment_cancel', // shipment cancel closes its offers, refuses a started trip (20261210041000)
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
+  'agency_load_plan_job_fill_fare', // OPS-7 plan job gets the load's freight (20261211032000)
 ]
 
 /** Internal, no grant to any API role at all. */
