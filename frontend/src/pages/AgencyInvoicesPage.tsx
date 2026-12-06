@@ -1195,6 +1195,12 @@ export default function AgencyInvoicesPage() {
             )
           )}
 
+          {/* MONEY-5 review: signature block on the printout (CGST Rule 46(q)). */}
+          <div className="hidden print:block pt-10 text-right text-sm text-slate-900" data-testid="invoice-signatory">
+            <p className="font-semibold">For {supplier?.name ?? 'the supplier'}</p>
+            <p className="mt-12">Authorised signatory</p>
+          </div>
+
           {canPay && (
             <form onSubmit={handleRecordPayment} noValidate aria-labelledby="record-payment-title" className="rounded-xl border border-slate-200 p-3 space-y-3 print:hidden" data-testid="payment-form">
               <h3 id="record-payment-title" className="text-sm font-semibold text-slate-900">Record payment</h3>

@@ -757,6 +757,24 @@ describe('AgencyInvoicesPage printed invoice (MONEY-5)', () => {
         expect(supplier).toContain('12 Ring Road, Pune 411001')
     })
 
+    it('adds a print-only footer for the authorised signatory (Rule 46(q))', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ ...PRINTABLE, supplier_legal_name: 'Old Name Roadlines', supplier_address: null })])
+        await mountPage()
+        await openInvoice()
+        const footer = q('[data-testid="invoice-signatory"]') as HTMLElement | null
+        expect(footer).not.toBeNull()
+        expect(footer!.className).toContain('hidden')
+        expect(footer!.className).toContain('print:block')
+        expect(footer!.textContent).toContain('For Old Name Roadlines')
+        expect(footer!.textContent).toContain('Authorised signatory')
+    })
+
+    it('the signatory footer names the current agency for an invoice issued before the name was stored', async () => {
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-signatory"]')!.textContent).toContain('For Test Transport Pvt Ltd')
+    })
+
     it('keeps internal receipts, receipt totals and the payment form off the printout', async () => {
         h.getInvoiceDetail.mockResolvedValue({
             ...DETAIL,
