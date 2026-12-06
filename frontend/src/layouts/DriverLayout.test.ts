@@ -19,6 +19,7 @@ vi.mock('../stores/authStore', () => ({ useAuthStore: () => ({ user: { name: 'Ra
 vi.mock('../components/OfflineBanner', () => ({ default: () => null }))
 
 import DriverLayout from './DriverLayout'
+import { useLanguageStore } from '../stores/languageStore'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -106,5 +107,25 @@ describe('DriverLayout bottom nav', () => {
         expect(nav).not.toBeNull()
         expect(nav.classList.contains('safe-area-inset-bottom')).toBe(true)
         expect(nav.classList.contains('safe-bottom')).toBe(false)
+    })
+})
+
+// AUTH-7: the driver shell has an English / Hindi switch and Hindi navigation.
+describe('DriverLayout language', () => {
+    afterEach(() => {
+        useLanguageStore.setState({ language: 'en' })
+    })
+
+    it('switching to Hindi shows Hindi navigation and sign-out labels', async () => {
+        const view = await mount()
+        expect(view.textContent).toContain('Earnings')
+        const toggle = view.querySelector('[data-testid="language-toggle"]') as HTMLButtonElement
+        expect(toggle).not.toBeNull()
+        await act(async () => {
+            toggle.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        })
+        expect(view.textContent).toContain('कमाई')
+        expect(view.textContent).toContain('यात्राएं')
+        expect(view.textContent).toContain('साइन आउट')
     })
 })

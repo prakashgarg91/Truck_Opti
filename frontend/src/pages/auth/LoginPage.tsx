@@ -13,6 +13,8 @@ import { isSupabaseReachable } from '../../lib/supabase'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
 import { useSendSignedInUserOn } from '../../hooks/useSendSignedInUserOn'
+import { useLanguageStore } from '../../stores/languageStore'
+import LanguageToggle from '../../components/LanguageToggle'
 
 const features = [
   { icon: '📦', text: '3D Smart Packing' },
@@ -35,6 +37,15 @@ type SurfaceConfig = {
   supportText: string | null
   passwordHint: string
   showTrustBadges: boolean
+}
+
+// AUTH-7: Hindi copy for the driver login, used when the driver picks Hindi.
+const DRIVER_SURFACE_HI: Partial<SurfaceConfig> = {
+  badge: '🚚 ड्राइवर यात्राएं, कमाई और डिस्पैच',
+  title: 'ड्राइवर लॉग इन',
+  subtitle: 'लाइव यात्राएं, कमाई और डिलीवरी अपडेट देखें।',
+  signupIntro: 'ड्राइवर के रूप में जुड़ना है?',
+  signupAction: 'ड्राइवर पंजीकरण',
 }
 
 const SURFACE_CONFIG: Record<LoginSurfaceMode, SurfaceConfig> = {
@@ -129,7 +140,10 @@ export default function LoginPage() {
   useSendSignedInUserOn(returnTo)
   const requestedMode = new URLSearchParams(location.search).get('mode')
   const surfaceMode = resolveSurfaceMode(requestedMode, returnTo)
-  const surface = SURFACE_CONFIG[surfaceMode]
+  const { language } = useLanguageStore()
+  const surface: SurfaceConfig = surfaceMode === 'driver' && language === 'hi'
+    ? { ...SURFACE_CONFIG.driver, ...DRIVER_SURFACE_HI }
+    : SURFACE_CONFIG[surfaceMode]
   const SurfaceIcon = surface.icon
   const modeParam = surfaceMode === 'default' ? '' : `?mode=${surfaceMode === 'office' ? 'admin' : surfaceMode}`
   // Canonical method availability (TO-123): every surface renders only the
@@ -386,6 +400,9 @@ export default function LoginPage() {
 
       {/* Header */}
       <div className="text-center mb-8">
+        {surfaceMode === 'driver' && (
+          <div className="flex justify-end mb-2"><LanguageToggle /></div>
+        )}
         <div className={`w-14 h-14 bg-gradient-to-br ${surface.iconClasses} rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg`}>
           <SurfaceIcon className="w-7 h-7 text-white" />
         </div>

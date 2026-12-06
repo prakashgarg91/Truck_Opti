@@ -283,3 +283,34 @@ describe('DriverKycPage (TO-127 real uploads)', () => {
         expect(findButton('Submit for verification')).toBeUndefined()
     })
 })
+
+// AUTH-7: the KYC step of driver onboarding reads in Hindi when the driver picks it.
+describe('DriverKycPage in Hindi', () => {
+    beforeEach(async () => {
+        authState.user = { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }
+        getStateMock.mockResolvedValue(serverState({ rc_book: { status: 'pending_review' } }))
+        accessUrlMock.mockResolvedValue({ url: SIGNED_URL, expiresIn: 60, kind: 'rc_book', version: 1, status: 'pending_review' })
+        const { useLanguageStore } = await import('../stores/languageStore')
+        useLanguageStore.setState({ language: 'hi' })
+    })
+    afterEach(async () => {
+        const { useLanguageStore } = await import('../stores/languageStore')
+        useLanguageStore.setState({ language: 'en' })
+    })
+
+    it('shows the page heading, tips, status pills and submit button in Hindi, with a switch back to English', async () => {
+        await renderPage()
+        await act(async () => { await Promise.resolve() })
+        const text = bodyText()
+        expect(text).toContain('दस्तावेज़ और KYC')
+        expect(text).toContain('अपना KYC पूरा करें')
+        expect(text).toContain('रोशनी बराबर हो, चमक न हो')
+        expect(text).toContain('जांच बाकी')
+        expect(text).toContain('RC बुक')
+        expect(text).toContain('जांच के लिए भेजें')
+        const toggle = document.querySelector('[data-testid="language-toggle"]') as HTMLButtonElement
+        expect(toggle?.textContent).toBe('English')
+        await act(async () => { toggle.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+        expect(bodyText()).toContain('Complete Your KYC')
+    })
+})

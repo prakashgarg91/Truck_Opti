@@ -672,6 +672,20 @@ describe('DriverDashboardPage loading, empty and status states', () => {
         await waitFor(() => lastPath === '/driver/kyc', 'navigation to KYC')
     })
 
+    it('AUTH-7: a pending driver reads the status banner in Hindi', async () => {
+        const { useLanguageStore } = await import('../stores/languageStore')
+        useLanguageStore.setState({ language: 'hi' })
+        try {
+            h.getByUserId.mockResolvedValue({ ...DRIVER, status: 'pending' })
+            const view = await mountWithRoutes()
+            await waitFor(() => (view.textContent || '').includes('जांच बाकी है'), 'hindi pending banner')
+            expect(view.textContent || '').toContain('आपका आवेदन जांच में है')
+            expect(hasButton(view, /दस्तावेज़ अपलोड करें/)).toBe(true)
+        } finally {
+            useLanguageStore.setState({ language: 'en' })
+        }
+    })
+
     it('a suspended driver gets no Upload documents button', async () => {
         h.getByUserId.mockResolvedValue({ ...DRIVER, status: 'suspended' })
         const view = await mountWithRoutes()

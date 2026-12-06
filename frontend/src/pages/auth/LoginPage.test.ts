@@ -515,3 +515,32 @@ describe('LoginPage sends a signed-in user on (AUTH-6)', () => {
         root.unmount()
     })
 })
+
+// AUTH-7: the driver login can be read in Hindi and offers the language switch.
+describe('LoginPage driver surface in Hindi', () => {
+    it('driver mode shows the switch and Hindi title, subtitle and register link', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        const Page = await freshPage()
+        const { useLanguageStore } = await import('../../stores/languageStore')
+        const { container, root } = renderPage(Page, '/login?mode=driver')
+        await flush()
+        const toggle = container.querySelector('[data-testid="language-toggle"]') as HTMLButtonElement
+        expect(toggle).not.toBeNull()
+        await act(async () => { toggle.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+        expect(useLanguageStore.getState().language).toBe('hi')
+        expect(container.textContent).toContain('ड्राइवर लॉग इन')
+        expect(container.textContent).toContain('ड्राइवर के रूप में जुड़ना है?')
+        expect(container.textContent).toContain('ड्राइवर पंजीकरण')
+        useLanguageStore.setState({ language: 'en' })
+        root.unmount()
+    })
+
+    it('the office surface has no language switch', async () => {
+        h.caps = capabilities({ password: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, '/login?mode=office')
+        await flush()
+        expect(container.querySelector('[data-testid="language-toggle"]')).toBeNull()
+        root.unmount()
+    })
+})

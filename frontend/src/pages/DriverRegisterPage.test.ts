@@ -59,6 +59,7 @@ vi.mock('../utils/logger', () => ({
 }))
 
 import DriverRegisterPage from './DriverRegisterPage'
+import { useLanguageStore } from '../stores/languageStore'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -625,5 +626,44 @@ describe('DriverRegisterPage', () => {
         expect(sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
         await click(buttons(/Sign In/)[0])
         expect(locations.filter((l) => l === '/login?mode=driver').length).toBeGreaterThanOrEqual(2)
+    })
+})
+
+// AUTH-7: the driver journey can be read in Hindi through the app's language store.
+describe('DriverRegisterPage in Hindi', () => {
+    beforeEach(() => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
+        h.register.mockResolvedValue(undefined)
+        locations.length = 0
+        useLanguageStore.setState({ language: 'en' })
+    })
+    afterEach(() => {
+        useLanguageStore.setState({ language: 'en' })
+    })
+
+    it('the language switch turns the form into Hindi', async () => {
+        await mountPage()
+        expect(text()).toContain('Driver Registration')
+        await click(q('[data-testid="language-toggle"]') as HTMLButtonElement)
+        expect(text()).toContain('ड्राइवर पंजीकरण')
+        expect(text()).toContain('व्यक्तिगत जानकारी')
+        expect(text()).toContain('पूरा नाम *')
+        expect(buttons(/आगे बढ़ें/).length).toBe(1)
+        expect(useLanguageStore.getState().language).toBe('hi')
+    })
+
+    it('validation messages are shown in Hindi', async () => {
+        useLanguageStore.setState({ language: 'hi' })
+        await mountPage()
+        await click(buttons(/आगे बढ़ें/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('अपना पूरा नाम लिखें')
+    })
+
+    it('the login gate is in Hindi for a signed-out driver', async () => {
+        auth.user = null
+        useLanguageStore.setState({ language: 'hi' })
+        await mountPage()
+        expect(text()).toContain('ड्राइवर पंजीकरण शुरू करने के लिए लॉग इन करें')
+        expect(q('[data-testid="language-toggle"]')).not.toBeNull()
     })
 })
