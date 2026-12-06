@@ -86,7 +86,9 @@ export default function NewShipmentPage() {
         destination: formData.destination_city.trim(),
         status: 'pending',
         total_weight: formData.weight_kg,
-        estimated_cost: formData.estimated_value,
+        // BOOK-2: estimated_cost is the freight, never the declared goods value. This form has no route distance,
+        // so there is no real estimate yet: save NULL and every reader shows "Price on confirmation".
+        estimated_cost: null,
         vehicle_type: formData.vehicle_type,
         pickup_date: formData.pickup_date,
         goods_description: formData.goods_description.trim(),

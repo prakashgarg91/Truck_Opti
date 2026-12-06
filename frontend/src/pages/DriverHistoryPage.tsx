@@ -4,6 +4,7 @@ import { driverTripsApi } from '../services/supabaseApi'
 import { useAuthStore } from '../stores/authStore'
 import toast from 'react-hot-toast'
 import { formatCurrency } from '../utils/formatters'
+import { formatFreight, freightAmount } from '../lib/freight'
 
 interface TripRecord {
   id: string
@@ -13,7 +14,7 @@ interface TripRecord {
   shipments?: {
     origin: string
     destination: string
-    estimated_cost: number
+    estimated_cost: number | null
     total_weight: number
   }
 }
@@ -67,7 +68,7 @@ export default function DriverHistoryPage() {
             ? {
               origin: (shipment as Record<string, unknown>).origin as string,
               destination: (shipment as Record<string, unknown>).destination as string,
-              estimated_cost: Number((shipment as Record<string, unknown>).estimated_cost ?? 0),
+              estimated_cost: freightAmount((shipment as Record<string, unknown>).estimated_cost),
               total_weight: Number((shipment as Record<string, unknown>).total_weight ?? 0),
             }
             : undefined,
@@ -181,12 +182,10 @@ export default function DriverHistoryPage() {
                 {trip.shipments && (
                   <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-500 mb-2">
                     <div>{trip.shipments.total_weight} kg</div>
-                    {trip.shipments.estimated_cost > 0 && (
-                      <div className="flex items-center gap-1">
-                        <MapPin size={11} />
-                        {formatCurrency(trip.shipments.estimated_cost)}
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1">
+                      <MapPin size={11} />
+                      {formatFreight(trip.shipments.estimated_cost, formatCurrency)}
+                    </div>
                   </div>
                 )}
 

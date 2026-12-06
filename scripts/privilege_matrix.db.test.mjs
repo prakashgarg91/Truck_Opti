@@ -161,6 +161,7 @@ const TRIGGER_FN = [
   'agency_messaging_consents_guard', // messaging consent append-only guard (20261206030000)
   'propagate_trip_delivery_status', // trip step -> shipment / agency job status and driver fields (20261210042000)
   'close_offers_on_shipment_cancel', // shipment cancel closes its offers, refuses a started trip (20261210041000)
+  'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
 ]
 

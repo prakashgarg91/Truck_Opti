@@ -17,6 +17,7 @@ import {
 } from '../utils/invoiceGenerator'
 import { shareInvoice } from '../utils/whatsappShare'
 import { logger } from '../utils/logger'
+import { FREIGHT_PENDING_LABEL, freightAmount } from '../lib/freight'
 
 // City to state mapping for GST detection
 const getState = (location: string): string => {
@@ -71,7 +72,8 @@ const text = {
   gstin: 'GSTIN',
   invoiceDate: 'Invoice Date',
   dueDate: 'Due Date',
-  notAvailable: 'N/A'
+  notAvailable: 'N/A',
+  freightPending: 'The invoice is available once the freight for this shipment is confirmed.'
 }
 
 export default function InvoicePage() {
@@ -83,6 +85,8 @@ export default function InvoicePage() {
   const [shipment, setShipment] = useState<Shipment | null>(null)
   const [loading, setLoading] = useState(true)
   const [invoiceData, setInvoiceData] = useState<ReturnType<typeof calculateInvoice> | null>(null)
+  // BOOK-2: no invoice is issued on a ₹0 (or goods-value) freight; it waits for the confirmed fare.
+  const [freightPending, setFreightPending] = useState(false)
 
   useEffect(() => {
     if (shipmentId) {
@@ -124,6 +128,14 @@ export default function InvoicePage() {
 
       setShipment(shipmentWithDocuments)
 
+      const freight = freightAmount(shipmentWithDocuments.estimated_cost)
+      if (freight === null) {
+        setFreightPending(true)
+        setInvoiceData(null)
+        return
+      }
+      setFreightPending(false)
+
       // Get company info from auth store (populated at login)
       const companyInfo = user?.user_metadata?.company || {};
 
@@ -149,7 +161,7 @@ export default function InvoicePage() {
           weight: shipmentWithDocuments.total_weight,
           dimensions: `${shipmentWithDocuments.total_volume.toFixed(2)} m³`
         }],
-        freightCharges: shipmentWithDocuments.estimated_cost || 0,
+        freightCharges: freight,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loading/unloading_charges are optional DB columns not in the base Shipment type
         loadingCharges: (shipmentWithDocuments as any).loading_charges || 0,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -199,6 +211,23 @@ export default function InvoicePage() {
       <div className="flex items-center justify-center h-screen">
         <h1 className="sr-only">{text.title}</h1>
         <div className="w-12 h-12 border-4 border-primary-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (shipment && freightPending) {
+    return (
+      <div className="p-8 text-center">
+        <h1 className="text-slate-700 dark:text-slate-200 font-semibold">{text.title}</h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-400">
+          {FREIGHT_PENDING_LABEL}. {text.freightPending}
+        </p>
+        <button
+          onClick={() => navigate('/tracking')}
+          className="mt-4 px-4 py-2 bg-primary-600 text-white rounded-lg"
+        >
+          {text.back}
+        </button>
       </div>
     )
   }

@@ -179,6 +179,16 @@ describe('DriverTripPage refresh states and a11y', () => {
         h.persistRpc.mockResolvedValue({ data: null, error: null })
     })
 
+    it('a trip with no freight yet shows Price on confirmation next to the weight (BOOK-2)', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(
+            jobRow('accepted', { shipments: { ...jobRow('accepted').shipments, estimated_cost: null } })
+        )
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('900 kg'), 'shipment summary')
+        expect(view.textContent || '').toContain('Price on confirmation')
+        expect(view.textContent || '').not.toContain('₹4,200')
+    })
+
     it('loading renders a busy status region before data arrives', async () => {
         h.getTripByIdForDriver.mockReturnValue(new Promise(() => {}))
         const view = await mountPage()

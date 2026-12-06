@@ -339,6 +339,13 @@ describe('AgencyJobsPage', () => {
         expect(text()).not.toContain('₹')
     })
 
+    it('no job fare and no shipment freight yet shows Price on confirmation (BOOK-2)', async () => {
+        h.list.mockResolvedValue([row({ fare: null, shipments: { shipment_id: 'SHIP-REF-1', origin: 'Mumbai', destination: 'Pune', total_weight: 100, estimated_cost: null } })])
+        await mountPage()
+        expect(text()).toContain('Price on confirmation')
+        expect(text()).not.toContain('₹')
+    })
+
     it('fare falls back to the shipment estimated cost when the job fare is null', async () => {
         h.list.mockResolvedValue([row({ fare: null })])
         await mountPage()

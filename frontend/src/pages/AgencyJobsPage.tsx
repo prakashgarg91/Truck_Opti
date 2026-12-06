@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/authStore'
 import toast from 'react-hot-toast'
 import MapViewWrapper, { MapMarker, MapRoute } from '../components/MapViewWrapper'
 import { logger } from '../utils/logger'
+import { formatFreight, freightAmount } from '../lib/freight'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
@@ -862,12 +863,10 @@ export default function AgencyJobsPage() {
                 </>
               )}
               <span>{job.weight_kg} kg</span>
-              {job.estimated_fare > 0 && (
-                <>
-                  <span>•</span>
-                  <span className="text-green-600 font-semibold">₹{job.estimated_fare.toLocaleString('en-IN')}</span>
-                </>
-              )}
+              <span>•</span>
+              <span className={freightAmount(job.estimated_fare) === null ? 'italic' : 'text-green-600 font-semibold'}>
+                {formatFreight(job.estimated_fare)}
+              </span>
             </div>
 
             {/* Pending Actions */}

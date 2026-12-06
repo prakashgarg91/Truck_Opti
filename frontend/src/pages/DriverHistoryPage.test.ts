@@ -254,6 +254,16 @@ describe('DriverHistoryPage', () => {
         expect(text()).not.toContain('Second Element')
     })
 
+    it('a trip with no freight yet shows Price on confirmation, never ₹0 (BOOK-2)', async () => {
+        h.getHistory.mockResolvedValue([
+            tripRow({ shipments: { origin: 'Null Yard', destination: 'Pending Hub', estimated_cost: null, total_weight: 300 } }),
+        ])
+        await mountPage()
+        expect(text()).toContain('300 kg')
+        expect(text()).toContain('Price on confirmation')
+        expect(text()).not.toContain('₹')
+    })
+
     it('a zero estimated cost hides the amount but keeps the weight line', async () => {
         h.getHistory.mockResolvedValue([
             tripRow({ shipments: { origin: 'Zero Yard', destination: 'Free Hub', estimated_cost: 0, total_weight: 300 } }),
