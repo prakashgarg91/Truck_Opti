@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { CheckCircle2, MailWarning, RefreshCw } from 'lucide-react'
 import { agencyInvitesApi, INVITE_FAILURE_MESSAGES, type InviteFailureCode, type InviteOutcome } from '../services/agencyInvitesApi'
+import { useAuthStore } from '../stores/authStore'
+import { logger } from '../utils/logger'
 
 // /invite/:token. The route is wrapped in ProtectedRoute, so a signed-out visitor is sent to
 // /login with the return path and comes back here. One accept call per visit (no automatic retry:
@@ -45,7 +47,17 @@ export default function AcceptInvitePage() {
 
   const run = useCallback(async () => {
     setOutcome(null)
-    setOutcome(await agencyInvitesApi.accept(token))
+    const result = await agencyInvitesApi.accept(token)
+    if (result.status === 'accepted') {
+      // AUTH-4 / OPS-9: the role is resolved only at sign-in, so re-read it now. Otherwise a new
+      // staff member opens the agency workspace still as 'user' and sees Permission denied.
+      try {
+        await useAuthStore.getState().retryAccess()
+      } catch (err) {
+        logger.error('[AcceptInvitePage] role refresh after accept failed', err)
+      }
+    }
+    setOutcome(result)
   }, [token])
 
   useEffect(() => {
