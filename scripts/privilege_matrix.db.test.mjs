@@ -153,6 +153,7 @@ const TRIGGER_FN = [
   'admin_sensitive_reveals_block_mutation', // P1-5 audit table append-only guard (20261204020000)
   'driver_trip_location_consent_audit_fn', // consent audit trigger (20261205040000)
   'agency_messaging_consents_guard', // messaging consent append-only guard (20261206030000)
+  'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
 ]
 
 /** Internal, no grant to any API role at all. */
