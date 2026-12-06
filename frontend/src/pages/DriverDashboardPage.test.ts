@@ -915,6 +915,23 @@ describe('DriverDashboardPage trips, today figures, offers and online switch', (
         expect(text).toContain('est.')
     })
 
+    it('an offer with no freight yet says Price on confirmation instead of a fare (BOOK-2)', async () => {
+        h.getPendingOffer.mockResolvedValue({ ...PENDING_OFFER, shipments: { ...PENDING_OFFER.shipments, estimated_cost: null } })
+        const view = await mountWithRoutes()
+        await waitFor(() => (view.textContent || '').includes('Mumbai Yard'), 'offer details')
+        expect(view.textContent || '').toContain('Price on confirmation')
+        expect(view.textContent || '').not.toContain('₹4,200')
+    })
+
+    it('a recent trip with no freight yet says Price on confirmation, not ₹0 (BOOK-2)', async () => {
+        h.getTripHistory.mockResolvedValue([
+            makeTrip('t-unpriced', 'delivered', '2026-11-10T09:00:00Z', 'Unpriced Yard', null as unknown as number),
+        ] as never)
+        const view = await mountWithRoutes()
+        await waitFor(() => (view.textContent || '').includes('Unpriced Yard'), 'recent trips')
+        expect(view.textContent || '').toContain('Price on confirmation')
+    })
+
     it('an offer without shipment details falls back to neutral location labels', async () => {
         h.getPendingOffer.mockResolvedValue({ ...PENDING_OFFER, shipments: null })
         const view = await mountWithRoutes()

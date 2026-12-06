@@ -3,6 +3,7 @@ import { Wallet, TrendingUp, Calendar, CheckCircle2, RefreshCw, IndianRupee, X, 
 import { driverEarningsApi, driverTripsApi } from '../services/supabaseApi'
 import { useAuthStore } from '../stores/authStore'
 import { formatCurrency } from '../utils/formatters'
+import { formatFreight, freightAmount } from '../lib/freight'
 import { downloadCsv, downloadJson, downloadXlsx, type ExportColumn } from '../utils/dataExport'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
@@ -31,7 +32,7 @@ interface TripEarningRow {
   shipmentRef: string
   route: string
   deliveredOn: string
-  earning: number
+  earning: number | null
 }
 
 function calculateAvailableBalance(totalEarned: number, payouts: { amount: number; status: string }[]) {
@@ -223,7 +224,7 @@ export default function DriverEarningsPage() {
       month: 'short',
       year: 'numeric'
     }),
-    earning: job.shipments?.estimated_cost || 0,
+    earning: freightAmount(job.shipments?.estimated_cost),
   }))
 
   const tripExportColumns: ExportColumn<TripEarningRow>[] = [
@@ -467,7 +468,7 @@ export default function DriverEarningsPage() {
                         <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{trip.route}</p>
                         <p className="text-xs text-slate-600 dark:text-slate-400">{trip.shipmentRef ? `#${trip.shipmentRef} • ` : ''}{trip.deliveredOn}</p>
                       </div>
-                      <p className="text-sm font-bold text-green-600 dark:text-green-400 whitespace-nowrap">{formatCurrency(trip.earning)}</p>
+                      <p className="text-sm font-bold text-green-600 dark:text-green-400 whitespace-nowrap">{formatFreight(trip.earning, formatCurrency)}</p>
                     </div>
                   ))}
                 </div>
@@ -491,7 +492,7 @@ export default function DriverEarningsPage() {
                         <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{day.date}</p>
                         <p className="text-xs text-slate-600 dark:text-slate-400">{day.trips} trip{day.trips !== 1 ? 's' : ''}</p>
                       </div>
-                      <p className="text-sm font-bold text-green-600 dark:text-green-400">{formatCurrency(day.earnings)}</p>
+                      <p className="text-sm font-bold text-green-600 dark:text-green-400">{formatFreight(day.earnings, formatCurrency)}</p>
                     </div>
                   ))}
                 </div>

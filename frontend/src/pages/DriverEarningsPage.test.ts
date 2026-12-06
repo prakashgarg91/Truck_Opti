@@ -231,6 +231,18 @@ describe('DriverEarningsPage', () => {
         expect(txt).toContain('Delivered trips (customer quote)')
     })
 
+    it('a delivered trip with no freight yet shows Price on confirmation, not ₹0 (BOOK-2)', async () => {
+        h.getDeliveredTrips.mockResolvedValue([
+            TRIP_A,
+            { ...TRIP_C, id: 'trip-dddd4444', shipments: { ...TRIP_C.shipments, shipment_id: 'SHP-1004', estimated_cost: null } },
+        ])
+        await mountPage()
+        const txt = text()
+        expect(txt).toContain('#SHP-1004')
+        expect(txt).toContain('Price on confirmation')
+        expect(txt).not.toContain(formatCurrency(0))
+    })
+
     it('groups the daily summary by day with plural and singular trip counts', async () => {
         await mountPage()
         const txt = text()

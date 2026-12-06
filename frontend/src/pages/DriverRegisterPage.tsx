@@ -12,6 +12,7 @@ import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
 import { storeAuthReturnTo } from '../utils/authReturnTo'
 import { useVehicleTypes } from '../lib/vehicleLabels'
+import { normaliseIndianPhone } from '../lib/whatsappLink'
 
 interface FormData {
   // Step 1
@@ -124,7 +125,8 @@ export default function DriverRegisterPage() {
       await driverSupabaseApi.register({
         user_id: user.id,
         full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
+        // AUTH-1: store E.164 (+91XXXXXXXXXX), the same shape an agency's driver invitation stores.
+        phone: normaliseIndianPhone(form.phone) ?? form.phone.trim(),
         aadhaar_last4: form.aadhaar_last4.trim() || null,
         pan_number: form.pan_number.toUpperCase().trim(),
         home_city: form.home_city.trim(),

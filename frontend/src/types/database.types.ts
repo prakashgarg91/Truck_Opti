@@ -501,13 +501,13 @@ isOneToOne: false
                   ]
                 },"shipments": {
                   Row: {
-                    "created_at": string | null,"created_by": string | null,"customer_id": string | null,"destination": string,"driver_name": string | null,"driver_phone": string | null,"estimated_cost": number | null,"estimated_value": number | null,"eway_bill_data": Json | null,"goods_description": string | null,"id": string,"invoice_number": string | null,"latitude": number | null,"longitude": number | null,"lr_number": string | null,"origin": string,"pickup_date": string | null,"shipment_id": string,"status": string,"total_volume": number | null,"total_weight": number | null,"truck_id": string | null,"updated_at": string | null,"vehicle_number": string | null,"vehicle_type": string | null
+                    "created_at": string | null,"created_by": string | null,"customer_id": string | null,"destination": string,"driver_name": string | null,"driver_phone": string | null,"estimated_cost": number | null,"estimated_value": number | null,"eway_bill_data": Json | null,"goods_description": string | null,"id": string,"invoice_number": string | null,"latitude": number | null,"longitude": number | null,"lr_number": string | null,"origin": string,"pickup_date": string | null,"sale_order_id": string | null,"shipment_id": string,"status": string,"total_volume": number | null,"total_weight": number | null,"truck_id": string | null,"updated_at": string | null,"vehicle_number": string | null,"vehicle_type": string | null
                   }
                   Insert: {
-                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination": string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin": string,"pickup_date"?: string | null,"shipment_id": string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null
+                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination": string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin": string,"pickup_date"?: string | null,"sale_order_id"?: string | null,"shipment_id": string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null
                   }
                   Update: {
-                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination"?: string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin"?: string,"pickup_date"?: string | null,"shipment_id"?: string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null
+                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination"?: string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin"?: string,"pickup_date"?: string | null,"sale_order_id"?: string | null,"shipment_id"?: string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null
                   }
                   Relationships: [
                     {
@@ -515,6 +515,12 @@ isOneToOne: false
       columns: ["customer_id"]
 isOneToOne: false
       referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shipments_sale_order_id_fkey"
+      columns: ["sale_order_id"]
+isOneToOne: false
+      referencedRelation: "sale_orders"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "shipments_truck_id_fkey"

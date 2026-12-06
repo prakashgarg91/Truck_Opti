@@ -507,7 +507,8 @@ describe('DriverRegisterPage', () => {
         expect(h.register.mock.calls[0][0]).toEqual({
             user_id: USER_ID,
             full_name: 'Ravi Kumar',
-            phone: '9876543210',
+            // AUTH-1: stored as E.164 so it matches the +91 number an agency invites.
+            phone: '+919876543210',
             aadhaar_last4: '1234',
             pan_number: 'ABCDE1234F',
             home_city: 'Mumbai',

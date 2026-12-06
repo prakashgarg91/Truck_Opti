@@ -276,6 +276,14 @@ describe('ShipmentHistoryPage', () => {
         expect((t.match(/Pending/g) || []).length).toBe(2)
     })
 
+    it('a booking with no freight yet (estimated_cost null) says Price on confirmation, never ₹0 (BOOK-2)', async () => {
+        h.getCreatedByUser.mockResolvedValue([row({ estimated_cost: null as unknown as number, estimated_value: 50000 } as never)])
+        await mountPage()
+        const t = text()
+        expect(t).toContain('Price on confirmation')
+        expect(t).not.toContain('₹')
+    })
+
     it('missing fields fall back to em-dashes, Truck, 0 kg and hide the amount', async () => {
         h.getCreatedByUser.mockResolvedValue([
             row({ origin: '', destination: '', vehicle_type: '', total_weight: 0, estimated_cost: 0 }),
