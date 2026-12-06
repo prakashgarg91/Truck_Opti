@@ -107,7 +107,7 @@ describe('voucher fixtures stay valid', () => {
 
 describe('invoiceVouchers', () => {
   const base: InvoiceSource = {
-    id: 'i-1', invoiceNumber: 'INV/2026-27/000001', issuedOn: '2026-11-10', clientName: 'Sri Balaji Transport',
+    id: 'i-1', invoiceNumber: 'INV/26-27/000001', issuedOn: '2026-11-10', clientName: 'Sri Balaji Transport',
     status: 'issued', subtotalPaise: 100000, cgstPaise: 0, sgstPaise: 0, igstPaise: 18000, roundOffPaise: 0, totalPaise: 118000,
   }
   const sums = (lines: { side: string; amountPaise: number }[], side: string) =>
@@ -118,7 +118,7 @@ describe('invoiceVouchers', () => {
     expect(v.type).toBe('Sales')
     expect(v.reference).toBe('invoice-i-1')
     expect(v.date).toBe('2026-11-10')
-    expect(v.narration).toBe('Freight invoice INV/2026-27/000001 - Sri Balaji Transport')
+    expect(v.narration).toBe('Freight invoice INV/26-27/000001 - Sri Balaji Transport')
     expect(v.lines).toEqual([
       { ledger: 'Sri Balaji Transport', side: 'debit', amountPaise: 118000 },
       { ledger: 'Freight income', side: 'credit', amountPaise: 100000 },
@@ -183,7 +183,7 @@ describe('invoiceVouchers', () => {
 
   it('refuses to export an invoice whose parts do not add up to its total', () => {
     expect(() => invoiceVouchers([{ ...base, totalPaise: 118001 }])).toThrow(AccountingExportError)
-    expect(() => invoiceVouchers([{ ...base, totalPaise: 118001 }])).toThrow('INV/2026-27/000001 parts do not add up')
+    expect(() => invoiceVouchers([{ ...base, totalPaise: 118001 }])).toThrow('INV/26-27/000001 parts do not add up')
   })
 
   it('uses a fallback client ledger when the client name is blank', () => {

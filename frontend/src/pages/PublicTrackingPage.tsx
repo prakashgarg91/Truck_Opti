@@ -158,7 +158,7 @@ function TrackingCard({ tracking }: { tracking: PublicTracking }) {
 
       {tracking.deliveryCode && (
         <div data-testid="public-tracking-delivery-code" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-1">
-          <p className="text-sm font-medium text-emerald-900">Delivery code</p>
+          <p className="text-sm font-medium text-emerald-900">LR delivery code</p>
           <p className="text-2xl font-semibold tracking-[0.3em] text-emerald-950">{tracking.deliveryCode}</p>
           <p className="text-sm text-emerald-900">
             Give this code to the driver only after you have received and checked your goods. It confirms the delivery to the transporter.

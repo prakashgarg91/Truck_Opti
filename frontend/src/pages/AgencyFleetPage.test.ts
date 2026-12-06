@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
     listVehicles: vi.fn(),
     createVehicle: vi.fn(),
     updateVehicle: vi.fn(),
+    setPayload: vi.fn(),
     isAgencyDenial: vi.fn((e: unknown) => !!(e as { isDenial?: boolean })?.isDenial),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -32,11 +33,13 @@ vi.mock('../services/agencyPortalApi', () => ({
         listVehicles: h.listVehicles,
         createVehicle: h.createVehicle,
         updateVehicle: h.updateVehicle,
+        setPayload: h.setPayload,
     },
     isAgencyDenial: h.isAgencyDenial,
 }))
 
 import AgencyFleetPage from './AgencyFleetPage'
+import { useAuthStore } from '../stores/authStore'
 import { UserFacingError } from '../utils/userFacingError'
 import { withGate, gateFor, sbError, SB001_ERROR } from '../components/billing/testGate'
 import type { BillingGate } from '../components/billing/BillingGate'
@@ -442,5 +445,143 @@ describe('AgencyFleetPage accessibility', () => {
         await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
         const toggle = findButtons(/Mark (Unavailable|Available)/)[0]
         expect(toggle.getAttribute('aria-label')).toContain(VEHICLE.rc_number)
+    })
+})
+
+function setSelectValue(select: HTMLSelectElement, value: string): void {
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
+    setter?.call(select, value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+async function typeInto(selector: string, value: string): Promise<void> {
+    await act(async () => {
+        setInputValue(queryOne(selector) as HTMLInputElement, value)
+        await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+}
+
+describe('AgencyFleetPage payload (OPS-1)', () => {
+    const NO_PAYLOAD = { ...VEHICLE, id: 'veh-2', rc_number: 'DL01NP0001', vehicle_type: 'eicher_14ft', payload_kg: null, version: 5 }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        useAuthStore.setState({ user: null, isAgencyOwner: true, agencyScopes: [] })
+        h.listVehicles.mockResolvedValue([NO_PAYLOAD])
+        h.createVehicle.mockResolvedValue({ ok: true, state: 'created', vehicle: NO_PAYLOAD, version: 1 })
+        h.setPayload.mockResolvedValue({ ok: true, state: 'updated', vehicle: { ...NO_PAYLOAD, payload_kg: 9000 }, version: 6 })
+    })
+
+    async function openAddForm(): Promise<void> {
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        await clickButton(findButtons(/Add vehicle/)[0])
+        await waitFor(() => queryOne('#fleet-payload') !== null, 'payload field shown')
+    }
+
+    it('the add form has a required, labelled payload field prefilled from the picked model', async () => {
+        const view = await mountPage()
+        await openAddForm()
+        const payload = queryOne('#fleet-payload') as HTMLInputElement
+        expect(view.querySelector('label[for="fleet-payload"]')?.textContent).toMatch(/Payload \(kg\) \*/)
+        expect(payload.required).toBe(true)
+        expect(payload.value).toBe('4000')
+
+        await act(async () => {
+            setSelectValue(queryOne('#fleet-vehicle-type') as HTMLSelectElement, 'tata_ace')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        expect((queryOne('#fleet-payload') as HTMLInputElement).value).toBe('750')
+
+        await typeInto('#fleet-payload', '3800')
+        await act(async () => {
+            setSelectValue(queryOne('#fleet-vehicle-type') as HTMLSelectElement, 'eicher_17ft')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        expect((queryOne('#fleet-payload') as HTMLInputElement).value).toBe('3800')
+    })
+
+    it('submits the payload in kg with the new truck', async () => {
+        await mountPage()
+        await openAddForm()
+        await typeInto('#fleet-rc-number', 'KA05EK3333')
+        await typeInto('#fleet-payload', '4250')
+        await clickButton(findButtons(/Add vehicle/)[1])
+        await waitFor(() => h.createVehicle.mock.calls.length === 1, 'createVehicle called')
+        expect(h.createVehicle.mock.calls[0][0]).toMatchObject({ rc_number: 'KA05EK3333', vehicle_type: 'eicher_14ft', payload_kg: 4250 })
+    })
+
+    it('an empty or out-of-range payload blocks the add and says why', async () => {
+        await mountPage()
+        await openAddForm()
+        await typeInto('#fleet-rc-number', 'KA05EK4444')
+        await typeInto('#fleet-payload', '')
+        await clickButton(findButtons(/Add vehicle/)[1])
+        await waitFor(() => (queryOne('#fleet-payload-error')?.textContent ?? '') === 'Payload (kg) is required', 'required message')
+        expect((queryOne('#fleet-payload') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true')
+
+        await typeInto('#fleet-payload', '70000')
+        await clickButton(findButtons(/Add vehicle/)[1])
+        await waitFor(() => /more than 60,000 kg/.test(queryOne('#fleet-payload-error')?.textContent ?? ''), 'upper bound message')
+        expect(h.createVehicle).not.toHaveBeenCalled()
+    })
+
+    it('a truck without a payload says so and Edit payload saves through the versioned command', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        expect(queryOne('[data-testid="fleet-payload-missing"]')?.textContent).toMatch(/Payload not set/)
+
+        await clickButton(queryOne('button[aria-label="Edit payload of DL01NP0001"]') as HTMLButtonElement)
+        await waitFor(() => queryOne('#fleet-edit-payload-veh-2') !== null, 'edit field shown')
+        await typeInto('#fleet-edit-payload-veh-2', '9000')
+        await clickButton(findButtons(/^Save payload$/)[0])
+
+        await waitFor(() => h.setPayload.mock.calls.length === 1, 'setPayload called')
+        expect(h.setPayload.mock.calls[0]).toEqual(['veh-2', 5, 9000])
+        await waitFor(() => h.toastSuccess.mock.calls.some((c) => c[0] === 'Payload of DL01NP0001 set to 9000 kg'), 'success toast')
+        expect(h.listVehicles).toHaveBeenCalledTimes(2)
+    })
+
+    it('Edit payload refuses an invalid value without calling the server', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        await clickButton(queryOne('button[aria-label="Edit payload of DL01NP0001"]') as HTMLButtonElement)
+        await waitFor(() => queryOne('#fleet-edit-payload-veh-2') !== null, 'edit field shown')
+        await typeInto('#fleet-edit-payload-veh-2', '0')
+        await clickButton(findButtons(/^Save payload$/)[0])
+        await waitFor(() => (queryOne('#fleet-edit-payload-veh-2-error')?.textContent ?? '') === 'Payload must be more than 0 kg', 'error shown')
+        expect(h.setPayload).not.toHaveBeenCalled()
+    })
+
+    it('a version conflict on Edit payload refetches once and says so', async () => {
+        h.setPayload.mockResolvedValue({ ok: false, error: 'version_conflict', currentVersion: 6 })
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        await clickButton(queryOne('button[aria-label="Edit payload of DL01NP0001"]') as HTMLButtonElement)
+        await waitFor(() => queryOne('#fleet-edit-payload-veh-2') !== null, 'edit field shown')
+        await typeInto('#fleet-edit-payload-veh-2', '9000')
+        await clickButton(findButtons(/^Save payload$/)[0])
+        await waitFor(
+            () => h.toastError.mock.calls.some((c) => c[0] === 'This vehicle was updated elsewhere. Showing the latest version.'),
+            'conflict toast'
+        )
+        expect(h.setPayload).toHaveBeenCalledTimes(1)
+        expect(h.listVehicles).toHaveBeenCalledTimes(2)
+    })
+
+    it('staff without the dispatcher or fleet manager scope get no Edit payload action', async () => {
+        useAuthStore.setState({
+            user: { id: 'u1', email: 'a@b.c', name: 'N', phone: null, phone_verified: false, google_linked: false, profile_picture: null, role: 'agency' },
+            isAgencyOwner: false,
+            agencyScopes: ['viewer'],
+        })
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        expect(queryOne('button[aria-label="Edit payload of DL01NP0001"]')).toBeNull()
+
+        await act(async () => {
+            useAuthStore.setState({ agencyScopes: ['dispatcher'] })
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        expect(queryOne('button[aria-label="Edit payload of DL01NP0001"]')).not.toBeNull()
     })
 })

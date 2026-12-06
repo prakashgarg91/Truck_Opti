@@ -39,8 +39,9 @@
  *       Same state: CGST and SGST each half (an odd paisa goes to CGST). Different state: IGST.
  *       reverse_charge true: every tax is 0. p_round_off rounds the total to the nearest rupee
  *       (50 paise up) and round_off_paise records the difference.
- *     - Success: {ok:true, invoice_id, invoice_number} with number 'INV/<FY>/<000001>', Indian
- *       FY Apr-Mar, sequence per agency, gap-free per success.
+ *     - Success: {ok:true, invoice_id, invoice_number} with number 'INV/<yy-yy>/<000001>' (16
+ *       characters, CGST Rule 46(b); 20261210030000), Indian FY Apr-Mar, sequence per agency,
+ *       gap-free per success.
  *     - Refusals: client_not_found (other agency), no_lines, invalid_line (problems[] with
  *       0-based index: quantity <= 0, rate < 0, empty description), invalid_gst_rate,
  *       invalid_state_code (2 digits 01-38), too_many_lines (> 100),
@@ -517,17 +518,17 @@ async function paymentCountOf(invoiceId) {
   return Number((await suOne(`SELECT count(*)::int AS n FROM public.agency_invoice_payments WHERE invoice_id = $1`, [invoiceId])).n)
 }
 
-/** Parses 'INV/<YYYY-YY>/<000001>' into { fy, seq }, or null. */
+/** Parses 'INV/<YY-YY>/<000001>' (at most 16 characters, CGST Rule 46(b)) into { fy, seq }, or null. */
 function parseNumber(num) {
-  const m = /^INV\/(\d{4})-(\d{2})\/(\d{6})$/.exec(String(num))
+  const m = /^INV\/(\d{2})-(\d{2})\/(\d{6})$/.exec(String(num))
   return m ? { fy: `${m[1]}-${m[2]}`, seq: Number(m[3]) } : null
 }
 
-/** Indian financial year (Apr-Mar) of the current date, e.g. '2026-27'. */
+/** Indian financial year (Apr-Mar) of the current date, short form as printed in the number, e.g. '26-27'. */
 function currentFy(now = new Date()) {
   const y = now.getFullYear()
   const start = now.getMonth() + 1 >= 4 ? y : y - 1
-  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`
+  return `${String(start % 100).padStart(2, '0')}-${String((start + 1) % 100).padStart(2, '0')}`
 }
 
 function isoDayOffset(days) {

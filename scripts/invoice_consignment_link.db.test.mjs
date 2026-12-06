@@ -686,7 +686,8 @@ async function main() {
   await gatedCase('L42. lines, totals and invoice number format are unchanged by the link', async () => {
     const fresh = await seedGr(agencyA, clientA)
     const r = await issueOk(ownerA, { consignment: fresh })
-    expect(/^INV\/\d{4}-\d{2}\/\d{6}$/.test(r.invoice_number), r.invoice_number)
+    // 20261210030000 (MONEY-1): 'INV/<yy-yy>/<000001>', at most 16 characters (CGST Rule 46(b)).
+    expect(/^INV\/\d{2}-\d{2}\/\d{6}$/.test(r.invoice_number) && r.invoice_number.length <= 16, r.invoice_number)
     const lines = (await su(`SELECT description, amount_paise FROM public.agency_invoice_lines WHERE invoice_id = $1`, [r.invoice_id])).rows
     expect(lines.length === 1 && lines[0].description === 'Freight haulage' && Number(lines[0].amount_paise) === 200000, JSON.stringify(lines))
     expect(Number((await invOf(r.invoice_id)).total_paise) === 236000, 'total differs')
@@ -698,6 +699,13 @@ async function main() {
     expect(n === 1, `overloads after re-apply: ${n}`)
     const g = await suOne(`SELECT has_function_privilege('anon', '${SIG9}', 'EXECUTE') AS anon, has_function_privilege('authenticated', '${SIG9}', 'EXECUTE') AS auth`)
     expect(g.anon === false && g.auth === true, JSON.stringify(g))
+    // The re-applied 20261042 body numbers invoices in the old 18-character form; the Rule 46(b) table guard of
+    // 20261210030000 (MONEY-1) must refuse that rather than let it through.
+    const staleGr = await seedGr(agencyA, clientA)
+    const stale = await raised(() => issue(ownerA, { consignment: staleGr }))
+    expect(stale !== null && /invoice_number_invalid/.test(String(stale.message)), `old 18-character number not refused: ${stale && stale.message}`)
+    // Re-applying the head definition (20261210030000, idempotent) restores issuing.
+    await db.exec(readFileSync(join(MIGRATIONS_DIR, '20261210030000_invoice_number_16_chars.sql'), 'utf8'))
     const fresh = await seedGr(agencyA, clientA)
     expect((await issue(ownerA, { consignment: fresh })).ok === true, 'issue broke after re-apply')
   })

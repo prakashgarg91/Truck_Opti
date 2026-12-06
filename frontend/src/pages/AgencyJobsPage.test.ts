@@ -41,6 +41,8 @@ const h = vi.hoisted(() => ({
     listJobTruckTypes: vi.fn(),
     // Driver directory (../services/agencyPayrollApi)
     listDriverDirectory: vi.fn(),
+    // Trip OTPs (../services/agencyTripCodesApi, OPS-2)
+    getTripCodes: vi.fn(),
     // react-hot-toast
     toastPlain: vi.fn(),
     toastError: vi.fn(),
@@ -75,6 +77,10 @@ vi.mock('../services/agencyPayrollApi', () => ({
     agencyPayrollApi: {
         listDriverDirectory: h.listDriverDirectory,
     },
+}))
+
+vi.mock('../services/agencyTripCodesApi', () => ({
+    getTripCodes: h.getTripCodes,
 }))
 
 vi.mock('../stores/authStore', () => ({
@@ -1107,5 +1113,36 @@ describe('AgencyJobsPage suggest trucks for all', () => {
         })
         expect(q('button[aria-label="Assign Ravi Kumar to SHIP-REF-1"]')).not.toBeNull()
         expect(text()).not.toContain('Sunita Devi')
+    })
+})
+
+describe('AgencyJobsPage driver trip OTPs (OPS-2)', () => {
+    it('an accepted job with a driver and an in-transit job offer the trip OTPs; a pending or unassigned job does not', async () => {
+        h.list.mockResolvedValue([
+            row({ id: 'job-acc', status: 'accepted', driver_id: 'driver-9' }),
+            row({ id: 'job-run', status: 'in_transit', driver_id: 'driver-9' }),
+            row({ id: 'job-pen', status: 'pending' }),
+            row({ id: 'job-open', status: 'accepted', driver_id: null }),
+        ])
+        await mountPage()
+        expect(q('button[aria-controls="trip-codes-job-acc"]')).not.toBeNull()
+        expect(q('button[aria-controls="trip-codes-job-run"]')).not.toBeNull()
+        expect(q('button[aria-controls="trip-codes-job-pen"]')).toBeNull()
+        expect(q('button[aria-controls="trip-codes-job-open"]')).toBeNull()
+        expect(h.getTripCodes).not.toHaveBeenCalled()
+    })
+
+    it('opening the panel loads and shows the pickup and delivery OTPs of that job', async () => {
+        h.getTripCodes.mockResolvedValue({
+            state: 'ready', offerStatus: 'accepted', pickupOtp: '0427', deliveryOtp: '9150',
+            pickupVerified: false, pickupLockedUntil: null, deliveryLockedUntil: null,
+        })
+        h.list.mockResolvedValue([row({ id: 'job-acc', status: 'accepted', driver_id: 'driver-9' })])
+        await mountPage()
+        await click(q('button[aria-controls="trip-codes-job-acc"]') as Element)
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(h.getTripCodes).toHaveBeenCalledWith('job-acc')
+        expect(q('[data-testid="trip-code-pickup"]')?.textContent).toContain('0427')
+        expect(q('[data-testid="trip-code-delivery"]')?.textContent).toContain('9150')
     })
 })

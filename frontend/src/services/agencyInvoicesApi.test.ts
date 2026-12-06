@@ -93,7 +93,7 @@ describe('agencyInvoicesApi', () => {
 
     describe('issueInvoice', () => {
         it('sends the exact RPC arguments with snake_case lines and returns the number', async () => {
-            rpcMock.mockResolvedValue({ data: { ok: true, invoice_id: 'i-1', invoice_number: 'INV/2026-27/000001' }, error: null })
+            rpcMock.mockResolvedValue({ data: { ok: true, invoice_id: 'i-1', invoice_number: 'INV/26-27/000001' }, error: null })
             const result = await agencyInvoicesApi.issueInvoice(issueInput)
             expect(rpcMock).toHaveBeenCalledWith('agency_invoice_issue', {
                 p_client_id: 'c-1',
@@ -105,12 +105,12 @@ describe('agencyInvoicesApi', () => {
                 p_round_off: true,
                 p_idempotency_key: 'k-1',
             })
-            expect(result).toEqual({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/2026-27/000001', replay: false, gst: null })
+            expect(result).toEqual({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/26-27/000001', replay: false, gst: null })
         })
 
         it('returns the GST the server derived and whether it overrode the request', async () => {
             rpcMock.mockResolvedValue({
-                data: { ok: true, invoice_id: 'i-2', invoice_number: 'INV/2026-27/000002', gst_rate_pct: 5, reverse_charge: true, gst_overridden: true },
+                data: { ok: true, invoice_id: 'i-2', invoice_number: 'INV/26-27/000002', gst_rate_pct: 5, reverse_charge: true, gst_overridden: true },
                 error: null,
             })
             const result = await agencyInvoicesApi.issueInvoice(issueInput)
@@ -352,7 +352,7 @@ describe('agencyInvoicesApi consignment link', () => {
     })
 
     it('maps consignment_already_invoiced to a typed refusal carrying the existing invoice', async () => {
-        rpcMock.mockResolvedValue({ data: { ok: false, error: 'consignment_already_invoiced', invoice_id: 'i-9', invoice_number: 'INV/2026-27/000009' }, error: null })
+        rpcMock.mockResolvedValue({ data: { ok: false, error: 'consignment_already_invoiced', invoice_id: 'i-9', invoice_number: 'INV/26-27/000009' }, error: null })
         const result = await agencyInvoicesApi.issueInvoice({ ...issueInput, consignmentId: 'g-1' })
         expect(result).toEqual({
             ok: false,
@@ -360,7 +360,7 @@ describe('agencyInvoicesApi consignment link', () => {
             message: ISSUE_ERROR_MESSAGES.consignment_already_invoiced,
             problems: [],
             invoiceId: 'i-9',
-            invoiceNumber: 'INV/2026-27/000009',
+            invoiceNumber: 'INV/26-27/000009',
         })
     })
 

@@ -28,6 +28,8 @@ import { rankTrucks } from '../lib/truckSelection/scoreTrucks'
 import { candidateFromAssignableTruck, orderFromJob } from '../lib/truckSelection/candidates'
 import { autoPlan } from '../lib/truckSelection/autoPlan'
 import { busyTruckIds } from '../lib/truckSelection/busyTrucks'
+import TripCodesPanel from '../components/agencyJobs/TripCodesPanel'
+import { useAgencyAccess } from '../hooks/useAgencyAccess'
 
 type JobFilter = 'all' | 'in_transit' | 'pending' | 'accepted' | 'delivered' | 'cancelled'
 
@@ -162,6 +164,8 @@ export default function AgencyJobsPage() {
   }, [])
 
   const { user } = useAuthStore()
+  // OPS-2: only the owner or a dispatcher may read the driver's trip OTPs (the server checks the same).
+  const canSeeTripCodes = useAgencyAccess().hasScope(['dispatcher'])
   const [jobs, setJobs] = useState<AgencyJob[]>([])
   const [filter, setFilter] = useState<JobFilter>('all')
   const [loading, setLoading] = useState(true)
@@ -929,6 +933,11 @@ export default function AgencyJobsPage() {
                   Confirm Delivery
                 </button>
               </div>
+            )}
+
+            {/* OPS-2: the driver's pickup / delivery OTPs, for the owner or a dispatcher, once a driver has the job */}
+            {canSeeTripCodes && job.driver_id && (job.status === 'accepted' || job.status === 'in_transit') && (
+              <TripCodesPanel jobId={job.id} />
             )}
           </div>
         )
