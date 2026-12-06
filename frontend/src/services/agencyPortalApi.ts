@@ -538,6 +538,14 @@ export const agencyDashboardApi = {
     },
 }
 
+/** OPS-8: the latest driver offer of one agency job. */
+export interface JobOfferState {
+    driverId: string | null
+    /** pending, accepted, declined, expired, cancelled, pickup_arrived, in_transit, delivery_arrived, delivered */
+    status: string
+    expiresAt: string | null
+}
+
 // ============= JOBS API =============
 export const agencyJobsApi = {
     async list(): Promise<AgencyJob[]> {
@@ -599,6 +607,47 @@ export const agencyJobsApi = {
             'The truck could not be held',
             JOB_HOLD_TRUCK_REFUSALS
         )
+    },
+
+    /**
+     * OPS-8: the latest driver offer of each job (waiting, accepted, declined, expired, cancelled, on the road),
+     * read through agency_job_offer_states. Keyed by job id. No trip code is returned. A refusal keeps its
+     * controlled text; anything else reads 'Failed to load driver offers'.
+     */
+    async getOfferStates(): Promise<Record<string, JobOfferState>> {
+        try {
+            const client = supabase as unknown as {
+                rpc: (name: string) => Promise<{ data: unknown; error: { message?: unknown } | null }>
+            }
+            const { data, error } = await client.rpc('agency_job_offer_states')
+            if (error) {
+                const message = error.message
+                if (typeof message === 'string' && PORTAL_COMMAND_EXCEPTION_MESSAGES.has(message)) {
+                    throw new UserFacingError(message)
+                }
+                reportFunctionFailure('agency_job_offer_states', error)
+                throw new UserFacingError('Failed to load driver offers')
+            }
+            const envelope = (Array.isArray(data) ? data[0] : data) as { ok?: unknown; offers?: unknown } | null
+            if (!envelope || envelope.ok !== true || !Array.isArray(envelope.offers)) {
+                reportFunctionFailure('agency_job_offer_states', new Error('unexpected offer states envelope'))
+                throw new UserFacingError('Failed to load driver offers')
+            }
+            const states: Record<string, JobOfferState> = {}
+            for (const raw of envelope.offers as Array<Record<string, unknown>>) {
+                if (!raw || typeof raw.job_id !== 'string' || typeof raw.status !== 'string') continue
+                states[raw.job_id] = {
+                    driverId: typeof raw.driver_id === 'string' ? raw.driver_id : null,
+                    status: raw.status,
+                    expiresAt: typeof raw.expires_at === 'string' ? raw.expires_at : null,
+                }
+            }
+            return states
+        } catch (e) {
+            if (e instanceof UserFacingError) throw e
+            reportFunctionFailure('agency_job_offer_states', e)
+            throw new UserFacingError('Failed to load driver offers')
+        }
     },
 
     async getAssignableDrivers(): Promise<AgencyDriverAssignmentRow[]> {

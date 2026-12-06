@@ -665,6 +665,46 @@ describe('agencyPortalApi', () => {
         })
     })
 
+    describe('agencyJobsApi.getOfferStates (OPS-8: driver offer status per job)', () => {
+        it('reads agency_job_offer_states and keys the latest offer by job', async () => {
+            rpcMock.mockResolvedValue({
+                data: {
+                    ok: true,
+                    offers: [
+                        { job_id: 'job_1', offer_id: 'o1', driver_id: 'd1', status: 'pending', offered_at: '2026-11-06T08:00:00Z',
+                            expires_at: '2026-11-07T08:00:00Z', responded_at: null },
+                        { job_id: 'job_2', offer_id: 'o2', driver_id: 'd2', status: 'accepted', offered_at: '2026-11-05T08:00:00Z',
+                            expires_at: '2026-11-06T08:00:00Z', responded_at: '2026-11-05T09:00:00Z' },
+                        { job_id: 7, status: 'pending' },
+                    ],
+                },
+                error: null,
+            })
+
+            const result = await agencyJobsApi.getOfferStates()
+
+            expect(rpcMock).toHaveBeenCalledWith('agency_job_offer_states')
+            expect(invokeMock).not.toHaveBeenCalled()
+            expect(result).toEqual({
+                job_1: { driverId: 'd1', status: 'pending', expiresAt: '2026-11-07T08:00:00Z' },
+                job_2: { driverId: 'd2', status: 'accepted', expiresAt: '2026-11-06T08:00:00Z' },
+            })
+        })
+
+        it('throws a plain message on a database failure', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'boom' } })
+
+            await expect(agencyJobsApi.getOfferStates()).rejects.toBeInstanceOf(UserFacingError)
+            await expect(agencyJobsApi.getOfferStates()).rejects.toThrow('Failed to load driver offers')
+        })
+
+        it('keeps a controlled refusal text', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Agency approval is required.' } })
+
+            await expect(agencyJobsApi.getOfferStates()).rejects.toThrow('Agency approval is required.')
+        })
+    })
+
     describe('agencyFleetApi.list', () => {
         it('returns empty array when no trucks exist', async () => {
             invokeMock.mockResolvedValue({

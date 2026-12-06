@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
     holdTruck: vi.fn(),
     getAssignableDrivers: vi.fn(),
     getDriverLatestLocation: vi.fn(),
+    getOfferStates: vi.fn(),
     // Direct RLS client (../services/agencySupabaseApi)
     listAuthorizations: vi.fn(),
     createJob: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock('../services/agencyPortalApi', () => ({
         holdTruck: h.holdTruck,
         getAssignableDrivers: h.getAssignableDrivers,
         getDriverLatestLocation: h.getDriverLatestLocation,
+        getOfferStates: h.getOfferStates,
     },
 }))
 
@@ -197,6 +199,7 @@ beforeEach(() => {
     h.holdTruck.mockResolvedValue(undefined)
     h.getAssignableDrivers.mockResolvedValue([])
     h.getDriverLatestLocation.mockResolvedValue(null)
+    h.getOfferStates.mockResolvedValue({})
     h.createJob.mockResolvedValue({ job: null, alreadyExists: false })
     h.listJobTruckTypes.mockResolvedValue({})
     h.listDriverDirectory.mockResolvedValue([])
@@ -1155,5 +1158,101 @@ describe('AgencyJobsPage driver trip OTPs (OPS-2)', () => {
         expect(h.getTripCodes).toHaveBeenCalledWith('job-acc')
         expect(q('[data-testid="trip-code-pickup"]')?.textContent).toContain('0427')
         expect(q('[data-testid="trip-code-delivery"]')?.textContent).toContain('9150')
+    })
+})
+
+describe('AgencyJobsPage driver offer status, Change driver and Cancel job (OPS-8)', () => {
+    const LATER = '2026-11-07T09:00:00Z'
+    const EARLIER = '2026-11-06T08:00:00Z'
+    const assigned = () => row({ id: 'job-x', status: 'accepted', driver_id: 'driver-1' })
+
+    it('a waiting offer shows that the driver has not accepted yet, with Change driver and Cancel job', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'pending', expiresAt: LATER } })
+        await mountPage()
+        expect(h.getOfferStates).toHaveBeenCalledTimes(1)
+        expect(text()).toContain('Waiting for the driver to accept')
+        expect(buttons(/^Change driver$/)).toHaveLength(1)
+        expect(buttons(/^Cancel job$/)).toHaveLength(1)
+    })
+
+    it('an accepted offer says so and offers Cancel job but not Change driver', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'accepted', expiresAt: EARLIER } })
+        await mountPage()
+        expect(text()).toContain('Driver accepted')
+        expect(buttons(/^Change driver$/)).toHaveLength(0)
+        expect(buttons(/^Cancel job$/)).toHaveLength(1)
+    })
+
+    it('an offer past its time says the driver did not answer', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'pending', expiresAt: EARLIER } })
+        await mountPage()
+        expect(text()).toContain('The driver did not answer in time')
+        expect(buttons(/^Change driver$/)).toHaveLength(1)
+    })
+
+    it('a job whose last driver declined says so above Assign Driver', async () => {
+        h.list.mockResolvedValue([row({ id: 'job-x', status: 'accepted', driver_id: null })])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'declined', expiresAt: LATER } })
+        await mountPage()
+        expect(text()).toContain('The last driver declined')
+        expect(buttons(/^Assign Driver$/)).toHaveLength(1)
+    })
+
+    it('Change driver opens the driver list and assigns the new driver to the same job', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'pending', expiresAt: LATER } })
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_MEENA])
+        await mountPage()
+        await click(buttons(/^Change driver$/)[0])
+        await click(buttons(/Meena Singh/)[0])
+        expect(h.assignDriver).toHaveBeenCalledWith('job-x', 'driver-2')
+        expect(h.getOfferStates).toHaveBeenCalledTimes(2)
+    })
+
+    it('Cancel job asks first; Keep job does nothing, and confirming cancels the job and reloads', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'accepted', expiresAt: EARLIER } })
+        await mountPage()
+        await click(buttons(/^Cancel job$/)[0])
+        expect(text()).toContain("Cancel this job? The driver's trip offer is withdrawn.")
+        await click(buttons(/^Keep job$/)[0])
+        expect(h.updateStatus).not.toHaveBeenCalled()
+        expect(text()).not.toContain('Cancel this job?')
+        await click(buttons(/^Cancel job$/)[0])
+        await click(buttons(/^Yes, cancel job$/)[0])
+        expect(h.updateStatus).toHaveBeenCalledWith('job-x', 'cancelled')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Job cancelled')
+        expect(h.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('a refused cancel shows the server reason', async () => {
+        const { UserFacingError } = await import('../utils/userFacingError')
+        h.updateStatus.mockRejectedValueOnce(new UserFacingError('The driver has already reached pickup or is on the road, so this job cannot be cancelled here.'))
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'accepted', expiresAt: EARLIER } })
+        await mountPage()
+        await click(buttons(/^Cancel job$/)[0])
+        await click(buttons(/^Yes, cancel job$/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('The driver has already reached pickup or is on the road, so this job cannot be cancelled here.')
+    })
+
+    it('without dispatch rights both actions are disabled', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockResolvedValue({ 'job-x': { driverId: 'driver-1', status: 'pending', expiresAt: LATER } })
+        await mountPage(gateFor('expired'))
+        expect((buttons(/^Change driver$/)[0] as HTMLButtonElement).disabled).toBe(true)
+        expect((buttons(/^Cancel job$/)[0] as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('a failed offer read keeps the card: driver name, no status line', async () => {
+        h.list.mockResolvedValue([assigned()])
+        h.getOfferStates.mockRejectedValue(new Error('down'))
+        await mountPage()
+        expect(text()).toContain('Assigned: Driver assigned')
+        expect(text()).not.toContain('Waiting for the driver')
+        expect(text()).not.toContain('Driver accepted')
     })
 })
