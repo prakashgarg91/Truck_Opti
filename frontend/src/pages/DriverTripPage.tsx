@@ -928,7 +928,7 @@ export default function DriverTripPage() {
                 <span className="font-semibold text-amber-800 dark:text-amber-300">Enter Pickup OTP</span>
               </div>
               <p id="pickup-otp-hint" className="text-sm text-amber-700 dark:text-amber-400">
-                Ask the sender for the 4-digit OTP shown in their TruckOpti app.
+                Ask the sender for the 4-digit OTP shown in their TruckOpti app. On your agency&apos;s own loads, your dispatcher gives you this OTP.
               </p>
             </div>
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm">
@@ -1139,7 +1139,7 @@ export default function DriverTripPage() {
                 <span className="font-semibold text-amber-800 dark:text-amber-300">Enter Delivery OTP</span>
               </div>
               <p id="delivery-otp-hint" className="text-sm text-amber-700 dark:text-amber-400">
-                Ask the recipient for the 4-digit OTP shown in their TruckOpti app to confirm delivery.
+                Ask the recipient for the 4-digit OTP shown in their TruckOpti app to confirm delivery. On your agency&apos;s own loads, your dispatcher gives you this OTP. This is not the receiver&apos;s LR delivery code from the tracking link: that code goes in the Delivery proof section above.
               </p>
             </div>
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm">

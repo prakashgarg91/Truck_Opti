@@ -3079,6 +3079,9 @@ isOneToOne: false
 "agency_consignment_pod_photo_register":
 { Args: { "p_consignment_id": string,"p_content_type": string,"p_size_bytes": number,"p_storage_path": string }; Returns: Json
                            },
+"agency_job_trip_otps":
+{ Args: { "p_job_id": string }; Returns: Json
+                           },
 "agency_vehicle_set_payload":
 { Args: { "p_expected_version": number,"p_payload_kg": number,"p_vehicle_id": string }; Returns: Json
                            },
