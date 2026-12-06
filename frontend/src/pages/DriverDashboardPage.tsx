@@ -10,6 +10,7 @@ import { SUPPORT_EMAIL } from '../config/support'
 import { useAuthStore } from '../stores/authStore'
 import { useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../utils/formatters'
+import { FREIGHT_PENDING_LABEL, formatFreight, freightAmount } from '../lib/freight'
 import { indiaCalendarDate } from '../lib/indiaDate'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
@@ -607,7 +608,7 @@ export default function DriverDashboardPage() {
                       <span>{incomingJob.shipments.total_weight} kg</span>
                     </>
                   )}
-                  {incomingJob.shipments.estimated_cost > 0 && (
+                  {freightAmount(incomingJob.shipments.estimated_cost) !== null ? (
                     <>
                       <span className="mx-1">•</span>
                       <Wallet size={14} />
@@ -615,6 +616,12 @@ export default function DriverDashboardPage() {
                         {formatCurrency(incomingJob.shipments.estimated_cost)}
                       </span>
                       <span className="text-xs text-slate-600 dark:text-slate-400"> est.</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="mx-1">•</span>
+                      <Wallet size={14} />
+                      <span>{FREIGHT_PENDING_LABEL}</span>
                     </>
                   )}
                 </div>
@@ -809,7 +816,7 @@ export default function DriverDashboardPage() {
                     </p>
                   </div>
                   <span className="text-sm font-bold text-green-600">
-                    {formatCurrency(trip.estimated_fare)}
+                    {formatFreight(trip.estimated_fare, formatCurrency)}
                   </span>
                 </div>
               ))}

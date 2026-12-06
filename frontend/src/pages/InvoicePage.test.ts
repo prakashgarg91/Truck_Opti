@@ -66,6 +66,16 @@ describe('InvoicePage', () => {
         expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy()
     })
 
+    it('does not issue a ₹0 or goods-value invoice before the freight is confirmed (BOOK-2)', async () => {
+        api.getById.mockResolvedValue({ ...SHIPMENT, estimated_cost: null, estimated_value: 50000 })
+        renderAt('/invoice/SHP-1')
+
+        expect(await screen.findByText(/Price on confirmation/)).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Print' })).toBeNull()
+        expect(document.body.textContent).not.toContain('₹')
+        expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy()
+    })
+
     it('renders the invoice with a named Print control and the invoice title', async () => {
         api.getById.mockResolvedValue(SHIPMENT)
         renderAt('/invoice/SHP-1')

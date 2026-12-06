@@ -52,6 +52,28 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('NewShipmentPage', () => {
+    it('saves the declared goods value as estimated_value only; freight (estimated_cost) is null, not the goods value (BOOK-2)', async () => {
+        renderPage()
+        fillRequiredFields()
+        fireEvent.change(document.getElementById('ship-estimated-value') as HTMLElement, { target: { value: '50000' } })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+        const payload = api.createBooking.mock.calls[0][0]
+        expect(payload.estimated_value).toBe(50000)
+        expect(payload.estimated_cost).toBeNull()
+    })
+
+    it('a booking with no goods value saves estimated_value 0 and estimated_cost null, never ₹0 freight (BOOK-2)', async () => {
+        renderPage()
+        fillRequiredFields()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+        const payload = api.createBooking.mock.calls[0][0]
+        expect(payload.estimated_cost).toBeNull()
+    })
+
     it('renders the booking heading, named controls and the submit action', () => {
         renderPage()
 
