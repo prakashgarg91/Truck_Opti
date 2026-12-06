@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   User, Truck, CreditCard, CheckCircle2,
   ChevronRight, ChevronLeft, FileText, ArrowLeft, Upload, X
@@ -10,7 +10,7 @@ import { validateUploadFile, type KycDocKind } from '../services/driverKycDocume
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
-import { storeAuthReturnTo } from '../utils/authReturnTo'
+import { buildAuthReturnTo, consumeAuthReturnTo, peekAuthReturnTo, storeAuthReturnTo, type AuthRouteState } from '../utils/authReturnTo'
 import { useVehicleTypes } from '../lib/vehicleLabels'
 import { normaliseIndianPhone } from '../lib/whatsappLink'
 import { isProfileAlreadyExistsError } from '../utils/profileAlreadyExists'
@@ -64,7 +64,11 @@ export default function DriverRegisterPage() {
   }, [])
 
   const navigate = useNavigate()
+  const location = useLocation()
   const { user, updateUser } = useAuthStore()
+  // AUTH-11: a driver sent here from an agency invitation gets a way back to it.
+  const inviteReturnTo = [buildAuthReturnTo(location.state as AuthRouteState), peekAuthReturnTo()]
+    .find((path): path is string => Boolean(path && path.startsWith('/invite/'))) ?? null
   // AUTH-7: the driver journey reads in Hindi when the driver picks it.
   const { t, language } = useLanguageStore()
   const docLabel = (doc: DocField) => (language === 'hi' ? DOC_LABEL_HI[doc] : DOC_LABEL[doc])
@@ -239,8 +243,19 @@ export default function DriverRegisterPage() {
             onClick={() => navigate('/driver/dashboard')}
             className="w-full py-3 bg-primary-600 text-white rounded-2xl font-semibold hover:bg-primary-700 transition-colors"
           >
-            Open Driver Portal
+            {t('Open Driver Portal', 'ड्राइवर पोर्टल खोलें')}
           </button>
+          {inviteReturnTo && (
+            <button
+              onClick={() => {
+                consumeAuthReturnTo()
+                navigate(inviteReturnTo)
+              }}
+              className="mt-3 w-full py-3 border border-primary-200 text-primary-700 dark:text-primary-300 rounded-2xl font-semibold hover:bg-primary-50 dark:hover:bg-slate-700 transition-colors"
+            >
+              {t('Back to your invitation', 'अपने निमंत्रण पर वापस जाएं')}
+            </button>
+          )}
         </div>
       </div>
     )
@@ -289,8 +304,19 @@ export default function DriverRegisterPage() {
             onClick={() => navigate('/driver/dashboard')}
             className="w-full py-3 bg-primary-600 text-white rounded-2xl font-semibold hover:bg-primary-700 transition-colors"
           >
-            Open Driver Portal
+            {t('Open Driver Portal', 'ड्राइवर पोर्टल खोलें')}
           </button>
+          {inviteReturnTo && (
+            <button
+              onClick={() => {
+                consumeAuthReturnTo()
+                navigate(inviteReturnTo)
+              }}
+              className="mt-3 w-full py-3 border border-primary-200 text-primary-700 dark:text-primary-300 rounded-2xl font-semibold hover:bg-primary-50 dark:hover:bg-slate-700 transition-colors"
+            >
+              {t('Back to your invitation', 'अपने निमंत्रण पर वापस जाएं')}
+            </button>
+          )}
         </div>
       </div>
     )

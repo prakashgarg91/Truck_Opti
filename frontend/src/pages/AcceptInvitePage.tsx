@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CheckCircle2, MailWarning, RefreshCw } from 'lucide-react'
 import { agencyInvitesApi, INVITE_FAILURE_MESSAGES, type InviteFailureCode, type InviteOutcome } from '../services/agencyInvitesApi'
 import { useAuthStore } from '../stores/authStore'
 import { logger } from '../utils/logger'
+import { storeAuthReturnTo } from '../utils/authReturnTo'
 
 // /invite/:token. The route is wrapped in ProtectedRoute, so a signed-out visitor is sent to
 // /login with the return path and comes back here. One accept call per visit (no automatic retry:
@@ -39,7 +40,25 @@ const SCOPE_LABELS: Record<string, string> = {
 export default function AcceptInvitePage() {
   const { token = '' } = useParams<{ token: string }>()
   const [outcome, setOutcome] = useState<InviteOutcome | null>(null)
+  const [signOutError, setSignOutError] = useState(false)
   const started = useRef(false)
+  const navigate = useNavigate()
+  const invitePath = `/invite/${token}`
+
+  // AUTH-11: the invite is for another account. Sign this one out and come back to the invite
+  // after the right account signs in. Stay here and say so if sign-out fails.
+  const switchAccount = async () => {
+    setSignOutError(false)
+    try {
+      await useAuthStore.getState().logout()
+    } catch (err) {
+      logger.error('[AcceptInvitePage] sign out for account switch failed', err)
+      setSignOutError(true)
+      return
+    }
+    storeAuthReturnTo(invitePath)
+    navigate('/login', { replace: true, state: { from: { pathname: invitePath } } })
+  }
 
   useEffect(() => {
     document.title = 'Accept invitation - TruckOpti'
@@ -127,6 +146,7 @@ export default function AcceptInvitePage() {
 
   const retryable = outcome.code === 'unavailable'
   const needsDriverRegistration = outcome.code === 'driver_profile_required'
+  const wrongAccount = outcome.code === 'wrong_account'
   return (
     <main className="mx-auto max-w-md p-6" data-testid="invite-failed" data-code={outcome.code}>
       <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center">
@@ -142,12 +162,29 @@ export default function AcceptInvitePage() {
             Try again
           </button>
         ) : (
-          <Link
-            to={needsDriverRegistration ? '/driver/register' : '/'}
-            className={`mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white ${FOCUS_RING}`}
-          >
-            {needsDriverRegistration ? 'Register as a driver' : 'Go to my account'}
-          </Link>
+          <div className="mt-4 flex flex-col items-center gap-2">
+            {wrongAccount && (
+              <button
+                type="button"
+                onClick={() => void switchAccount()}
+                className={`min-h-[44px] rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white ${FOCUS_RING}`}
+              >
+                Sign out and switch account
+              </button>
+            )}
+            {signOutError && (
+              <p className="text-sm text-red-700">Could not sign out. Check your connection and try again.</p>
+            )}
+            <Link
+              to={needsDriverRegistration ? '/driver/register' : '/'}
+              // AUTH-11: a driver who registers from the invite is offered the way back to it.
+              state={needsDriverRegistration ? { from: { pathname: invitePath } } : undefined}
+              onClick={needsDriverRegistration ? () => storeAuthReturnTo(invitePath) : undefined}
+              className={`inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-semibold ${wrongAccount ? 'border border-indigo-200 bg-white text-indigo-700' : 'bg-indigo-600 text-white'} ${FOCUS_RING}`}
+            >
+              {needsDriverRegistration ? 'Register as a driver' : 'Go to my account'}
+            </Link>
+          </div>
         )}
       </div>
     </main>

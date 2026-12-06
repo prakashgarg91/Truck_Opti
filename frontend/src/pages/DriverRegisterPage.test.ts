@@ -78,7 +78,7 @@ function LocationProbe() {
 let root: Root | null = null
 let container: HTMLElement | null = null
 
-async function mountPage(): Promise<HTMLElement> {
+async function mountPage(entry: string | { pathname: string; state: unknown } = '/driver/register'): Promise<HTMLElement> {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -86,7 +86,7 @@ async function mountPage(): Promise<HTMLElement> {
         root!.render(
             createElement(
                 MemoryRouter,
-                { initialEntries: ['/driver/register'] },
+                { initialEntries: [entry] },
                 createElement(LocationProbe),
                 createElement(DriverRegisterPage),
             ),
@@ -717,5 +717,46 @@ describe('DriverRegisterPage field checks (AUTH-13)', () => {
         await type(f.upi(), 'ravi.kumar@okicici')
         await click(nextButton())
         expect(h.register).toHaveBeenCalledTimes(1)
+    })
+})
+
+// AUTH-11: a driver who came from an agency invitation is offered the way back to it.
+describe('DriverRegisterPage from an invitation (AUTH-11)', () => {
+    const INVITE = '/invite/' + 'b'.repeat(64)
+    beforeEach(() => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
+        h.register.mockResolvedValue(undefined)
+        locations.length = 0
+        useLanguageStore.setState({ language: 'en' })
+    })
+
+    it('the confirmation offers Back to your invitation, which uses up the saved path', async () => {
+        sessionStorage.setItem(RETURN_TO_KEY, INVITE)
+        await mountPage({ pathname: '/driver/register', state: { from: { pathname: INVITE } } })
+        await completeStep1()
+        await click(nextButton())
+        await type(vehicleSelect(), 'tata_407')
+        await click(nextButton())
+        await type(f.bank(), '123456789012')
+        await type(f.ifsc(), 'SBIN0001234')
+        await click(nextButton())
+        expect(text()).toContain('Application Submitted!')
+        const back = buttons(/Back to your invitation/)
+        expect(back.length).toBe(1)
+        await click(back[0])
+        expect(locations[locations.length - 1]).toBe(INVITE)
+        expect(sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
+    })
+
+    it('an already-registered driver from an invite also gets the way back', async () => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'driver' }
+        await mountPage({ pathname: '/driver/register', state: { from: { pathname: INVITE } } })
+        expect(text()).toContain('You are already registered as a driver')
+        expect(buttons(/Back to your invitation/).length).toBe(1)
+    })
+
+    it('without an invitation there is no such button, and an unsafe or non-invite path is ignored', async () => {
+        await mountPage({ pathname: '/driver/register', state: { from: { pathname: '//evil.example' } } })
+        expect(buttons(/Back to your invitation/).length).toBe(0)
     })
 })
