@@ -36,7 +36,11 @@ export interface FleetTruck {
 export interface BillingSummary {
     thisMonth: number
     pending: number
+    /** Delivered fare total (old key, kept for compatibility); same value as deliveredValue. */
     totalPaid: number
+    deliveredValue?: number
+    /** Cash recorded against freight invoices, in paise. */
+    receivedPaise?: number
     gstDue: number
 }
 
