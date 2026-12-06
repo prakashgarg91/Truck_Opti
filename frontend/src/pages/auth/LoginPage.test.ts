@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
     signInWithEmail: vi.fn(async () => undefined),
     signInWithPhone: vi.fn(async () => undefined),
     signInWithEmailPassword: vi.fn(async () => ({ session: null })),
+    signInWithGoogle: vi.fn(async () => null),
     caps: null as unknown as Record<string, unknown>,
 }))
 
@@ -37,6 +38,7 @@ vi.mock('../../services/supabaseApi', () => ({
         signInWithEmail: h.signInWithEmail,
         signInWithPhone: h.signInWithPhone,
         signInWithEmailPassword: h.signInWithEmailPassword,
+        signInWithGoogle: h.signInWithGoogle,
     },
 }))
 
@@ -69,7 +71,8 @@ function capabilities(toggles: MethodToggles = {}) {
 
 const Landed = () => {
     const location = useLocation()
-    return createElement('div', { id: 'landed' }, `landed=${location.pathname}`)
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+    return createElement('div', { id: 'landed' }, `landed=${location.pathname}${from ? ` from=${from}` : ''}`)
 }
 
 async function freshPage() {
@@ -78,7 +81,7 @@ async function freshPage() {
     return mod.default as ComponentType
 }
 
-function renderPage(Page: ComponentType, initialEntry = '/login') {
+function renderPage(Page: ComponentType, initialEntry: string | { pathname: string; search?: string; state?: unknown } = '/login') {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root: Root = createRoot(container)
@@ -142,6 +145,9 @@ beforeEach(() => {
     h.signInWithEmailPassword.mockReset()
     h.signInWithEmailPassword.mockResolvedValue({ session: null })
     document.title = ''
+    h.signInWithGoogle.mockReset()
+    h.signInWithGoogle.mockResolvedValue(null)
+    window.sessionStorage.clear()
 })
 
 describe('LoginPage method availability matrix (TO-123)', () => {
@@ -418,6 +424,164 @@ describe('LoginPage password visibility toggle (a11y audit item 1)', () => {
         expect(toggle().getAttribute('aria-label')).toBe('Show password')
         expect(toggle().getAttribute('aria-pressed')).toBe('true')
         expect(passwordInput.getAttribute('type')).toBe('text')
+        root.unmount()
+    })
+})
+
+// AUTH-2: the driver and agency register pages open /login?mode=... with the return path as
+// router state. The login page saves that path and hands it on to every sign-in method, so the
+// new driver or agency owner comes back to the registration form. A path saved by an earlier
+// visit is cleared when /login opens with no state, so a later plain Login is not relabelled
+// and does not land on a register page.
+describe('LoginPage return path from a register page (AUTH-2)', () => {
+    const RETURN_TO_KEY = 'truckopti-auth-return-to'
+    const fromDriverRegister = { pathname: '/login', search: '?mode=driver', state: { from: { pathname: '/driver/register' } } }
+    const fromAgencyRegister = { pathname: '/login', search: '?mode=agency', state: { from: { pathname: '/agency/register' } } }
+
+    it('saves the path from router state', async () => {
+        h.caps = capabilities({ google: true })
+        const Page = await freshPage()
+        const { root } = renderPage(Page, fromDriverRegister)
+        await flush()
+        expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/driver/register')
+        root.unmount()
+    })
+
+    it('passes the path from router state to Google sign-in', async () => {
+        h.caps = capabilities({ google: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, fromAgencyRegister)
+        await flush()
+        await click(container, 'Continue with Google')
+        await flush()
+        expect(h.signInWithGoogle).toHaveBeenCalledWith('/agency/register')
+        root.unmount()
+    })
+
+    it('keeps the path through a password sign-in so the callback can use it', async () => {
+        h.caps = capabilities({ password: true })
+        h.signInWithEmailPassword.mockResolvedValue({ session: {} } as never)
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, fromDriverRegister)
+        await flush()
+        setInputValue(container, 'input[autocomplete="username"]', 'driver@example.com')
+        setInputValue(container, 'input[autocomplete="current-password"]', 'correct-horse-battery')
+        await click(container, 'Sign In with Password')
+        await flush()
+        expect(container.textContent).toContain('landed=/auth/callback')
+        expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/driver/register')
+        root.unmount()
+    })
+
+    it('a plain Login with a stale saved path clears it and shows the normal login', async () => {
+        h.caps = capabilities({ google: true })
+        window.sessionStorage.setItem(RETURN_TO_KEY, '/driver/register')
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, '/login')
+        await flush()
+        expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
+        expect(container.textContent).toContain('Welcome Back')
+        expect(container.textContent).not.toContain('Driver Login')
+        await click(container, 'Continue with Google')
+        await flush()
+        expect(h.signInWithGoogle).not.toHaveBeenCalledWith('/driver/register')
+        root.unmount()
+    })
+
+    it('a stale unsafe saved path is never used', async () => {
+        h.caps = capabilities({ google: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, { pathname: '/login', state: { from: { pathname: '//evil.example' } } })
+        await flush()
+        expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
+        expect(container.textContent).toContain('Welcome Back')
+        root.unmount()
+    })
+})
+
+// AUTH-6: a signed-in user who reaches /login (a slow callback, a Login link) is sent on to the
+// saved return path or their role home instead of being left on the sign-in form.
+describe('LoginPage sends a signed-in user on (AUTH-6)', () => {
+    async function pageWithAuth(state: Record<string, unknown>) {
+        h.caps = capabilities({ google: true })
+        const Page = await freshPage()
+        const { useAuthStore } = await import('../../stores/authStore')
+        useAuthStore.setState(state as never)
+        return Page
+    }
+    const cloudUser = (role: string) => ({
+        user: { id: 'u-1', email: 'a@b.c', name: null, phone: null, phone_verified: false, google_linked: true, profile_picture: null, role },
+        isAuthenticated: true,
+        isLoading: false,
+        authMode: 'supabase',
+    })
+
+    it('a signed-in driver on /login goes to the driver home', async () => {
+        const Page = await pageWithAuth(cloudUser('driver'))
+        const { container, root } = renderPage(Page, '/login')
+        await flush()
+        expect(container.textContent).toContain('landed=/driver/dashboard')
+        root.unmount()
+    })
+
+    it('a signed-in user with a return path goes there and the path is used up', async () => {
+        const Page = await pageWithAuth(cloudUser('user'))
+        const { container, root } = renderPage(Page, { pathname: '/login', search: '?mode=driver', state: { from: { pathname: '/driver/register' } } })
+        await flush()
+        expect(container.textContent).toContain('landed=/driver/register')
+        expect(window.sessionStorage.getItem('truckopti-auth-return-to')).toBeNull()
+        root.unmount()
+    })
+
+    it('stays on the form while the auth state is still loading', async () => {
+        const Page = await pageWithAuth({ ...cloudUser('driver'), isLoading: true })
+        const { container, root } = renderPage(Page, '/login')
+        await flush()
+        expect(container.textContent).not.toContain('landed=')
+        root.unmount()
+    })
+})
+
+// AUTH-7: the driver login can be read in Hindi and offers the language switch.
+describe('LoginPage driver surface in Hindi', () => {
+    it('driver mode shows the switch and Hindi title, subtitle and register link', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        const Page = await freshPage()
+        const { useLanguageStore } = await import('../../stores/languageStore')
+        const { container, root } = renderPage(Page, '/login?mode=driver')
+        await flush()
+        const toggle = container.querySelector('[data-testid="language-toggle"]') as HTMLButtonElement
+        expect(toggle).not.toBeNull()
+        await act(async () => { toggle.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+        expect(useLanguageStore.getState().language).toBe('hi')
+        expect(container.textContent).toContain('ड्राइवर लॉग इन')
+        expect(container.textContent).toContain('ड्राइवर के रूप में जुड़ना है?')
+        expect(container.textContent).toContain('ड्राइवर पंजीकरण')
+        useLanguageStore.setState({ language: 'en' })
+        root.unmount()
+    })
+
+    it('the office surface has no language switch', async () => {
+        h.caps = capabilities({ password: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, '/login?mode=office')
+        await flush()
+        expect(container.querySelector('[data-testid="language-toggle"]')).toBeNull()
+        root.unmount()
+    })
+})
+
+// AUTH-10: the return path survives the trip from login to signup and to the OTP screen.
+describe('LoginPage keeps the return path (AUTH-10)', () => {
+    it('Create Account carries the invite path to signup', async () => {
+        h.caps = capabilities({ email: true, google: true })
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, { pathname: '/login', state: { from: { pathname: '/invite/abc' } } })
+        await flush()
+        const link = [...container.querySelectorAll('a')].find((a) => a.textContent?.includes('Create Account')) as HTMLAnchorElement
+        expect(link).toBeTruthy()
+        await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+        expect(container.textContent).toContain('landed=/signup from=/invite/abc')
         root.unmount()
     })
 })

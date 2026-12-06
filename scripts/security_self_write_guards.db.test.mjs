@@ -187,6 +187,8 @@ const DRIVER_A = '00000000-0000-4000-a000-0000000000d1'
 const DRIVER_B = '00000000-0000-4000-a000-0000000000d2'
 const NEW_DRIVER = '00000000-0000-4000-a000-0000000000d3'
 const NEW_DRIVER_ROW = '00000000-0000-4000-a000-0000000000e3'
+// AUTH-3 (20261211010000): one driver row per account, so the admin-created row needs its own account.
+const ADMIN_CREATED = '00000000-0000-4000-a000-0000000000d4'
 const DRIVER_A_ROW = '00000000-0000-4000-a000-0000000000e1'
 const DRIVER_B_ROW = '00000000-0000-4000-a000-0000000000e2'
 
@@ -196,6 +198,7 @@ async function seedFixtures() {
     [DRIVER_A, 'driver-a@invalid.test'],
     [DRIVER_B, 'driver-b@invalid.test'],
     [NEW_DRIVER, 'driver-new@invalid.test'],
+    [ADMIN_CREATED, 'driver-admin-created@invalid.test'],
   ]) {
     await su(`INSERT INTO auth.users (id, email) VALUES ($1, $2)`, [id, email])
   }
@@ -332,7 +335,7 @@ await testCase('D11 admin inserts a driver row already approved — ok', async (
     ADMIN,
     `INSERT INTO public.drivers (user_id, full_name, phone, pan_number, vehicle_type, status, approved_by, approved_at)
      VALUES ($1, 'Admin Created', '9000000005', 'ABCDE1234F', 'tata_407', 'approved', $2, now())`,
-    [DRIVER_B, ADMIN]
+    [ADMIN_CREATED, ADMIN]
   )
 })
 

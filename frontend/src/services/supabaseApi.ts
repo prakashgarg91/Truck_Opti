@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { parseRedispatchReply, type RedispatchResult } from '../lib/redispatch'
 import { createNativeAuthDeps, isNativeApp, startNativeGoogleSignIn } from '../lib/nativeAuth'
 import { UserFacingError } from '../utils/userFacingError'
+import { ProfileAlreadyExistsError, isDuplicateProfileDbError } from '../utils/profileAlreadyExists'
 import { isSafeAuthReturnTo } from '../utils/authReturnTo'
 import { logger } from '../utils/logger'
 
@@ -565,6 +566,9 @@ export const driverSupabaseApi = {
       .insert(payload)
 
     if (error) {
+      if (isDuplicateProfileDbError(error)) {
+        throw new ProfileAlreadyExistsError('You are already registered as a driver.')
+      }
       throw new UserFacingError('Unable to submit your driver application right now. Please try again.')
     }
   },

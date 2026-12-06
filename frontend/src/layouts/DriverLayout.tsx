@@ -1,9 +1,10 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, Clock, Wallet, User, Truck, LogOut } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
-import { supabase } from '../lib/supabase'
 import toast from 'react-hot-toast'
 import OfflineBanner from '../components/OfflineBanner'
+import LanguageToggle from '../components/LanguageToggle'
+import { useLanguageStore } from '../stores/languageStore'
 
 const driverNavItems = [
   { path: '/driver/dashboard', icon: LayoutDashboard, label: 'Home', labelHi: 'होम' },
@@ -13,18 +14,22 @@ const driverNavItems = [
 ]
 
 export default function DriverLayout() {
-  const { user } = useAuthStore()
+  const { user, logout } = useAuthStore()
   const navigate = useNavigate()
+  // AUTH-7: drivers can read the portal in Hindi; the choice is kept by the language store.
+  const { t } = useLanguageStore()
 
+  // AUTH-5: the app's own logout ends the session on this device even when the revoke
+  // call fails offline, and clears a device-local session too. "Signed out" only after it.
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut()
+      await logout()
     } catch {
-      toast.error('Could not sign out. Check your connection and try again.')
+      toast.error(t('Could not sign out. Check your connection and try again.', 'साइन आउट नहीं हो सका। इंटरनेट जांचें और फिर कोशिश करें।'))
       return
     }
-    navigate('/login')
-    toast.success('Signed out')
+    navigate('/login', { replace: true })
+    toast.success(t('Signed out', 'साइन आउट हो गया'))
   }
 
   return (
@@ -40,9 +45,9 @@ export default function DriverLayout() {
               <Truck size={20} className="text-white" />
             </div>
             <div>
-              <p className="font-bold text-slate-800 dark:text-slate-100 leading-none">Driver Portal</p>
+              <p className="font-bold text-slate-800 dark:text-slate-100 leading-none">{t('Driver Portal', 'ड्राइवर पोर्टल')}</p>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 truncate max-w-[140px]">
-                {user?.name || user?.email || 'Driver'}
+                {user?.name || user?.email || t('Driver', 'ड्राइवर')}
               </p>
             </div>
           </div>
@@ -50,8 +55,8 @@ export default function DriverLayout() {
 
         {/* Nav */}
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-3 mb-3">Menu</p>
-          {driverNavItems.map(({ path, icon: Icon, label }) => (
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider px-3 mb-3">{t('Menu', 'मेनू')}</p>
+          {driverNavItems.map(({ path, icon: Icon, label, labelHi }) => (
             <NavLink
               key={path}
               to={path}
@@ -64,7 +69,7 @@ export default function DriverLayout() {
               }
             >
               <Icon size={20} />
-              <span className="font-medium">{label}</span>
+              <span className="font-medium">{t(label, labelHi)}</span>
             </NavLink>
           ))}
         </nav>
@@ -76,8 +81,9 @@ export default function DriverLayout() {
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
           >
             <LogOut size={20} />
-            <span className="font-medium">Sign Out</span>
+            <span className="font-medium">{t('Sign Out', 'साइन आउट')}</span>
           </button>
+          <LanguageToggle className="mt-2 w-full justify-center" />
         </div>
       </aside>
 
@@ -89,20 +95,23 @@ export default function DriverLayout() {
           </div>
           <div>
             <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm leading-tight">
-              {user?.name || 'Driver'}
+              {user?.name || t('Driver', 'ड्राइवर')}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">TruckOpti Driver</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('TruckOpti Driver', 'TruckOpti ड्राइवर')}</p>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+        <LanguageToggle />
         <button
           type="button"
           onClick={handleLogout}
-          aria-label="Sign out"
+          aria-label={t('Sign out', 'साइन आउट')}
           className="flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-sm font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
         >
           <LogOut size={18} aria-hidden="true" />
-          Sign out
+          {t('Sign out', 'साइन आउट')}
         </button>
+        </div>
       </header>
 
       {/* ── Main Content ─────────────────────────────────────── */}
@@ -113,7 +122,7 @@ export default function DriverLayout() {
       {/* ── Mobile Bottom Nav (hidden on lg+) ────────────────── */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 z-40 safe-area-inset-bottom">
         <div className="flex items-center justify-around h-16 max-w-md mx-auto">
-          {driverNavItems.map(({ path, icon: Icon, label }) => (
+          {driverNavItems.map(({ path, icon: Icon, label, labelHi }) => (
             <NavLink
               key={path}
               to={path}
@@ -128,7 +137,7 @@ export default function DriverLayout() {
               {({ isActive }) => (
                 <>
                   <Icon size={20} className={isActive ? 'text-blue-600 dark:text-blue-400' : ''} />
-                  <span className="text-xs font-medium">{label}</span>
+                  <span className="text-xs font-medium">{t(label, labelHi)}</span>
                 </>
               )}
             </NavLink>

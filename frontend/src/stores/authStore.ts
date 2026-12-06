@@ -125,6 +125,11 @@ interface PriorAccess {
   agencyScopes: string[]
 }
 
+/** supabase-js maybeSingle() over more than one row (PostgREST PGRST116). */
+function isMultipleRows(error: unknown): boolean {
+  return !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'PGRST116'
+}
+
 /**
  * Resolve the app role and agency access of a signed-in user.
  *
@@ -159,9 +164,15 @@ export async function resolveAppAccess(authUser: Session['user']): Promise<AppAc
         .eq('status', 'active'),
     ])
 
+    // AUTH-3: an account that registered twice before the one-profile guard
+    // (20261211010000) holds two rows; maybeSingle() then reports PGRST116
+    // ("multiple rows"). That still means the profile exists.
+    const hasAgency = !!agencyResult.data?.id || isMultipleRows(agencyResult.error)
+    const hasDriver = !!driverResult.data?.id || isMultipleRows(driverResult.error)
+
     // PostgREST reports failures in `error` instead of throwing. A failed lookup
     // must never be read as "no row": that would grant the customer role.
-    const failed = [roleResult, agencyResult, driverResult, memberResult].find((r) => r.error)
+    const failed = [roleResult, agencyResult, driverResult, memberResult].find((r) => r.error && !isMultipleRows(r.error))
     if (failed) {
       throw new RoleLookupError(failed.error?.message ?? 'role lookup returned an error')
     }
@@ -170,7 +181,7 @@ export async function resolveAppAccess(authUser: Session['user']): Promise<AppAc
       return { role: 'admin', isAgencyOwner: true, agencyScopes: [] }
     }
 
-    if (agencyResult.data?.id) {
+    if (hasAgency) {
       return { role: 'agency', isAgencyOwner: true, agencyScopes: [] }
     }
 
@@ -183,7 +194,7 @@ export async function resolveAppAccess(authUser: Session['user']): Promise<AppAc
       return { role: 'agency', isAgencyOwner: false, agencyScopes: scopes }
     }
 
-    if (driverResult.data?.id || roleResult.data?.role === 'driver') {
+    if (hasDriver || roleResult.data?.role === 'driver') {
       return { role: 'driver', isAgencyOwner: true, agencyScopes: [] }
     }
   } catch (err) {

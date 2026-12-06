@@ -171,6 +171,7 @@ const TRIGGER_FN = [
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'guard_shipment_status_writes', // a client may only cancel; in_transit / delivered come from the OTP trip flow (BOOK-7, 20261211020000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
+  'guard_one_agency_per_user', 'guard_one_driver_per_user', // AUTH-3 one profile per account (20261211010000)
 ]
 
 /** Internal, no grant to any API role at all. */
