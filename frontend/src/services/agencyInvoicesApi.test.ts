@@ -200,6 +200,9 @@ describe('agencyInvoicesApi', () => {
             const { select } = mockPaged([[]])
             await agencyInvoicesApi.listInvoices()
             expect(String(select.mock.calls[0][0])).toContain('tds_paise')
+            // MONEY-5 review: the supplier name and address stored at issue, for reprints.
+            expect(String(select.mock.calls[0][0])).toContain('supplier_legal_name')
+            expect(String(select.mock.calls[0][0])).toContain('supplier_address')
             const { select: paymentSelect } = mockOrdered([])
             await agencyInvoicesApi.getInvoiceDetail('i-1')
             expect(String(paymentSelect.mock.calls.at(-1)?.[0])).toContain('tds_paise')

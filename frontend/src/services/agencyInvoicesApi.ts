@@ -68,6 +68,12 @@ export interface InvoiceRow {
     recipient_gstin: string | null
     /** True when recipient_gstin was snapshotted at issue (every invoice issued from 20261209010000 on). */
     recipient_gstin_recorded: boolean
+    /**
+     * The agency's legal name and address as they stood at issue (MONEY-5 review, 20261211045000). Null on invoices
+     * issued before that; read them through invoiceSupplier, which falls back to the current settings then.
+     */
+    supplier_legal_name?: string | null
+    supplier_address?: string | null
     created_at: string
 }
 
@@ -462,7 +468,7 @@ const INVOICEABLE_STATUSES: readonly string[] = ['delivered', 'receipt_confirmed
 
 const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at,client_gstin'
 const INVOICE_COLUMNS =
-    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,recipient_gstin,recipient_gstin_recorded,gst_client_override,tds_paise,created_at'
+    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,recipient_gstin,recipient_gstin_recorded,gst_client_override,tds_paise,supplier_legal_name,supplier_address,created_at'
 const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
 const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'

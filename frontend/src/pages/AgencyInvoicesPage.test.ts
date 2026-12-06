@@ -727,6 +727,36 @@ describe('AgencyInvoicesPage printed invoice (MONEY-5)', () => {
         expect(t).toContain('Not registered for GST')
     })
 
+    it('prints the supplier name and address stored at issue, not the agency settings of today', async () => {
+        h.listInvoices.mockResolvedValue([
+            invoice({ ...PRINTABLE, supplier_legal_name: 'Old Name Roadlines', supplier_address: '1 Old Lane, Pune 411002' }),
+        ])
+        await mountPage()
+        await openInvoice()
+        const supplier = (q('[data-testid="invoice-supplier"]')!.textContent || '')
+        expect(supplier).toContain('Old Name Roadlines')
+        expect(supplier).toContain('1 Old Lane, Pune 411002')
+        expect(supplier).not.toContain('Test Transport Pvt Ltd')
+        expect(supplier).not.toContain('12 Ring Road')
+    })
+
+    it('an invoice stored with no supplier address says so, even when the agency has one today', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ ...PRINTABLE, supplier_legal_name: 'Old Name Roadlines', supplier_address: null })])
+        await mountPage()
+        await openInvoice()
+        const supplier = (q('[data-testid="invoice-supplier"]')!.textContent || '')
+        expect(supplier).toContain('Address not recorded')
+        expect(supplier).not.toContain('12 Ring Road')
+    })
+
+    it('an invoice issued before the name was stored prints the current agency settings', async () => {
+        await mountPage()
+        await openInvoice()
+        const supplier = (q('[data-testid="invoice-supplier"]')!.textContent || '')
+        expect(supplier).toContain('Test Transport Pvt Ltd')
+        expect(supplier).toContain('12 Ring Road, Pune 411001')
+    })
+
     it('keeps internal receipts, receipt totals and the payment form off the printout', async () => {
         h.getInvoiceDetail.mockResolvedValue({
             ...DETAIL,

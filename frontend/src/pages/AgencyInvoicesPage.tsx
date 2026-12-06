@@ -29,6 +29,7 @@ import {
   planGstFreight,
   type GstPlan,
   invoiceRecipientGstin,
+  invoiceSupplier,
   type GstTreatment,
 } from '../lib/gstFreight'
 import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
@@ -261,6 +262,8 @@ export default function AgencyInvoicesPage() {
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.client_name])), [clients])
   const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
   const selected = useMemo(() => invoices.find((i) => i.id === selectedId) ?? null, [invoices, selectedId])
+  // MONEY-5 review: the supplier as stored on the invoice at issue; older invoices fall back to today's settings.
+  const supplier = selected ? invoiceSupplier(selected, gst) : null
 
   // The one live (not cancelled) invoice that bills each consignment; a cancelled invoice frees its GR.
   const invoiceByGr = useMemo(() => {
@@ -1070,8 +1073,8 @@ export default function AgencyInvoicesPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div data-testid="invoice-supplier">
                 <h3 className="text-xs font-semibold uppercase text-slate-600">Supplier</h3>
-                <p className="break-words font-semibold text-slate-900">{gst?.legalName ?? 'Agency name not available'}</p>
-                <p className="break-words text-slate-900">{gst ? (gst.address ?? 'Address not recorded') : 'Address not available'}</p>
+                <p className="break-words font-semibold text-slate-900">{supplier?.name ?? 'Agency name not available'}</p>
+                <p className="break-words text-slate-900">{supplier ? (supplier.address ?? 'Address not recorded') : 'Address not available'}</p>
                 <p className="break-all text-slate-900">GSTIN: {selected.supplier_gstin ?? 'Not registered for GST'}</p>
                 <p className="text-slate-900">State: {stateLabel(selected.supplier_state_code)}</p>
               </div>

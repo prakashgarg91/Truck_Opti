@@ -7,6 +7,7 @@ import {
   gstServiceLabel,
   gstTreatmentLabel,
   invoiceRecipientGstin,
+  invoiceSupplier,
   planGstFreight,
 } from './gstFreight'
 
@@ -143,5 +144,32 @@ describe('invoiceRecipientGstin (issue #92)', () => {
       expect(invoiceRecipientGstin({ recipient_gstin: null, recipient_gstin_recorded: false }, CLIENT_NOW)).toBe('27PQRST6789K1Z2')
       expect(invoiceRecipientGstin({ recipient_gstin: null, recipient_gstin_recorded: false }, { client_gstin: null })).toBeNull()
     })
+  })
+})
+
+describe('invoiceSupplier (MONEY-5 review)', () => {
+  const NOW = { legalName: 'Renamed Logistics', address: '9 New Street, Mumbai 400001' }
+
+  it('prints the name and address stored at issue, whatever the agency settings say today', () => {
+    expect(invoiceSupplier({ supplier_legal_name: 'Sn Transport', supplier_address: '12 Ring Road, Pune 411001' }, NOW)).toEqual({
+      name: 'Sn Transport',
+      address: '12 Ring Road, Pune 411001',
+    })
+  })
+
+  it('a stored name with no stored address means none was recorded at issue', () => {
+    expect(invoiceSupplier({ supplier_legal_name: 'Sn Transport', supplier_address: null }, NOW)).toEqual({ name: 'Sn Transport', address: null })
+  })
+
+  it('an invoice issued before the snapshot falls back to the current settings', () => {
+    expect(invoiceSupplier({ supplier_legal_name: null, supplier_address: null }, NOW)).toEqual({
+      name: 'Renamed Logistics',
+      address: '9 New Street, Mumbai 400001',
+    })
+    expect(invoiceSupplier({}, NOW)).toEqual({ name: 'Renamed Logistics', address: '9 New Street, Mumbai 400001' })
+  })
+
+  it('answers null when neither the invoice nor the settings are available', () => {
+    expect(invoiceSupplier({}, null)).toBeNull()
   })
 })
