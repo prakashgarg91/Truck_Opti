@@ -24,16 +24,20 @@
 -- trg_transport_agencies_row_guard / _status_writes / _pan_number), so a forbidden column
 -- write is still refused with 42501 before the duplicate check answers 23505.
 --
--- The trigger functions are SECURITY DEFINER so an existing row is seen even
--- when RLS would hide it from the caller (for example a suspended agency). They
--- read only rows of NEW.user_id, return nothing but an error, are not callable
+-- The trigger functions are SECURITY INVOKER so current_user is the real caller: the
+-- caller check below skips only a direct API write (current_user anon or authenticated)
+-- for another account, which RLS then refuses. A SECURITY DEFINER caller (current_user
+-- is the function owner, RLS bypassed) is always checked, as guard_driver_protected_columns
+-- does. A direct API write reaches the check only for the caller's own account or as an
+-- admin, and "Agencies/Drivers: own record" lets both see every such row (any status).
+-- They read only rows of NEW.user_id, return nothing but an error, are not callable
 -- through the API (trigger return type; EXECUTE revoked) and pin search_path.
 -- =========================================================
 
 CREATE OR REPLACE FUNCTION public.guard_one_agency_per_user()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
@@ -43,10 +47,13 @@ BEGIN
   IF TG_OP = 'UPDATE' AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
     RETURN NEW;
   END IF;
-  -- Caller check: a signed-in non-admin writing a row for another account is refused by RLS
+  -- Caller check: a direct API write by a non-admin for another account is refused by RLS
   -- (WITH CHECK runs after BEFORE triggers). Do not answer first, so this trigger never tells
-  -- one user whether another account has a profile.
-  IF auth.uid() IS NOT NULL AND NEW.user_id IS DISTINCT FROM auth.uid() AND NOT public.is_admin_user() THEN
+  -- one user whether another account has a profile. SECURITY DEFINER callers bypass RLS, so
+  -- they are never skipped.
+  IF current_user IN ('anon', 'authenticated')
+     AND NEW.user_id IS DISTINCT FROM auth.uid()
+     AND NOT public.is_admin_user() THEN
     RETURN NEW;
   END IF;
 
@@ -77,7 +84,7 @@ CREATE TRIGGER trg_transport_agencies_unique_owner
 CREATE OR REPLACE FUNCTION public.guard_one_driver_per_user()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
@@ -87,10 +94,13 @@ BEGIN
   IF TG_OP = 'UPDATE' AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
     RETURN NEW;
   END IF;
-  -- Caller check: a signed-in non-admin writing a row for another account is refused by RLS
+  -- Caller check: a direct API write by a non-admin for another account is refused by RLS
   -- (WITH CHECK runs after BEFORE triggers). Do not answer first, so this trigger never tells
-  -- one user whether another account has a profile.
-  IF auth.uid() IS NOT NULL AND NEW.user_id IS DISTINCT FROM auth.uid() AND NOT public.is_admin_user() THEN
+  -- one user whether another account has a profile. SECURITY DEFINER callers bypass RLS, so
+  -- they are never skipped.
+  IF current_user IN ('anon', 'authenticated')
+     AND NEW.user_id IS DISTINCT FROM auth.uid()
+     AND NOT public.is_admin_user() THEN
     RETURN NEW;
   END IF;
 

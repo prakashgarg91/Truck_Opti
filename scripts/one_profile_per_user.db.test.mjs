@@ -17,7 +17,9 @@
  *   - Existing duplicates are tolerated: they stay, can still be edited, and re-running the migration over them
  *     succeeds without creating the unique index or deleting any row.
  *   - On a clean database the partial unique indexes exist.
- *   - The guard functions are SECURITY DEFINER, pin search_path and are not executable by anon or authenticated.
+ *   - A SECURITY DEFINER caller writing for another account is still checked (it bypasses RLS).
+ *   - The guard functions are SECURITY INVOKER (current_user is the caller), pin search_path and are not
+ *     executable by anon or authenticated.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour.
  *
@@ -252,7 +254,51 @@ async function main() {
     expect(err && err.code === '23505', `admin second row: ${JSON.stringify(err)}`)
   })
 
-  await testCase('OP07. guard functions: SECURITY DEFINER, pinned search_path, no EXECUTE for anon or authenticated', async () => {
+  // A SECURITY DEFINER function runs its INSERT as the function owner, so RLS no longer refuses a row for
+  // another account. The caller check may skip only direct API writes (current_user anon/authenticated).
+  async function definerInsert(name, insertSql, cols) {
+    await su(`CREATE OR REPLACE FUNCTION public.${name}(${cols.map((c, i) => `p${i} ${c}`).join(', ')})
+      RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $f$
+      BEGIN ${insertSql.replace(/\$(\d+)/g, (_, n) => `p${Number(n) - 1}`)}; END $f$`)
+    await su(`GRANT EXECUTE ON FUNCTION public.${name}(${cols.join(', ')}) TO authenticated`)
+  }
+
+  await testCase('OP10. a non-admin cannot add a second driver row for another account through a SECURITY DEFINER caller', async () => {
+    await definerInsert('op10_definer_driver_insert', DRIVER_INSERT, ['uuid', 'text', 'text', 'text', 'text', 'text', 'text', 'text'])
+    const owner = await createUser('op-owner10')
+    await su(DRIVER_INSERT, driverPayload(owner, 'op10a'))
+    const caller = await createUser('op-caller10')
+    const p = driverPayload(owner, 'op10b')
+    const err = await sqlstateOf(() =>
+      asUser(caller, `SELECT public.op10_definer_driver_insert($1, $2, $3, $4, $5, $6, $7, $8)`, p)
+    )
+    expect(err && err.code === '23505' && /driver_profile_exists/.test(err.message), `definer insert: ${JSON.stringify(err)}`)
+    expect((await count('drivers', owner)) === 1, 'second driver row was added')
+  })
+
+  await testCase('OP11. a non-admin cannot add a second agency row for another account through a SECURITY DEFINER caller', async () => {
+    await definerInsert('op11_definer_agency_insert', AGENCY_INSERT, ['uuid', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'text'])
+    const owner = await createUser('op-owner11')
+    await su(AGENCY_INSERT, agencyPayload(owner, 'op11a'))
+    const caller = await createUser('op-caller11')
+    const p = agencyPayload(owner, 'op11b')
+    const err = await sqlstateOf(() =>
+      asUser(caller, `SELECT public.op11_definer_agency_insert($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, p)
+    )
+    expect(err && err.code === '23505' && /agency_profile_exists/.test(err.message), `definer insert: ${JSON.stringify(err)}`)
+    expect((await count('transport_agencies', owner)) === 1, 'second agency row was added')
+  })
+
+  await testCase('OP12. a suspended agency owner registering again is still refused (23505)', async () => {
+    const u = await createUser('op-susp')
+    await su(AGENCY_INSERT, agencyPayload(u, 'op12a'))
+    await su(`UPDATE public.transport_agencies SET status = 'suspended' WHERE user_id = $1`, [u])
+    const err = await sqlstateOf(() => asUser(u, AGENCY_INSERT, agencyPayload(u, 'op12b')))
+    expect(err && err.code === '23505' && /agency_profile_exists/.test(err.message), `second insert: ${JSON.stringify(err)}`)
+    expect((await count('transport_agencies', u)) === 1, 'expected exactly one agency row')
+  })
+
+  await testCase('OP07. guard functions: SECURITY INVOKER, pinned search_path, no EXECUTE for anon or authenticated', async () => {
     const rows = (
       await su(`SELECT p.proname, p.prosecdef, p.proconfig,
                        has_function_privilege('authenticated', p.oid, 'EXECUTE') AS auth_exec,
@@ -262,7 +308,7 @@ async function main() {
     ).rows
     expect(rows.length === 2, `functions: ${rows.length}`)
     for (const f of rows) {
-      expect(f.prosecdef === true, `${f.proname} not SECURITY DEFINER`)
+      expect(f.prosecdef === false, `${f.proname} is SECURITY DEFINER: current_user would not be the caller`)
       expect(/search_path=public/.test(JSON.stringify(f.proconfig)), `${f.proname} proconfig ${JSON.stringify(f.proconfig)}`)
       expect(f.auth_exec === false && f.anon_exec === false, `${f.proname} auth=${f.auth_exec} anon=${f.anon_exec}`)
     }
