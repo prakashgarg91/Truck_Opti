@@ -36,6 +36,7 @@ import {
     agencyRatesApi,
     agencyDriversApi,
     agencyRegistrationApi,
+    isAgencyDenial,
 } from './agencyPortalApi'
 import { UserFacingError } from '../utils/userFacingError'
 
@@ -1572,7 +1573,7 @@ describe('agencyPortalApi', () => {
 
     describe('agencyFleetApi surface', () => {
         it('has no Edge add/update truck path (writes go through the guarded vehicle commands)', () => {
-            expect(Object.keys(agencyFleetApi).sort()).toEqual(['createVehicle', 'list', 'listVehicles', 'updateVehicle'])
+            expect(Object.keys(agencyFleetApi).sort()).toEqual(['createVehicle', 'list', 'listVehicles', 'setPayload', 'updateVehicle'])
             expect('addTruck' in agencyFleetApi).toBe(false)
             expect('updateTruck' in agencyFleetApi).toBe(false)
         })
@@ -1665,6 +1666,35 @@ describe('agencyPortalApi', () => {
                 .rejects.toThrow('Failed to add vehicle to fleet')
             await expect(agencyFleetApi.createVehicle({ rc_number: 'X', vehicle_type: 'tata_ace' }))
                 .rejects.not.toThrow(/pg_type/)
+        })
+    })
+
+    describe('agencyFleetApi.setPayload (OPS-1)', () => {
+        it('calls the versioned payload command and maps the success envelope', async () => {
+            rpcMock.mockResolvedValue({
+                data: { ok: true, state: 'updated', vehicle: { ...vehicleRow, payload_kg: 9000, version: 4 }, version: 4 },
+                error: null,
+            })
+            const result = await agencyFleetApi.setPayload(vehicleRow.id, 3, 9000)
+            expect(rpcMock).toHaveBeenCalledWith('agency_vehicle_set_payload', {
+                p_vehicle_id: vehicleRow.id,
+                p_expected_version: 3,
+                p_payload_kg: 9000,
+            })
+            expect(result).toEqual({ ok: true, state: 'updated', vehicle: { ...vehicleRow, payload_kg: 9000, version: 4 }, version: 4 })
+        })
+
+        it('maps version_conflict to the typed conflict branch WITHOUT throwing', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'version_conflict', current_version: 5 }, error: null })
+            expect(await agencyFleetApi.setPayload(vehicleRow.id, 3, 9000)).toEqual({ ok: false, error: 'version_conflict', currentVersion: 5 })
+        })
+
+        it('maps the server payload bound to a readable message that is not an agency denial', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Payload must be more than 0 kg and at most 60000 kg.' } })
+            const err = await agencyFleetApi.setPayload(vehicleRow.id, 3, 90000).catch((e) => e)
+            expect(err).toBeInstanceOf(UserFacingError)
+            expect(err.message).toBe('Payload must be more than 0 kg and at most 60,000 kg.')
+            expect(isAgencyDenial(err)).toBe(false)
         })
     })
 

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Truck, Plus, AlertTriangle, RefreshCw,
   FileCheck, Clock, XCircle, ChevronRight, ShieldAlert,
-  CheckCircle2, Wrench
+  CheckCircle2, Wrench, Pencil
 } from 'lucide-react'
 import { logger } from '../utils/logger'
 import toast from 'react-hot-toast'
@@ -13,6 +13,8 @@ import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
+import { payloadPrefill, validatePayloadKg } from '../lib/fleetPayload'
+import { useAgencyAccess } from '../hooks/useAgencyAccess'
 
 type FleetStatusFilter = 'all' | 'available' | 'on_trip' | 'maintenance'
 
@@ -26,6 +28,21 @@ function truckStatus(truck: FleetVehicle): Exclude<FleetStatusFilter, 'all'> {
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
 
 /** Status chips pair an icon with the label so status is never color alone (2f54d59c refresh). */
+const DEFAULT_VEHICLE_TYPE = 'eicher_14ft'
+
+/** A fresh Add Truck form: the default model with its catalog payload prefilled. */
+function emptyAddForm() {
+  return {
+    vehicle_type: DEFAULT_VEHICLE_TYPE,
+    rc_number: '',
+    payload_kg: payloadPrefill(DEFAULT_VEHICLE_TYPE, '', false),
+    insurance_expiry: '',
+    fitness_expiry: '',
+    permit_expiry: '',
+    puc_expiry: '',
+  }
+}
+
 const STATUS_CHIPS = {
   maintenance: { icon: Wrench, classes: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' },
   onTrip: { icon: Truck, classes: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' },
@@ -67,6 +84,9 @@ export default function AgencyFleetPage() {
   }, [])
 
   const navigate = useNavigate()
+  const access = useAgencyAccess()
+  // OPS-1: the owner, a dispatcher or a fleet manager may correct a payload (the server checks the same).
+  const canEditPayload = access.hasScope(['dispatcher', 'fleet_manager'])
   const [trucks, setTrucks] = useState<FleetVehicle[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -83,15 +103,15 @@ export default function AgencyFleetPage() {
       truck.rc_number.toLowerCase().includes(needle) ||
       vehicleTypeLabel(truck.vehicle_type).toLowerCase().includes(needle))
   )
-  const [addForm, setAddForm] = useState({
-    vehicle_type: 'eicher_14ft',
-    rc_number: '',
-    insurance_expiry: '',
-    fitness_expiry: '',
-    permit_expiry: '',
-    puc_expiry: '',
-  })
+  const [addForm, setAddForm] = useState(emptyAddForm)
+  // Once the user types a payload, changing the model no longer overwrites it.
+  const [payloadTouched, setPayloadTouched] = useState(false)
+  const [payloadError, setPayloadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [editingPayloadId, setEditingPayloadId] = useState<string | null>(null)
+  const [editPayloadValue, setEditPayloadValue] = useState('')
+  const [editPayloadError, setEditPayloadError] = useState<string | null>(null)
+  const [savingPayloadId, setSavingPayloadId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
 
   const fetchData = useCallback(async () => {
@@ -120,11 +140,19 @@ export default function AgencyFleetPage() {
       toast.error('RC number is required')
       return
     }
+    const payload = validatePayloadKg(addForm.payload_kg)
+    if (!payload.ok) {
+      setPayloadError(payload.message)
+      document.getElementById('fleet-payload')?.focus()
+      return
+    }
+    setPayloadError(null)
     setSaving(true)
     try {
       const result = await agencyFleetApi.createVehicle({
         rc_number: addForm.rc_number.trim(),
         vehicle_type: addForm.vehicle_type,
+        payload_kg: payload.value,
         insurance_expiry: addForm.insurance_expiry || undefined,
         fitness_expiry: addForm.fitness_expiry || undefined,
         permit_expiry: addForm.permit_expiry || undefined,
@@ -136,7 +164,8 @@ export default function AgencyFleetPage() {
         toast.success('Vehicle added to fleet')
       }
       setShowAdd(false)
-      setAddForm({ vehicle_type: 'eicher_14ft', rc_number: '', insurance_expiry: '', fitness_expiry: '', permit_expiry: '', puc_expiry: '' })
+      setAddForm(emptyAddForm())
+      setPayloadTouched(false)
       await fetchData()
     } catch (e) {
       logger.error('[AgencyFleetPage] handleAddTruck failed:', e)
@@ -151,6 +180,49 @@ export default function AgencyFleetPage() {
       }
     } finally {
       setSaving(false)
+    }
+  }
+
+  const openPayloadEditor = (truck: FleetVehicle) => {
+    setEditingPayloadId(truck.id)
+    setEditPayloadValue(truck.payload_kg != null ? String(truck.payload_kg) : payloadPrefill(truck.vehicle_type, '', false))
+    setEditPayloadError(null)
+  }
+
+  const closePayloadEditor = () => {
+    setEditingPayloadId(null)
+    setEditPayloadError(null)
+  }
+
+  const handleSavePayload = async (truck: FleetVehicle) => {
+    const payload = validatePayloadKg(editPayloadValue)
+    if (!payload.ok) {
+      setEditPayloadError(payload.message)
+      return
+    }
+    setEditPayloadError(null)
+    setSavingPayloadId(truck.id)
+    try {
+      const result = await agencyFleetApi.setPayload(truck.id, truck.version, payload.value)
+      if (result.ok) {
+        toast.success(`Payload of ${truck.rc_number} set to ${payload.value} kg`)
+        closePayloadEditor()
+      }
+      // Single refetch in every outcome; a version conflict shows ONE message with the refreshed row.
+      await fetchData()
+      if (!result.ok && result.error === 'version_conflict') {
+        closePayloadEditor()
+        toast.error('This vehicle was updated elsewhere. Showing the latest version.')
+      }
+    } catch (e) {
+      logger.error('[AgencyFleetPage] handleSavePayload failed:', e)
+      if (isAgencyDenial(e)) {
+        setDenied(toUserFacingErrorMessage(e, 'Your agency account cannot manage the fleet yet.'))
+      } else {
+        setEditPayloadError(toUserFacingErrorMessage(e, 'Failed to update payload'))
+      }
+    } finally {
+      setSavingPayloadId(null)
     }
   }
 
@@ -251,7 +323,10 @@ export default function AgencyFleetPage() {
             <select
               id="fleet-vehicle-type"
               value={addForm.vehicle_type}
-              onChange={e => setAddForm(f => ({ ...f, vehicle_type: e.target.value }))}
+              onChange={e => {
+                const vehicleType = e.target.value
+                setAddForm(f => ({ ...f, vehicle_type: vehicleType, payload_kg: payloadPrefill(vehicleType, f.payload_kg, payloadTouched) }))
+              }}
               className={`w-full min-h-[44px] border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
             >
               {vehicleTypes.map(({ code: val, label }) => (
@@ -268,6 +343,32 @@ export default function AgencyFleetPage() {
               onChange={e => setAddForm(f => ({ ...f, rc_number: e.target.value.toUpperCase() }))}
               className={`w-full min-h-[44px] border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1" htmlFor="fleet-payload">Payload (kg) *</label>
+            <input
+              id="fleet-payload"
+              type="text"
+              inputMode="decimal"
+              required
+              placeholder="4000"
+              value={addForm.payload_kg}
+              aria-invalid={payloadError ? true : undefined}
+              aria-describedby={payloadError ? 'fleet-payload-help fleet-payload-error' : 'fleet-payload-help'}
+              onChange={e => {
+                const value = e.target.value
+                setPayloadTouched(true)
+                setPayloadError(null)
+                setAddForm(f => ({ ...f, payload_kg: value }))
+              }}
+              className={`w-full min-h-[44px] border ${payloadError ? 'border-red-400 dark:border-red-500' : 'border-slate-200 dark:border-slate-600'} rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
+            />
+            <p id="fleet-payload-help" className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              The rated payload from the RC book. Filled in from the model; change it if your truck differs. Load planning uses it.
+            </p>
+            {payloadError && (
+              <p id="fleet-payload-error" role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">{payloadError}</p>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -313,7 +414,7 @@ export default function AgencyFleetPage() {
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <button
-              onClick={() => setShowAdd(false)}
+              onClick={() => { setShowAdd(false); setPayloadError(null) }}
               className={`flex-1 min-h-[44px] py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-sm font-semibold ${FOCUS_RING}`}
             >
               Cancel
@@ -416,11 +517,56 @@ export default function AgencyFleetPage() {
                     {truck.body_length_m != null && `Body: ${truck.body_length_m}×${truck.body_width_m ?? '—'}×${truck.body_height_m ?? '—'}m`}
                   </p>
                 )}
+                {truck.payload_kg == null && (
+                  <p data-testid="fleet-payload-missing" className="flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400 mt-0.5">
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    Payload not set. Load planning leaves this truck out until you add it.
+                  </p>
+                )}
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   {truck.driver_id ? 'Driver: assigned' : 'Unassigned'}
                 </p>
               </div>
             </div>
+
+            {editingPayloadId === truck.id && (
+              <div className="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40 space-y-2">
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400" htmlFor={`fleet-edit-payload-${truck.id}`}>
+                  Payload (kg) of {truck.rc_number}
+                </label>
+                <input
+                  id={`fleet-edit-payload-${truck.id}`}
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  value={editPayloadValue}
+                  aria-invalid={editPayloadError ? true : undefined}
+                  aria-describedby={editPayloadError ? `fleet-edit-payload-${truck.id}-error` : undefined}
+                  onChange={e => { setEditPayloadValue(e.target.value); setEditPayloadError(null) }}
+                  className={`w-full min-h-[44px] border ${editPayloadError ? 'border-red-400 dark:border-red-500' : 'border-slate-200 dark:border-slate-600'} rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
+                />
+                {editPayloadError && (
+                  <p id={`fleet-edit-payload-${truck.id}-error`} role="alert" className="text-xs text-red-600 dark:text-red-400">{editPayloadError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={closePayloadEditor}
+                    className={`flex-1 min-h-[44px] py-2 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-semibold ${FOCUS_RING}`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingPayloadId === truck.id}
+                    onClick={() => handleSavePayload(truck)}
+                    className={`flex-1 min-h-[44px] py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold disabled:opacity-60 ${FOCUS_RING}`}
+                  >
+                    {savingPayloadId === truck.id ? 'Saving...' : 'Save payload'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Document Status */}
             <div className="flex gap-2 mt-3 flex-wrap">
@@ -452,7 +598,18 @@ export default function AgencyFleetPage() {
               </div>
             )}
 
-            <div className="flex gap-2 mt-3">
+            <div className="flex flex-wrap gap-2 mt-3">
+              {canEditPayload && editingPayloadId !== truck.id && (
+                <button
+                  type="button"
+                  onClick={() => openPayloadEditor(truck)}
+                  aria-label={`Edit payload of ${truck.rc_number}`}
+                  className={`flex-1 flex items-center justify-center gap-1.5 min-h-[44px] py-2 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-medium ${FOCUS_RING}`}
+                >
+                  <Pencil size={12} aria-hidden="true" />
+                  Edit payload
+                </button>
+              )}
               <button
                 onClick={() => handleToggleAvailability(truck)}
                 disabled={togglingId === truck.id}
