@@ -3094,6 +3094,15 @@ isOneToOne: false
 "cancel_shipment":
 { Args: { "p_shipment_id": string }; Returns: Json
                            },
+"agency_job_create":
+{ Args: { "p_fare": number,"p_shipment_id": string }; Returns: Json
+                           },
+"agency_job_offer_states":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"agency_load_plan_load_freight":
+{ Args: { "p_as_of": string,"p_load_id": string }; Returns: number
+                           }
           }
           Enums: {
             [_ in never]: never
