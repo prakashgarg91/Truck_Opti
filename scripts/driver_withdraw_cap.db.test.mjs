@@ -8,11 +8,10 @@
  *     - SECURITY DEFINER, fixed search_path; EXECUTE for authenticated and service_role, never anon.
  *     - The caller must be that driver (drivers.user_id = auth.uid()) or a platform admin; anyone else gets
  *       {ok:false,error:'not_found'} and learns nothing.
- *     - basis 'payroll' for a driver who has ever been employed by an agency (an employment row in any status)
- *       or who has payroll lines: earned = sum of net_paise of the driver's lines in CLOSED pay periods.
- *       Delivered trip freight (the customer's quote) is NOT counted for them.
- *     - basis 'trips' for a marketplace driver with no employment: earned = the delivered trips' estimated_cost
- *       (the earlier estimate, unchanged).
+ *     - basis 'payroll' for a driver with an ACTIVE agency employment: earned = sum of net_paise of the driver's
+ *       lines in CLOSED pay periods. Delivered trip freight (the customer's quote) is NOT counted for them.
+ *     - basis 'trips' for any other driver (never employed, or employment ended): earned = the delivered
+ *       marketplace trips' estimated_cost (agency-assigned trips excluded) plus closed payroll net, if any.
  *     - committed = every payout row of the driver that is not rejected (withdrawal and agency_pay, any status).
  *     - available = max(0, earned - committed). All money in integer paise.
  *   Cap: a driver's own withdrawal INSERT (role authenticated) above available_paise is refused with
@@ -180,6 +179,28 @@ async function deliveredTrip(driverId, rupees) {
   )
 }
 
+/** A delivered trip the agency assigned to its own driver (job_offers.agency_job_id set): paid through payroll. */
+async function deliveredAgencyTrip(agencyId, driverId, rupees) {
+  const shipmentId = uid()
+  const jobId = uid()
+  await su(
+    `INSERT INTO public.shipments (id, shipment_id, origin, destination, status, total_weight, estimated_cost, vehicle_type, pickup_date, goods_description, estimated_value)
+     VALUES ($1, $2, 'Delhi', 'Agra', 'delivered', 900, $3, 'eicher_14ft', '2026-10-12', 'Fans', 50000)`,
+    [shipmentId, `WDA-${seq}-${Date.now()}`, rupees]
+  )
+  await su(`INSERT INTO public.agency_jobs (id, agency_id, shipment_id, driver_id, status) VALUES ($1, $2, $3, $4, 'delivered')`, [
+    jobId,
+    agencyId,
+    shipmentId,
+    driverId,
+  ])
+  await su(
+    `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status, delivered_at, agency_job_id)
+     VALUES ($1, $2, $3, now() + interval '1 hour', 'delivered', now(), $4)`,
+    [uid(), shipmentId, driverId, jobId]
+  )
+}
+
 let periodDay = 0
 /** One payroll line for the driver, in a period that is closed (default) or left open. */
 async function payrollLine(agencyId, driverId, netPaise, { closed = true } = {}) {
@@ -306,13 +327,31 @@ async function main() {
     await expectRaises(withdraw(d.userId, d.driverId, '0.01'), CAP_MESSAGE)
   })
 
-  await testCase('W7. a driver whose employment ended stays on payroll basis', async () => {
+  await testCase('W7. a former agency driver (employment ended) doing marketplace trips keeps marketplace earnings', async () => {
     const d = await createDriver('wd-w7')
-    await employ(agencyA, d.driverId, 'ended')
-    await deliveredTrip(d.driverId, 5000)
+    await employ(agencyA, d.driverId)
+    await deliveredAgencyTrip(agencyA, d.driverId, 7000) // paid through payroll, never withdrawable freight
     await payrollLine(agencyA, d.driverId, 10000)
+    await seedPayout(d.driverId, 50, { type: 'agency_pay', status: 'paid', agencyId: agencyA })
+    await su(`UPDATE public.agency_driver_employment SET status = 'ended' WHERE driver_id = $1`, [d.driverId])
+    await deliveredTrip(d.driverId, 5000)
     const r = await withdrawable(d.userId, d.driverId)
-    expect(r.basis === 'payroll' && Number(r.available_paise) === 10000, JSON.stringify(r))
+    expect(r.ok === true && r.basis === 'trips', JSON.stringify(r))
+    expect(Number(r.earned_paise) === 510000 && Number(r.committed_paise) === 5000 && Number(r.available_paise) === 505000, JSON.stringify(r))
+    await expectRaises(withdraw(d.userId, d.driverId, '5050.01'), CAP_MESSAGE)
+    await withdraw(d.userId, d.driverId, '5050.00')
+  })
+
+  await testCase('W7b. a driver with an active employment stays on payroll basis even with older ended employment and agency trips', async () => {
+    const agencyB = await createAgency('wd-b')
+    const d = await createDriver('wd-w7b')
+    await employ(agencyA, d.driverId, 'ended')
+    await employ(agencyB, d.driverId, 'active')
+    await deliveredAgencyTrip(agencyB, d.driverId, 7000)
+    await deliveredTrip(d.driverId, 5000)
+    await payrollLine(agencyB, d.driverId, 20000)
+    const r = await withdrawable(d.userId, d.driverId)
+    expect(r.basis === 'payroll' && Number(r.earned_paise) === 20000 && Number(r.available_paise) === 20000, JSON.stringify(r))
   })
 
   await testCase('W8. available never goes below zero', async () => {

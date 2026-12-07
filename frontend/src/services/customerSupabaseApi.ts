@@ -482,7 +482,7 @@ export const driverEarningsApi = {
 
     /**
      * Payout totals plus what the driver may withdraw now. `available` (rupees) and `basis` come from the server
-     * (driver_withdrawable, OPS-10): closed payroll net less payouts for a driver employed by an agency ('payroll'),
+     * (driver_withdrawable, OPS-10): closed payroll net less payouts for a driver with an active agency employment ('payroll'),
      * the delivered trips' customer quotes less payouts for a marketplace driver ('trips'). The database refuses a
      * withdrawal above it.
      */

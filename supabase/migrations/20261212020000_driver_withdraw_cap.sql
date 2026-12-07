@@ -7,11 +7,14 @@
 --
 -- After (additive; no row is changed, no policy or grant is changed):
 --   * public.driver_withdrawable(p_driver_id) jsonb -- the one server answer for the app and for the cap.
---       basis 'payroll': the driver has an agency employment row (any status) or payroll lines. Earned is the sum of
---                        net_paise of the driver's payroll lines in CLOSED periods (what agency_payroll_my_lines
---                        shows). Trip freight is not counted for them.
---       basis 'trips':   a marketplace driver with no employment: earned is the delivered trips' estimated_cost
---                        (the earlier estimate, unchanged).
+--       basis 'payroll': the driver has an ACTIVE agency employment. Earned is the sum of net_paise of the
+--                        driver's payroll lines in CLOSED periods (what agency_payroll_my_lines shows). Trip freight
+--                        is not counted for them.
+--       basis 'trips':   any other driver (never employed, or the employment ended): earned is the delivered
+--                        marketplace trips' estimated_cost (the earlier estimate) -- trips an agency assigned
+--                        (job_offers.agency_job_id set) are paid through payroll and never count -- plus the closed
+--                        payroll net of a former agency driver, so neither their marketplace earnings nor payroll
+--                        still owed is lost.
 --       committed = every payout row of the driver that is not rejected (withdrawal and agency_pay, any status).
 --       available = max(0, earned - committed). Integer paise.
 --     SECURITY DEFINER, fixed search_path. Caller check: that driver's own user or a platform admin; anyone else
@@ -42,19 +45,25 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'not_found');
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.agency_driver_employment e WHERE e.driver_id = p_driver_id)
-     OR EXISTS (SELECT 1 FROM public.agency_payroll_lines l WHERE l.driver_id = p_driver_id) THEN
+  -- Closed payroll net (zero for a driver who was never on an agency payroll).
+  SELECT coalesce(sum(l.net_paise), 0)::bigint INTO v_earned
+  FROM public.agency_payroll_lines l
+  JOIN public.agency_payroll_periods p ON p.id = l.period_id AND p.status = 'closed'
+  WHERE l.driver_id = p_driver_id;
+
+  IF EXISTS (
+    SELECT 1 FROM public.agency_driver_employment e
+    WHERE e.driver_id = p_driver_id AND e.status = 'active'
+  ) THEN
     v_basis := 'payroll';
-    SELECT coalesce(sum(l.net_paise), 0)::bigint INTO v_earned
-    FROM public.agency_payroll_lines l
-    JOIN public.agency_payroll_periods p ON p.id = l.period_id AND p.status = 'closed'
-    WHERE l.driver_id = p_driver_id;
   ELSE
     v_basis := 'trips';
-    SELECT coalesce(sum(round(coalesce(s.estimated_cost, 0) * 100)), 0)::bigint INTO v_earned
-    FROM public.job_offers o
-    JOIN public.shipments s ON s.id = o.shipment_id
-    WHERE o.driver_id = p_driver_id AND o.status = 'delivered';
+    v_earned := v_earned + (
+      SELECT coalesce(sum(round(coalesce(s.estimated_cost, 0) * 100)), 0)::bigint
+      FROM public.job_offers o
+      JOIN public.shipments s ON s.id = o.shipment_id
+      WHERE o.driver_id = p_driver_id AND o.status = 'delivered' AND o.agency_job_id IS NULL
+    );
   END IF;
 
   SELECT coalesce(sum(round(p.amount * 100)), 0)::bigint INTO v_committed
