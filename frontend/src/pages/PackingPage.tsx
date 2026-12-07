@@ -20,6 +20,9 @@ import { isUsableTruck, mapCloudTruck, type CloudTruckRow } from '../lib/cloudTr
 import { logger } from '../utils/logger'
 import { formatPercent, formatCurrency } from '../utils/formatters'
 import { recommendationReason } from '../lib/recommendationReason'
+import { cartonsApi } from '../services/cartonsApi'
+import { cartonToItemFields } from '../lib/cartonTypes'
+import type { Carton } from '../services/supabaseApi'
 import { packingBookingDraft, packingCostEstimate, type PackingCostEstimate } from '../lib/packingBooking'
 import { getTruckCatalog } from '../lib/truckCatalog'
 
@@ -49,6 +52,7 @@ const text = {
   selectTruckPrompt: 'Select a truck to see 3D preview',
   smartPrompt: 'Click "Find Best Truck" to see 3D visualization',
   itemName: 'Item',
+  fromCarton: 'Add from carton type',
   length: 'L (cm)',
   width: 'W (cm)',
   height: 'H (cm)',
@@ -216,6 +220,7 @@ export default function PackingPage() {
     name: '', length: 0, width: 0, height: 0, weight: 0, quantity: 1, fragile: false, stackable: true
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+  const [cartonTypes, setCartonTypes] = useState<Carton[]>([])
   const [expandedSection, setExpandedSection] = useState<string | null>('items')
   const [isProcessing, setIsProcessing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -272,6 +277,22 @@ export default function PackingPage() {
   useEffect(() => {
     fetchTrucks()
   }, [])
+
+  // Saved carton types (BOOK-13) for "Add from carton type". Optional: a failed load hides the picker.
+  useEffect(() => {
+    let active = true
+    cartonsApi.getAll()
+      .then((rows) => { if (active) setCartonTypes(rows) })
+      .catch((error) => logger.error('Failed to load carton types:', error))
+    return () => { active = false }
+  }, [])
+
+  const applyCartonType = (id: string) => {
+    const carton = cartonTypes.find((c) => c.id === id)
+    if (!carton) return
+    setNewItem((prev) => ({ ...prev, ...cartonToItemFields(carton) }))
+    setValidationErrors({})
+  }
 
   const fetchTrucks = async () => {
     try {
@@ -743,6 +764,22 @@ export default function PackingPage() {
                 {showItemForm ? (
                   <div className="px-4 pb-4 border-t border-slate-100 dark:border-slate-700 pt-4 animate-fade-in">
                     <div className="grid grid-cols-2 gap-2 mb-3">
+                      {cartonTypes.length > 0 && (
+                        <div className="col-span-2">
+                          <select aria-label={text.fromCarton}
+                            value=""
+                            onChange={e => applyCartonType(e.target.value)}
+                            className="input text-sm w-full"
+                          >
+                            <option value="">{text.fromCarton}</option>
+                            {cartonTypes.map(c => (
+                              <option key={c.id} value={c.id}>
+                                {c.name} ({c.length}x{c.width}x{c.height} cm, {c.weight} kg)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                       <div className="col-span-2">
                         <input aria-label={text.itemName}
                           type="text"

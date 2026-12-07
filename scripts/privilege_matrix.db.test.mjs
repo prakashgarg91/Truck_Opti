@@ -103,6 +103,7 @@ const AUTHENTICATED_RPC = [
   'agency_consignment_delivery_proof', // consignment readers: the proof-of-delivery snapshot, never a token or the code (#70)
   'agency_consignment_set_cartons', // dispatcher or fleet manager: carton lines on a booked or picked-up LR (#70)
   'agency_consignment_cartons_read', // consignment readers: carton lines, revision and label fields from one snapshot (#70)
+  'agency_consignment_gr_print', // owner, dispatcher or fleet manager: what the printable GR/LR shows, never a token, code or phone (OPS-11, 20261212011000)
   'agency_messaging_consent_record', 'agency_messaging_consent_revoke', // dispatcher, fleet manager or owner: WhatsApp click-to-send consent (#70, 20261206030000)
   'agency_consignment_set_consignee', // dispatcher or fleet manager: edit the consignee of an LR before delivery (20261207030000)
   'agency_consignment_consignee_read', // dispatcher, fleet manager or finance: the consignee phone for WhatsApp (never viewer) (20261207030000)

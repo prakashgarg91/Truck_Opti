@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Copy, FileDown, FilePlus2, Link2, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, Copy, FileDown, FilePlus2, Link2, Printer, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { logger } from '../utils/logger'
@@ -22,6 +22,7 @@ import GoodsInvoicesPanel from '../components/consignments/GoodsInvoicesPanel'
 import CartonsPanel from '../components/consignments/CartonsPanel'
 import RecordDeliveryPanel from '../components/consignments/RecordDeliveryPanel'
 import { downloadProofPdf } from '../lib/deliveryProof'
+import { downloadGrPdf } from '../lib/grPrint'
 import { checkConsigneeDraft } from '../lib/consignee'
 import ConsigneePanel from '../components/consignments/ConsigneePanel'
 import FreightTermsPanel from '../components/consignments/FreightTermsPanel'
@@ -173,6 +174,11 @@ export default function AgencyConsignmentsPage() {
   const [deliveryFor, setDeliveryFor] = useState<string | null>(null)
   const [proofBusy, setProofBusy] = useState<string | null>(null)
   const [proofMessage, setProofMessage] = useState<{ id: string; text: string } | null>(null)
+
+  // Printable GR / LR (OPS-11): owner, dispatcher or fleet manager. The QR image needs the dispatcher-only
+  // QR token; without it the GR is still printed, and the page says so.
+  const [grBusy, setGrBusy] = useState<string | null>(null)
+  const [grMessage, setGrMessage] = useState<{ id: string; text: string; kind: 'error' | 'info' } | null>(null)
 
   const [qr, setQr] = useState<{ id: string; payload: string } | null>(null)
   const [qrBusy, setQrBusy] = useState<string | null>(null)
@@ -366,6 +372,32 @@ export default function AgencyConsignmentsPage() {
       setProofMessage({ id: c.id, text: toUserFacingErrorMessage(e, 'Failed to load the proof of delivery') })
     } finally {
       setProofBusy(null)
+    }
+  }
+
+  const handlePrintGr = async (c: ConsignmentRow) => {
+    setGrBusy(c.id)
+    setGrMessage(null)
+    try {
+      const result = await agencyConsignmentsApi.getGrPrint(c.id)
+      if (!result.ok) {
+        setGrMessage({ id: c.id, text: result.message, kind: 'error' })
+        return
+      }
+      let payload: string | null = null
+      try {
+        const token = await agencyConsignmentsApi.getQrToken(c.id)
+        if (token.ok) payload = buildQrPayload({ grNumber: c.gr_number, consignmentId: c.id, token: token.token })
+      } catch (e) {
+        logger.error('[AgencyConsignmentsPage] GR QR token failed:', e)
+      }
+      await downloadGrPdf(result.print, payload)
+      if (!payload) setGrMessage({ id: c.id, text: 'GR printed without the QR code. Only a dispatcher can add it.', kind: 'info' })
+    } catch (e) {
+      logger.error('[AgencyConsignmentsPage] print GR failed:', e)
+      setGrMessage({ id: c.id, text: toUserFacingErrorMessage(e, 'Failed to print the GR'), kind: 'error' })
+    } finally {
+      setGrBusy(null)
     }
   }
 
@@ -769,6 +801,19 @@ export default function AgencyConsignmentsPage() {
                       <Link2 size={16} aria-hidden="true" />
                       {linkBusy === c.id ? 'Loading…' : 'Copy tracking link'}
                     </button>
+                    {canManageConsignee && (
+                      <button
+                        type="button"
+                        onClick={() => handlePrintGr(c)}
+                        disabled={grBusy !== null}
+                        aria-label={`Print GR for ${c.gr_number}`}
+                        data-testid={`consignment-gr-print-button-${c.id}`}
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 disabled:opacity-60 ${FOCUS_RING}`}
+                      >
+                        <Printer size={16} aria-hidden="true" />
+                        {grBusy === c.id ? 'Preparing…' : 'Print GR (PDF)'}
+                      </button>
+                    )}
                     {(c.status === 'delivered' || c.status === 'receipt_confirmed' || c.status === 'disputed') && (
                       <button
                         type="button"
@@ -783,6 +828,14 @@ export default function AgencyConsignmentsPage() {
                       </button>
                     )}
                   </div>
+
+                  {grMessage?.id === c.id && (
+                    grMessage.kind === 'error' ? (
+                      <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{grMessage.text}</p>
+                    ) : (
+                      <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">{grMessage.text}</p>
+                    )
+                  )}
 
                   {proofMessage?.id === c.id && (
                     <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{proofMessage.text}</p>

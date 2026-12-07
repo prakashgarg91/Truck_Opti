@@ -171,6 +171,8 @@ export interface Carton {
   stackable: boolean
   created_at?: string
   updated_at?: string
+  /** Owner of a saved carton type; null for a built-in reference carton (BOOK-13). */
+  created_by?: string | null
 }
 
 export interface Customer {
@@ -362,45 +364,78 @@ export const trucksSupabaseApi = {
 }
 
 // ============= CARTONS API =============
+// Carton types (BOOK-13): RLS returns the built-in reference rows (created_by NULL) and the caller's
+// own rows; created_by defaults to the caller on insert and only the owner can change or delete a row.
+const CARTON_SELECT = 'id, name, length, width, height, weight, fragile, stackable, created_by, created_at, updated_at' as const
+type CartonFields = Pick<Carton, 'name' | 'length' | 'width' | 'height' | 'weight' | 'fragile' | 'stackable'>
+
+function cartonFields(carton: Partial<Carton>): Partial<CartonFields> {
+  const out: Partial<CartonFields> = {}
+  if (carton.name !== undefined) out.name = carton.name.trim()
+  if (carton.length !== undefined) out.length = carton.length
+  if (carton.width !== undefined) out.width = carton.width
+  if (carton.height !== undefined) out.height = carton.height
+  if (carton.weight !== undefined) out.weight = carton.weight
+  if (carton.fragile !== undefined) out.fragile = carton.fragile
+  if (carton.stackable !== undefined) out.stackable = carton.stackable
+  return out
+}
+
+function mapCloudCarton(row: Record<string, unknown>): Carton {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    length: Number(row.length),
+    width: Number(row.width),
+    height: Number(row.height),
+    weight: Number(row.weight),
+    fragile: row.fragile === true,
+    stackable: row.stackable !== false,
+    created_by: (row.created_by as string | null) ?? null,
+    created_at: row.created_at as string | undefined,
+    updated_at: row.updated_at as string | undefined,
+  }
+}
+
 export const cartonsSupabaseApi = {
   async getAll(): Promise<Carton[]> {
     const { data, error } = await supabase
       .from('cartons')
-      .select('*')
+      .select(CARTON_SELECT)
       .order('name')
     if (error) throw error
-    return (data as Carton[]) || []
+    return ((data ?? []) as Record<string, unknown>[]).map(mapCloudCarton)
   },
 
   async getById(id: string): Promise<Carton | null> {
     const { data, error } = await supabase
       .from('cartons')
-      .select('*')
+      .select(CARTON_SELECT)
       .eq('id', id)
-      .single()
+      .maybeSingle()
     if (error) throw error
-    return data as Carton
+    return data ? mapCloudCarton(data as Record<string, unknown>) : null
   },
 
   async create(carton: Omit<Carton, 'id' | 'created_at' | 'updated_at'>): Promise<Carton> {
     const { data, error } = await supabase
       .from('cartons')
-      .insert(carton)
-      .select()
+      .insert(cartonFields(carton) as CartonFields)
+      .select(CARTON_SELECT)
       .single()
     if (error) throw error
-    return data as Carton
+    return mapCloudCarton(data as Record<string, unknown>)
   },
 
   async update(id: string, carton: Partial<Carton>): Promise<Carton> {
     const { data, error } = await supabase
       .from('cartons')
-      .update(carton)
+      .update(cartonFields(carton))
       .eq('id', id)
-      .select()
+      .select(CARTON_SELECT)
       .single()
     if (error) throw error
-    return data as Carton
+    return mapCloudCarton(data as Record<string, unknown>)
   },
 
   async delete(id: string): Promise<void> {
