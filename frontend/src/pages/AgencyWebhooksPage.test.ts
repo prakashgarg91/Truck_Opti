@@ -241,7 +241,25 @@ describe('AgencyWebhooksPage', () => {
         expect(q('[data-testid="webhooks-endpoint-w-1"] [role="alert"]')?.textContent).toContain('This endpoint changed')
     })
 
+    it('MONEY-20: says sending starts after launch while dispatch is off, and says a test is saved, not queued', async () => {
+        h.listEndpoints.mockResolvedValue([ep('w-1', 'Acme')])
+        h.sendTest.mockResolvedValue({ ok: true, deliveryId: 'd-9', replay: false })
+        await mountPage()
+        const notice = q('[data-testid="webhooks-dispatch-off"]')
+        expect(notice?.getAttribute('role')).toBe('status')
+        expect(notice?.textContent).toContain('Sending starts after launch')
+        await click(button(/^Send a test event to Acme/)!)
+        expect(h.toastSuccess).toHaveBeenCalledWith('Test event saved. Sending starts after launch.')
+    })
+
+    it('MONEY-20: hides the after-launch notice once dispatch is switched on', async () => {
+        vi.stubEnv('VITE_WEBHOOK_DISPATCH_ENABLED', 'true')
+        await mountPage()
+        expect(q('[data-testid="webhooks-dispatch-off"]')).toBeNull()
+    })
+
     it('sends a test and refreshes open deliveries', async () => {
+        vi.stubEnv('VITE_WEBHOOK_DISPATCH_ENABLED', 'true')
         h.listEndpoints.mockResolvedValue([ep('w-1', 'Acme')])
         h.sendTest.mockResolvedValue({ ok: true, deliveryId: 'd-9', replay: false })
         await mountPage()
