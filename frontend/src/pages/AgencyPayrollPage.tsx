@@ -14,6 +14,8 @@ import {
   type PayrollPeriodRow,
   type PeriodStatus,
 } from '../services/agencyPayrollApi'
+import { agencyPayablesApi, type AdvanceRow } from '../services/agencyPayablesApi'
+import { driverAdvanceSummary } from '../lib/reports/payablesReport'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
@@ -124,6 +126,9 @@ export default function AgencyPayrollPage() {
   const [adjReason, setAdjReason] = useState('')
   const [adjusting, setAdjusting] = useState(false)
   const [adjRefusal, setAdjRefusal] = useState<string | null>(null)
+  // MONEY-15: advances given on the Payables page live in their own ledger and are not deducted here. Their open
+  // balance is shown beside the form so the same advance is not recorded twice. Empty when it cannot be read.
+  const [payablesAdvances, setPayablesAdvances] = useState<AdvanceRow[]>([])
 
   // Close
   const [confirmClose, setConfirmClose] = useState(false)
@@ -160,6 +165,13 @@ export default function AgencyPayrollPage() {
       } catch (e) {
         logger.warn('[AgencyPayrollPage] drivers load failed:', e)
         setDrivers([])
+      }
+      // Payables advances are informational here: on any failure the hint is simply not shown.
+      try {
+        setPayablesAdvances(await agencyPayablesApi.listAdvances())
+      } catch (e) {
+        logger.warn('[AgencyPayrollPage] payables advances load failed:', e)
+        setPayablesAdvances([])
       }
       // Names are optional: on any failure the 'Driver <id> (phone)' text stays.
       try {
@@ -344,6 +356,8 @@ export default function AgencyPayrollPage() {
   // ---- Adjustments ---------------------------------------------------------
   const adjPaise = rupeesToPaise(adjAmount)
   const adjReasonTrim = adjReason.trim()
+  const payablesByDriver = useMemo(() => driverAdvanceSummary(payablesAdvances).byDriver, [payablesAdvances])
+  const adjPayablesOpen = adjDriver ? payablesByDriver.find((d) => d.driverId === adjDriver) ?? null : null
   const adjBlocker: string | null = adjusting
     ? 'submitting'
     : !adjDriver
@@ -671,6 +685,9 @@ export default function AgencyPayrollPage() {
             <>
               <form onSubmit={handleAdjust} noValidate aria-labelledby="adjust-title" className="space-y-3" data-testid="adjust-form">
                 <h3 id="adjust-title" className="text-sm font-semibold text-slate-900">Add an advance or deduction</h3>
+                <p data-testid="adjust-payables-note" className="text-xs text-slate-700">
+                  Advances given on the Payables page are not deducted here. Record each advance in one place only, or it is recovered twice.
+                </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label htmlFor="adj-driver" className="block text-sm font-medium text-slate-800">Driver</label>
@@ -697,6 +714,11 @@ export default function AgencyPayrollPage() {
                   <label htmlFor="adj-reason" className="block text-sm font-medium text-slate-800">Reason ({REASON_MIN} to {REASON_MAX} characters)</label>
                   <input id="adj-reason" value={adjReason} maxLength={REASON_MAX + 50} onChange={(e) => setAdjReason(e.target.value)} disabled={adjusting} className={INPUT} />
                 </div>
+                {adjPayablesOpen && (
+                  <p role="status" data-testid="adjust-payables-open" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    {`${label(adjDriver)} has ${formatInr(adjPayablesOpen.outstandingPaise)} still open in ${adjPayablesOpen.openAdvances} open ${adjPayablesOpen.openAdvances === 1 ? 'advance' : 'advances'} on the Payables page. Do not record the same advance here too.`}
+                  </p>
+                )}
                 {adjBlocker && adjBlocker !== 'submitting' && <p id="adjust-hint" data-testid="adjust-hint" className="text-sm text-slate-700">{adjBlocker}</p>}
                 {adjRefusal && (
                   <div role="alert" data-testid="adjust-refused" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{adjRefusal}</div>

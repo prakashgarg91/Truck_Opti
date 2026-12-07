@@ -890,7 +890,11 @@ export default function AgencyPayablesPage() {
         <div role="tabpanel" id="payables-panel-advances" aria-labelledby="payables-tab-advances" className="space-y-6">
           <section aria-labelledby="advance-form-title" className={CARD}>
             <h2 id="advance-form-title" className="text-base font-bold text-slate-900 dark:text-slate-100">Give a driver advance</h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">Only drivers employed by this agency can receive an advance. This is not linked to payroll.</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">Only drivers employed by this agency can receive an advance.</p>
+            <p data-testid="advance-payroll-note" className="text-xs text-slate-700 dark:text-slate-300">
+              Advances here are not deducted at payroll close. Record each advance in one place only: here, or as
+              {' '}&ldquo;Advance (already given)&rdquo; on the Payroll page. An advance in both places is recovered twice.
+            </p>
             {data.drivers.length === 0 ? (
               <p className="text-sm text-slate-600 dark:text-slate-400">No employed drivers yet. Add a driver on the Drivers page first.</p>
             ) : (

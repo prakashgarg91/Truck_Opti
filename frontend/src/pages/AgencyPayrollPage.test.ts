@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
     openPeriod: vi.fn(),
     closePeriod: vi.fn(),
     adjust: vi.fn(),
+    listPayablesAdvances: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -37,6 +38,10 @@ vi.mock('../services/agencyPayrollApi', () => ({
         closePeriod: h.closePeriod,
         adjust: h.adjust,
     },
+}))
+
+vi.mock('../services/agencyPayablesApi', () => ({
+    agencyPayablesApi: { listAdvances: h.listPayablesAdvances },
 }))
 
 import AgencyPayrollPage from './AgencyPayrollPage'
@@ -79,6 +84,7 @@ beforeEach(() => {
     h.listPeriods.mockResolvedValue([OPEN, CLOSED])
     h.listLines.mockResolvedValue([LINE])
     h.listAdjustments.mockResolvedValue([])
+    h.listPayablesAdvances.mockResolvedValue([])
 })
 
 afterEach(async () => {
@@ -475,5 +481,42 @@ describe('AgencyPayrollPage accounting export', () => {
         await click(button(/Open period 2026-09-01/)!)
         expect(exportTrigger().disabled).toBe(true)
         expect(q('[data-testid="payroll-export-reason"]')?.textContent).toBe('No driver had earnings or amounts owed in this period.')
+    })
+})
+
+describe('AgencyPayrollPage and Payables advances (MONEY-15)', () => {
+    const PAYABLE_ADVANCE = { id: 'adv-1', driver_id: D1, amount_paise: 300000, given_on: '2026-10-05', reason: 'Diesel', status: 'open', recovered_paise: 100000, created_at: '2026-10-05T00:00:00Z' }
+
+    it('says on the adjustment form that Payables advances are not deducted here', async () => {
+        await mountPage()
+        await click(button(/Open period 2026-10-01/)!)
+        const note = q('[data-testid="adjust-payables-note"]')!.textContent!
+        expect(note).toContain('Payables')
+        expect(note).toContain('not deducted')
+        expect(note).toContain('one place only')
+    })
+
+    it('shows the chosen driver open Payables advance balance before an advance is recorded here', async () => {
+        h.listPayablesAdvances.mockResolvedValue([
+            PAYABLE_ADVANCE,
+            { ...PAYABLE_ADVANCE, id: 'adv-2', amount_paise: 50000, recovered_paise: 50000, status: 'recovered' },
+        ])
+        await mountPage()
+        await click(button(/Open period 2026-10-01/)!)
+        expect(q('[data-testid="adjust-payables-open"]')).toBeNull()
+        await setValue(q('#adj-driver')!, D1)
+        const open = q('[data-testid="adjust-payables-open"]')!
+        expect(open.getAttribute('role')).toBe('status')
+        expect(open.textContent).toContain('₹2,000.00')
+        expect(open.textContent).toContain('1 open advance')
+    })
+
+    it('keeps payroll working when the Payables advances cannot be read', async () => {
+        h.listPayablesAdvances.mockRejectedValue(new UserFacingError('Failed to load driver advances'))
+        await mountPage()
+        await click(button(/Open period 2026-10-01/)!)
+        await setValue(q('#adj-driver')!, D1)
+        expect(q('[data-testid="adjust-form"]')).not.toBeNull()
+        expect(q('[data-testid="adjust-payables-open"]')).toBeNull()
     })
 })

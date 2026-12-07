@@ -128,7 +128,7 @@ Set the period and press **Apply period**. Three tabs follow:
 
 1. **Driver rates:** press **Set rate** or **Edit**. Enter base, per km and per tonne rates, then **Save rate**.
 2. **Open period:** enter first and last day, then **Open period**.
-3. **Advances and deductions:** choose the driver and type (**Advance (already given)** or **Deduction**), then **Record adjustment**.
+3. **Advances and deductions:** choose the driver and type (**Advance (already given)** or **Deduction**), then **Record adjustment**. Advances given on the Payables page are a separate ledger and are not deducted at close. Record each advance in one place only, or it is recovered twice. The form shows the driver's open Payables advances as a reminder.
 4. **Close period:** only after the last day has passed. The server works out earnings from delivered jobs.
 
 **Closing is final.** Lines cannot change afterwards. Download CSV first if you need a copy. If deductions exceed earnings, the net is zero and the gap shows as **Shortfall**. On the Drivers page, **Pay** only records a request for platform review. No money moves through TruckOpti.
