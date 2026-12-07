@@ -1168,6 +1168,38 @@ describe('AgencyInvoicesPage COD on a to-pay GR (MONEY-14)', () => {
         expect(q('[data-testid="invoice-cod"]')).toBeNull()
     })
 
+    it('keeps a slow COD read for the previous invoice off the invoice now open (review P1)', async () => {
+        h.listInvoices.mockResolvedValue([
+            invoice({ consignment_id: 'g-9' }),
+            invoice({ id: 'i-2', invoice_number: 'INV/26-27/000002', consignment_id: 'g-8' }),
+        ])
+        h.listConsignmentNumbers.mockResolvedValue([
+            { consignmentId: 'g-9', grNumber: 'GR-0009' },
+            { consignmentId: 'g-8', grNumber: 'GR-0008' },
+        ])
+        let releaseA: (rows: unknown) => void = () => {}
+        h.listCodCollections.mockImplementation((consignmentId: string) =>
+            consignmentId === 'g-9'
+                ? new Promise((resolve) => { releaseA = resolve })
+                : Promise.resolve([{ id: 'k-8', amount_paise: 25000, mode: 'upi', collected_on: '2026-11-20', deposit_id: null }]),
+        )
+        await mountPage()
+        await click(button(/^Open invoice INV\/26-27\/000001$/)!)
+        await click(button(/^Open invoice INV\/26-27\/000002$/)!)
+        expect(q('[data-testid="invoice-cod"]')!.textContent).toContain('GR-0008')
+        await act(async () => {
+            releaseA(COLLECTIONS)
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        const cod = q('[data-testid="invoice-cod"]')!.textContent!
+        expect(cod).toContain('₹250.00')
+        expect(cod).not.toContain('₹700.00')
+        await click(button(/^Fill payment from COD/)!)
+        expect((q('#pay-amount') as HTMLInputElement).value).toBe('250.00')
+        expect((q('#pay-method') as HTMLSelectElement).value).toBe('upi')
+        expect((q('#pay-reference') as HTMLInputElement).value).toBe('COD GR-0008')
+    })
+
     it('keeps the invoice usable when the COD read fails', async () => {
         h.listCodCollections.mockRejectedValue(new UserFacingError('Failed to load COD collections'))
         await mountPage()

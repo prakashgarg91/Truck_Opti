@@ -163,8 +163,9 @@ export default function AgencyInvoicesPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<InvoiceDetail | null>(null)
-  // MONEY-14: COD receipts on the GR the open invoice bills; null when none apply or they could not be read.
-  const [cod, setCod] = useState<CodCollectionRow[] | null>(null)
+  // MONEY-14: COD receipts on the GR the open invoice bills, kept with the consignment they were read for so a late
+  // answer for another invoice is never shown here; null when none apply or they could not be read.
+  const [cod, setCod] = useState<{ consignmentId: string; rows: CodCollectionRow[] } | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
 
@@ -243,7 +244,12 @@ export default function AgencyInvoicesPage() {
   // The client of an invoice this page just issued: its detail can load before the list refetch brings it in.
   const issuedClientRef = useRef<{ invoiceId: string; clientId: string } | null>(null)
 
+  // Only the latest detail read may land: an earlier invoice's slow answer must not replace the one now open.
+  const detailRequest = useRef(0)
+
   const fetchDetail = useCallback(async (id: string) => {
+    const request = ++detailRequest.current
+    const current = () => request === detailRequest.current
     setDetailLoading(true)
     setDetailError(null)
     try {
@@ -253,18 +259,26 @@ export default function AgencyInvoicesPage() {
       // The COD read is informational: a failure only hides the COD note, never the invoice.
       const consignmentOfInvoice = invoicesRef.current.find((i) => i.id === id)?.consignment_id ?? null
       const codRead = consignmentOfInvoice
-        ? agencyInvoicesApi.listCodCollections(consignmentOfInvoice).catch((e: unknown) => {
-            logger.warn('[AgencyInvoicesPage] COD read failed:', e)
-            return null
-          })
+        ? agencyInvoicesApi
+            .listCodCollections(consignmentOfInvoice)
+            .then((rows) => ({ consignmentId: consignmentOfInvoice, rows }))
+            .catch((e: unknown) => {
+              logger.warn('[AgencyInvoicesPage] COD read failed:', e)
+              return null
+            })
         : Promise.resolve(null)
-      setDetail(await agencyInvoicesApi.getInvoiceDetail(id, clientOfInvoice))
-      setCod(await codRead)
+      const loaded = await agencyInvoicesApi.getInvoiceDetail(id, clientOfInvoice)
+      if (!current()) return
+      setDetail(loaded)
+      const codLoaded = await codRead
+      if (!current()) return
+      setCod(codLoaded)
     } catch (e) {
+      if (!current()) return
       logger.error('[AgencyInvoicesPage] detail load failed:', e)
       setDetailError(toUserFacingErrorMessage(e, 'Failed to load invoice details'))
     } finally {
-      setDetailLoading(false)
+      if (current()) setDetailLoading(false)
     }
   }, [])
 
@@ -704,7 +718,8 @@ export default function AgencyInvoicesPage() {
   const canPay = selected !== null && (selected.status === 'issued' || selected.status === 'partly_paid')
 
   // ---- MONEY-14: COD collected on the invoice's to-pay GR ------------------
-  const codRows = selected?.consignment_id && cod && cod.length > 0 ? cod : null
+  // Only receipts read for this invoice's own GR are shown or filled.
+  const codRows = selected?.consignment_id && cod && cod.consignmentId === selected.consignment_id && cod.rows.length > 0 ? cod.rows : null
   const codTotal = codRows ? codRows.reduce((sum, c) => sum + c.amount_paise, 0) : 0
   const codDeposited = codRows ? codRows.filter((c) => c.deposit_id !== null).reduce((sum, c) => sum + c.amount_paise, 0) : 0
   const codGr = selected?.consignment_id ? consignmentNumbers.find((c) => c.consignmentId === selected.consignment_id)?.grNumber ?? null : null
