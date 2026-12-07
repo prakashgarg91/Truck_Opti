@@ -35,6 +35,7 @@ const text = {
   pending: 'Pending',
   processing: 'Processing',
   completed: 'Completed',
+  delivered: 'Delivered',
   totalItems: 'Total Items',
   actions: 'Actions',
   view: 'View',
@@ -468,7 +469,7 @@ Carton C,30,20,15,2,20,Bangalore`
                     <div className="flex items-center gap-2">
                       <Package className="w-5 h-5 text-primary-500" />
                       <span className="font-semibold text-slate-900 dark:text-white">{order.order_number}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${order.status === 'completed' ? 'bg-green-100 text-green-700' :
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${order.status === 'completed' || order.status === 'delivered' ? 'bg-green-100 text-green-700' :
                         order.status === 'processing' ? 'bg-blue-100 text-blue-700' :
                           'bg-amber-100 text-amber-700'
                         }`}>

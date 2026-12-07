@@ -1435,7 +1435,7 @@ export interface SaleOrder {
   order_number: string
   customer_id: string | null
   customer_name?: string
-  status: 'pending' | 'processing' | 'completed' | 'cancelled'
+  status: 'pending' | 'processing' | 'completed' | 'delivered' | 'cancelled'
   total_items: number
   total_weight: number
   total_volume: number

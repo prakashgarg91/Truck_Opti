@@ -94,3 +94,26 @@ describe('SaleOrdersPage glossary wording', () => {
     expect(text()).not.toContain('Sale Orders')
   })
 })
+
+describe('SaleOrdersPage status badge', () => {
+  it('shows a sale order delivered by its trip as Delivered in the done colour', async () => {
+    api.getAll.mockResolvedValue([
+      {
+        id: 'so-1',
+        order_number: 'SO-DELIVERED-1',
+        customer_id: null,
+        status: 'delivered',
+        total_items: 3,
+        total_weight: 10,
+        total_volume: 1,
+        delivery_city: 'Jaipur',
+      },
+    ])
+    await mount()
+    await waitFor(() => text().includes('SO-DELIVERED-1'))
+
+    const badge = Array.from(document.querySelectorAll('span')).find((s) => s.textContent === 'Delivered')
+    expect(badge, 'no Delivered badge').toBeTruthy()
+    expect(badge!.className).toContain('bg-green-100')
+  })
+})

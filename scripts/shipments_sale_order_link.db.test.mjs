@@ -16,6 +16,9 @@
  *   - An unknown sale order id is refused by the foreign key.
  *   - A user cannot link their shipment to another user's sale order.
  *   - Deleting the sale order keeps the shipment and clears the link.
+ *   - When the driver's trip is delivered (job_offers -> 'delivered', the OTP delivery path), the linked sale order
+ *     moves to 'delivered' (20261212031000_sale_order_delivered_on_trip.sql). A cancelled shipment or a cancelled
+ *     sale order is never moved, and an unlinked shipment touches no sale order.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted PostgREST behaviour.
  *
@@ -141,6 +144,36 @@ const PACKING_INSERT = `
 
 let ownerA, ownerB
 
+async function createDriver(tag) {
+  const userId = await createUser(`${tag}-drv`)
+  const driverId = uid()
+  await su(
+    `INSERT INTO public.drivers (id, user_id, full_name, phone, vehicle_type, status, is_online, pan_number)
+     VALUES ($1, $2, $3, $4, 'eicher_14ft', 'approved', true, 'ABCDE1234F')`,
+    [driverId, userId, `${tag} Driver`, `9${String(seq).padStart(9, '0')}`]
+  )
+  return driverId
+}
+
+/** A Packing booking linked to `saleOrderId`, taken by a driver: returns the shipment and offer ids. */
+async function bookedTrip(owner, saleOrderId, { cancelled = false } = {}) {
+  const r = await asUser(owner, PACKING_INSERT, [`SHP-T-${++seq}`, owner, await truckId(), saleOrderId])
+  const shipmentId = r.rows[0].id
+  if (cancelled) await su(`UPDATE public.shipments SET status = 'cancelled' WHERE id = $1`, [shipmentId])
+  const offerId = uid()
+  const driverId = await createDriver(`so-t${seq}`)
+  await su(
+    `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status)
+     VALUES ($1, $2, $3, now() + interval '1 hour', 'in_transit')`,
+    [offerId, shipmentId, driverId]
+  )
+  if (!cancelled) await su(`UPDATE public.shipments SET status = 'in_transit' WHERE id = $1`, [shipmentId])
+  return { shipmentId, offerId }
+}
+
+const saleOrderStatus = async (id) =>
+  (await su(`SELECT status FROM public.sale_orders WHERE id = $1`, [id])).rows[0].status
+
 async function main() {
   await db.exec(BOOTSTRAP)
   const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
@@ -224,6 +257,35 @@ async function main() {
     await asUser(ownerA, `DELETE FROM public.sale_orders WHERE id = $1`, [so])
     const after = (await su(`SELECT id, sale_order_id FROM public.shipments WHERE id = $1`, [r.rows[0].id])).rows
     expect(after.length === 1 && after[0].sale_order_id === null, `after delete ${JSON.stringify(after)}`)
+  })
+
+  await testCase('SO07. the OTP-delivered trip moves the linked sale order to delivered', async () => {
+    const so = await createSaleOrder(ownerA)
+    await asUser(ownerA, `UPDATE public.sale_orders SET status = 'processing' WHERE id = $1`, [so])
+    const t = await bookedTrip(ownerA, so)
+    await su(`UPDATE public.job_offers SET status = 'delivered', delivered_at = now() WHERE id = $1`, [t.offerId])
+    const ship = (await su(`SELECT status FROM public.shipments WHERE id = $1`, [t.shipmentId])).rows[0].status
+    expect(ship === 'delivered', `shipment ${ship}`)
+    const st = await saleOrderStatus(so)
+    expect(st === 'delivered', `sale order status ${st}`)
+  })
+
+  await testCase('SO08. a cancelled sale order stays cancelled when its trip is delivered', async () => {
+    const so = await createSaleOrder(ownerA)
+    const t = await bookedTrip(ownerA, so)
+    await su(`UPDATE public.sale_orders SET status = 'cancelled' WHERE id = $1`, [so])
+    await su(`UPDATE public.job_offers SET status = 'delivered', delivered_at = now() WHERE id = $1`, [t.offerId])
+    const st = await saleOrderStatus(so)
+    expect(st === 'cancelled', `sale order status ${st}`)
+  })
+
+  await testCase('SO09. a cancelled shipment does not move its sale order when a stale offer is delivered', async () => {
+    const so = await createSaleOrder(ownerA)
+    await asUser(ownerA, `UPDATE public.sale_orders SET status = 'processing' WHERE id = $1`, [so])
+    const t = await bookedTrip(ownerA, so, { cancelled: true })
+    await su(`UPDATE public.job_offers SET status = 'delivered', delivered_at = now() WHERE id = $1`, [t.offerId])
+    const st = await saleOrderStatus(so)
+    expect(st === 'processing', `sale order status ${st}`)
   })
 
   const failed = results.filter((r) => !r.pass)
