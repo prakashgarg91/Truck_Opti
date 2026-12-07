@@ -843,6 +843,32 @@ describe('AgencyJobsPage suggested trucks', () => {
         expect(suggested.textContent).toContain('1 not suggested')
     })
 
+    it('a truck whose driver is on another active trip is not suggested, and says why (OPS-13)', async () => {
+        h.list.mockResolvedValue([
+            heavy(1200),
+            row({
+                id: 'job-busy',
+                status: 'in_transit',
+                driver_id: 'driver-1',
+                shipments: { shipment_id: 'SHIP-BUSY', origin: 'Delhi', destination: 'Agra', total_weight: 500, estimated_cost: 1 },
+            }),
+        ])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_SUNITA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).toBeNull()
+        expect(q('button[aria-label="Assign Sunita Devi to this job"]')).not.toBeNull()
+        expect(text()).toContain('Ravi Kumar • RC-123: Already on job SHIP-BUSY')
+    })
+
+    it("re-assigning a job does not count that job's own driver as busy (OPS-13)", async () => {
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted', driver_id: 'driver-1', shipments: heavy(1200).shipments })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver|Change driver/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).not.toBeNull()
+    })
+
     it('a tata 407 that cannot carry the load is listed as not suggested, with the reason', async () => {
         h.list.mockResolvedValue([heavy(3000)])
         h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_MEENA])

@@ -28,7 +28,7 @@ import { useTruckCatalog } from '../lib/truckCatalog'
 import { rankTrucks } from '../lib/truckSelection/scoreTrucks'
 import { candidateFromAssignableTruck, orderFromJob } from '../lib/truckSelection/candidates'
 import { autoPlan } from '../lib/truckSelection/autoPlan'
-import { busyTruckIds } from '../lib/truckSelection/busyTrucks'
+import { busyReason, busyTruckIds } from '../lib/truckSelection/busyTrucks'
 import TripCodesPanel from '../components/agencyJobs/TripCodesPanel'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 
@@ -228,12 +228,28 @@ export default function AgencyJobsPage() {
   const assignTriggerRef = useRef<HTMLElement | null>(null)
   const dialogOpen = showAssignModal || showTrackModal
   // Suggested trucks for the job being assigned. Pure scoring; see lib/truckSelection.
+  // OPS-13: as in suggest-all, a truck whose driver already runs another active job is
+  // never suggested; it is listed under "not suggested" with the job it is on.
   const suggestion = showAssignModal && selectedJob
-    ? rankTrucks(
-        orderOfJob(selectedJob),
-        availableDrivers.map(candidateOfDriver),
-        { typeLabel: vehicleTypeLabel },
-      )
+    ? (() => {
+        const otherJobs = jobs.filter((j) => j.id !== selectedJob.id)
+        const busy = busyTruckIds(otherJobs, availableDrivers.map((d) => ({ id: d.truck_id, driver_id: d.id })))
+        const candidates = availableDrivers.map(candidateOfDriver)
+        const free = candidates.filter((c) => !busy.has(c.id))
+        const rank = rankTrucks(orderOfJob(selectedJob), free, { typeLabel: vehicleTypeLabel })
+        const busyExcluded = availableDrivers.flatMap((d) => {
+          if (!busy.has(d.truck_id)) return []
+          const onJob = otherJobs.find((j) => j.driver_id === d.id && (j.status === 'accepted' || j.status === 'in_transit'))
+          const label = candidates.find((c) => c.id === d.truck_id)?.label ?? d.truck_id
+          return [{ truckId: d.truck_id, label, reasons: [busyReason(onJob ?? null)] }]
+        })
+        if (busyExcluded.length === 0) return rank
+        return {
+          ...rank,
+          excluded: [...rank.excluded, ...busyExcluded],
+          explanation: free.length === 0 ? 'Every truck is already on another job.' : rank.explanation,
+        }
+      })()
     : null
   const wasDialogOpen = useRef(false)
   useEffect(() => {
