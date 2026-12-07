@@ -90,6 +90,27 @@ function getCountdownFromExpiry(expiresAt: string | null | undefined) {
   return Math.max(0, Math.ceil(remainingMs / 1000))
 }
 
+// OPS-15: agency offers can stay open for 24 hours. Past two minutes the time left reads as hours and
+// minutes, and the driver may put the offer aside and come back to it.
+const LONG_OFFER_SECONDS = 120
+
+function formatTimeLeft(seconds: number): string {
+  if (seconds < LONG_OFFER_SECONDS) return String(seconds)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
+}
+
+function timeLeftLabel(seconds: number): string {
+  if (seconds < LONG_OFFER_SECONDS) return `${seconds} seconds left to respond`
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const minutePart = `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+  return hours > 0
+    ? `${hours} ${hours === 1 ? 'hour' : 'hours'} ${minutePart} left to respond`
+    : `${minutePart} left to respond`
+}
+
 /** Readable labels for the trip status chip; never show the raw status code. */
 const TRIP_STATUS_LABELS: Record<string, string> = {
   pending: 'Offered',
@@ -125,6 +146,8 @@ export default function DriverDashboardPage() {
   const [togglingOnline, setTogglingOnline] = useState(false)
   const [incomingJob, setIncomingJob] = useState<JobOffer | null>(null)
   const [countdown, setCountdown] = useState(30)
+  // OPS-15: the offer the driver chose to decide on later; it stays reachable from the dashboard.
+  const [deferredOfferId, setDeferredOfferId] = useState<string | null>(null)
   const [tripHistory, setTripHistory] = useState<TripHistory[]>([])
   const [todayEarnings, setTodayEarnings] = useState(0)
   const [todayTrips, setTodayTrips] = useState(0)
@@ -560,7 +583,7 @@ export default function DriverDashboardPage() {
       )}
 
       {/* Incoming Job Offer Modal */}
-      {incomingJob && (
+      {incomingJob && incomingJob.id !== deferredOfferId && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
           <div
             role="dialog"
@@ -572,11 +595,11 @@ export default function DriverDashboardPage() {
               <h3 id="job-offer-dialog-title" className="text-lg font-bold text-slate-800 dark:text-slate-100">New Job Offer! 🚛</h3>
               <div
                 role="timer"
-                aria-label={`${countdown} seconds left to respond`}
-                className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg ${countdown <= 10 ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
+                aria-label={timeLeftLabel(countdown)}
+                className={`${countdown < LONG_OFFER_SECONDS ? 'w-12 text-lg' : 'px-3 text-sm'} h-12 rounded-full flex items-center justify-center font-bold ${countdown <= 10 ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
                   }`}
               >
-                {countdown}
+                {formatTimeLeft(countdown)}
               </div>
             </div>
             <div className="space-y-3 mb-6">
@@ -645,11 +668,35 @@ export default function DriverDashboardPage() {
                 Accept
               </button>
             </div>
+            {countdown >= LONG_OFFER_SECONDS && (
+              <button
+                type="button"
+                onClick={() => setDeferredOfferId(incomingJob.id)}
+                className={`mt-3 w-full min-h-[44px] rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 ${FOCUS_RING}`}
+              >
+                Decide later
+              </button>
+            )}
           </div>
         </div>
       )}
 
       <div className="p-4 md:p-8 space-y-4 max-w-2xl md:max-w-5xl mx-auto">
+        {incomingJob && incomingJob.id === deferredOfferId && (
+          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/50 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Job offer waiting</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">{timeLeftLabel(countdown)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeferredOfferId(null)}
+              className={`min-h-[44px] px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold flex-shrink-0 ${FOCUS_RING}`}
+            >
+              Review offer
+            </button>
+          </div>
+        )}
         {/* Driver Header — name, rating, verified chip, support quick action (05bf2a23 refresh) */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm flex items-center gap-3">
           <UserCircle size={40} className="text-blue-500 flex-shrink-0" aria-hidden="true" />
