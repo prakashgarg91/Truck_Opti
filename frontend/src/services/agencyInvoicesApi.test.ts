@@ -127,6 +127,23 @@ describe('agencyInvoicesApi', () => {
         })
     })
 
+    describe('listCodCollections (MONEY-14)', () => {
+        it('reads the COD receipts of one consignment, oldest first', async () => {
+            const rows = [{ id: 'k-1', amount_paise: 50000, mode: 'cash', collected_on: '2026-11-12', deposit_id: null }]
+            const { select, eq, order } = mockOrdered(rows)
+            expect(await agencyInvoicesApi.listCodCollections('g-9')).toEqual(rows)
+            expect(fromMock).toHaveBeenCalledWith('agency_consignment_collections')
+            expect(select).toHaveBeenCalledWith('id,amount_paise,mode,collected_on,deposit_id')
+            expect(eq).toHaveBeenCalledWith('consignment_id', 'g-9')
+            expect(order).toHaveBeenCalledWith('collected_on', { ascending: true })
+        })
+
+        it('throws the fallback when the read fails', async () => {
+            mockOrdered([], { message: 'raw' })
+            await expect(agencyInvoicesApi.listCodCollections('g-9')).rejects.toThrow('Failed to load COD collections')
+        })
+    })
+
     describe('issueInvoice', () => {
         it('sends the exact RPC arguments with snake_case lines and returns the number', async () => {
             rpcMock.mockResolvedValue({ data: { ok: true, invoice_id: 'i-1', invoice_number: 'INV/26-27/000001' }, error: null })

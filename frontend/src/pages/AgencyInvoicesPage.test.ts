@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
     getGstSettings: vi.fn(),
     confirmGstTreatment: vi.fn(),
     listConsignmentNumbers: vi.fn(),
+    listCodCollections: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -39,6 +40,7 @@ vi.mock('../services/agencyInvoicesApi', () => ({
         getGstSettings: h.getGstSettings,
         confirmGstTreatment: h.confirmGstTreatment,
         listConsignmentNumbers: h.listConsignmentNumbers,
+        listCodCollections: h.listCodCollections,
     },
 }))
 
@@ -101,6 +103,7 @@ beforeEach(() => {
     h.getInvoiceDetail.mockResolvedValue(DETAIL)
     h.getGstSettings.mockResolvedValue(GST_CONFIRMED)
     h.listConsignmentNumbers.mockResolvedValue([])
+    h.listCodCollections.mockResolvedValue([])
 })
 
 afterEach(async () => {
@@ -1099,5 +1102,78 @@ describe('AgencyInvoicesPage reverse a receipt (MONEY-4)', () => {
         await mountPage()
         await openInvoice()
         expect(button(/^Reverse$/)).toBeUndefined()
+    })
+})
+
+describe('AgencyInvoicesPage COD on a to-pay GR (MONEY-14)', () => {
+    const COLLECTIONS = [
+        { id: 'k-1', amount_paise: 50000, mode: 'cash', collected_on: '2026-11-12', deposit_id: 'd-1' },
+        { id: 'k-2', amount_paise: 20000, mode: 'cash', collected_on: '2026-11-13', deposit_id: null },
+    ]
+    beforeEach(() => {
+        h.listInvoices.mockResolvedValue([invoice({ consignment_id: 'g-9' })])
+        h.listConsignmentNumbers.mockResolvedValue([{ consignmentId: 'g-9', grNumber: 'GR-0009' }])
+    })
+
+    it('shows the cash collected on delivery against the invoice GR, and fills the payment form from it', async () => {
+        h.listCodCollections.mockResolvedValue(COLLECTIONS)
+        await mountPage()
+        await openInvoice()
+        expect(h.listCodCollections).toHaveBeenCalledWith('g-9')
+        const cod = q('[data-testid="invoice-cod"]')!.textContent!
+        expect(cod).toContain('₹700.00')
+        expect(cod).toContain('GR-0009')
+        expect(cod).toContain('2 receipts')
+        expect(cod).toContain('₹500.00 handed over')
+        await click(button(/^Fill payment from COD/)!)
+        expect((q('#pay-amount') as HTMLInputElement).value).toBe('700.00')
+        expect((q('#pay-method') as HTMLSelectElement).value).toBe('cash')
+        expect((q('#pay-reference') as HTMLInputElement).value).toBe('COD GR-0009')
+        expect((q('#pay-date') as HTMLInputElement).value).toBe('2026-11-13')
+    })
+
+    it('never fills more than the invoice still owes', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ consignment_id: 'g-9', total_paise: 118000, paid_paise: 118000 - 30000, status: 'partly_paid' })])
+        h.listCodCollections.mockResolvedValue(COLLECTIONS)
+        await mountPage()
+        await openInvoice()
+        await click(button(/^Fill payment from COD/)!)
+        expect((q('#pay-amount') as HTMLInputElement).value).toBe('300.00')
+    })
+
+    it('says the COD is already recorded and offers no fill when a live payment carries its reference', async () => {
+        h.listCodCollections.mockResolvedValue(COLLECTIONS)
+        h.getInvoiceDetail.mockResolvedValue({
+            ...DETAIL,
+            payments: [{ id: 'p-1', invoice_id: 'i-1', amount_paise: 70000, tds_paise: 0, method: 'cash', reference: 'COD GR-0009', received_on: '2026-11-13', created_at: '2026-11-13T00:00:00Z', reverses_payment_id: null, reversal_reason: null }],
+        })
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-cod"]')!.textContent).toContain('Recorded as a payment')
+        expect(button(/^Fill payment from COD/)).toBeUndefined()
+    })
+
+    it('shows nothing for a GR with no COD receipts, and reads nothing for a free-form invoice', async () => {
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-cod"]')).toBeNull()
+        await act(async () => root!.unmount())
+        root = null
+        container?.remove()
+        h.listCodCollections.mockClear()
+        h.listInvoices.mockResolvedValue([invoice()])
+        await mountPage()
+        await openInvoice()
+        expect(h.listCodCollections).not.toHaveBeenCalled()
+        expect(q('[data-testid="invoice-cod"]')).toBeNull()
+    })
+
+    it('keeps the invoice usable when the COD read fails', async () => {
+        h.listCodCollections.mockRejectedValue(new UserFacingError('Failed to load COD collections'))
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-detail"]')).not.toBeNull()
+        expect(q('[data-testid="invoice-cod"]')).toBeNull()
+        expect(q('[data-testid="payment-form"]')).not.toBeNull()
     })
 })

@@ -132,6 +132,15 @@ export interface InvoicePaymentRow {
     reversal_reason: string | null
 }
 
+/** MONEY-14: one cash-on-delivery receipt taken from the consignee of a to-pay GR (record-only ledger). */
+export interface CodCollectionRow {
+    id: string
+    amount_paise: number
+    mode: 'cash' | 'upi'
+    collected_on: string
+    deposit_id: string | null
+}
+
 export interface InvoiceDetail {
     lines: InvoiceLineRow[]
     payments: InvoicePaymentRow[]
@@ -505,6 +514,7 @@ const INVOICE_COLUMNS =
 const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
 const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
+const COD_COLUMNS = 'id,amount_paise,mode,collected_on,deposit_id'
 const PAYMENT_COLUMNS = 'id,invoice_id,amount_paise,tds_paise,method,reference,received_on,created_at,reverses_payment_id,reversal_reason'
 
 export const agencyInvoicesApi = {
@@ -588,6 +598,15 @@ export const agencyInvoicesApi = {
         }
         return out
     },
+
+    /**
+     * MONEY-14: the COD receipts recorded against the GR an invoice bills, oldest first, so finance can see the cash
+     * already collected for a to-pay consignment and record it once as an invoice payment.
+     */
+    listCodCollections: (consignmentId: string) =>
+        readOrdered<CodCollectionRow>(
+            'agency_consignment_collections', COD_COLUMNS, 'Failed to load COD collections', 'collected_on', true, eq('consignment_id', consignmentId)
+        ),
 
     async getInvoiceDetail(invoiceId: string, clientId?: string): Promise<InvoiceDetail> {
         const billTo = clientId ? readBillTo(clientId) : null

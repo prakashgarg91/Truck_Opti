@@ -7,6 +7,7 @@ import { logger } from '../utils/logger'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import {
   agencyInvoicesApi,
+  type CodCollectionRow,
   type InvoiceableGr,
   type InvoiceClient,
   type InvoiceDetail,
@@ -162,6 +163,8 @@ export default function AgencyInvoicesPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<InvoiceDetail | null>(null)
+  // MONEY-14: COD receipts on the GR the open invoice bills; null when none apply or they could not be read.
+  const [cod, setCod] = useState<CodCollectionRow[] | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
 
@@ -246,7 +249,17 @@ export default function AgencyInvoicesPage() {
     try {
       const issuedClient = issuedClientRef.current?.invoiceId === id ? issuedClientRef.current.clientId : undefined
       const clientOfInvoice = invoicesRef.current.find((i) => i.id === id)?.client_id ?? issuedClient
+      setCod(null)
+      // The COD read is informational: a failure only hides the COD note, never the invoice.
+      const consignmentOfInvoice = invoicesRef.current.find((i) => i.id === id)?.consignment_id ?? null
+      const codRead = consignmentOfInvoice
+        ? agencyInvoicesApi.listCodCollections(consignmentOfInvoice).catch((e: unknown) => {
+            logger.warn('[AgencyInvoicesPage] COD read failed:', e)
+            return null
+          })
+        : Promise.resolve(null)
       setDetail(await agencyInvoicesApi.getInvoiceDetail(id, clientOfInvoice))
+      setCod(await codRead)
     } catch (e) {
       logger.error('[AgencyInvoicesPage] detail load failed:', e)
       setDetailError(toUserFacingErrorMessage(e, 'Failed to load invoice details'))
@@ -689,6 +702,36 @@ export default function AgencyInvoicesPage() {
   }
 
   const canPay = selected !== null && (selected.status === 'issued' || selected.status === 'partly_paid')
+
+  // ---- MONEY-14: COD collected on the invoice's to-pay GR ------------------
+  const codRows = selected?.consignment_id && cod && cod.length > 0 ? cod : null
+  const codTotal = codRows ? codRows.reduce((sum, c) => sum + c.amount_paise, 0) : 0
+  const codDeposited = codRows ? codRows.filter((c) => c.deposit_id !== null).reduce((sum, c) => sum + c.amount_paise, 0) : 0
+  const codGr = selected?.consignment_id ? consignmentNumbers.find((c) => c.consignmentId === selected.consignment_id)?.grNumber ?? null : null
+  const codReference = `COD ${codGr ?? 'on delivery'}`.slice(0, 100)
+  // A live (not reversed, not a reversal) payment carrying the COD reference means the cash is already on the invoice.
+  const codRecorded = Boolean(
+    detail?.payments.some(
+      (p) => p.reference === codReference && p.reverses_payment_id === null && !detail.payments.some((o) => o.reverses_payment_id === p.id),
+    ),
+  )
+  const codFillPaise = selected ? Math.min(codTotal, outstandingOf(selected)) : 0
+  const codByMode = codRows
+    ? (['cash', 'upi'] as const)
+        .map((mode) => ({ mode, paise: codRows.filter((c) => c.mode === mode).reduce((sum, c) => sum + c.amount_paise, 0) }))
+        .filter((m) => m.paise > 0)
+    : []
+
+  const fillPaymentFromCod = () => {
+    if (!codRows || codFillPaise <= 0) return
+    setPayAmount(paiseToPlain(codFillPaise))
+    setPayTds('')
+    setPayMethod(codByMode.length === 1 ? codByMode[0].mode : 'cash')
+    setPayReference(codReference)
+    setPayDate(codRows.reduce((latest, c) => (c.collected_on > latest ? c.collected_on : latest), codRows[0].collected_on))
+    setPayRefusal(null)
+    setPaidNote(null)
+  }
   const canCancel = selected !== null && selected.status === 'issued'
 
   return (
@@ -1228,6 +1271,24 @@ export default function AgencyInvoicesPage() {
                     </ul>
                   )}
                 </div>
+                {codRows && (
+                  <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 space-y-2 print:hidden" data-testid="invoice-cod">
+                    <h3 className="font-semibold">Cash collected on delivery</h3>
+                    <p>
+                      {`${formatInr(codTotal)} was collected from the consignee for ${codGr ?? 'this GR'} (${codRows.length} ${codRows.length === 1 ? 'receipt' : 'receipts'}: ${codByMode.map((m) => `${formatInr(m.paise)} ${m.mode === 'upi' ? 'UPI' : 'cash'}`).join(', ')}). ${formatInr(codDeposited)} handed over to the company.`}
+                    </p>
+                    {codRecorded ? (
+                      <p className="font-medium">Recorded as a payment on this invoice.</p>
+                    ) : (
+                      <p>This invoice does not count it until you record it once as a payment.</p>
+                    )}
+                    {canPay && !codRecorded && codFillPaise > 0 && (
+                      <button type="button" onClick={fillPaymentFromCod} className={SECONDARY_BTN}>
+                        Fill payment from COD
+                      </button>
+                    )}
+                  </div>
+                )}
               </>
             )
           )}
