@@ -1,6 +1,6 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // PackingPage truck list resilience (2026-11-18): loading is announced, a
@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
     cartons: vi.fn(),
 }))
 
-vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }))
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() } }))
 vi.mock('../components/TruckViewer', () => ({ default: () => null }))
 vi.mock('../services/supabaseApi', () => {
@@ -197,5 +197,92 @@ describe('PackingPage add from carton type (BOOK-13)', () => {
         const c = await openItemForm()
         expect(c.querySelector('select[aria-label="Add from carton type"]')).toBeNull()
         expect(c.querySelector('input[aria-label="Item"]')).not.toBeNull()
+    })
+})
+
+// BOOK-9, BOOK-24, BOOK-14: Book on Packing opens /booking/new with the packed load filled in (one booking path),
+// counts only the packed items, and the cost estimate uses the route when both cities are known.
+describe('PackingPage booking hand-off', () => {
+    const tata407Row = { id: 'truck-407', name: 'Tata 407', length: 4, width: 1.8, height: 1.8, capacity: 2500, cost_per_km: 18, available: 1 }
+    const items = [
+        { id: 'i1', name: 'Carton', length: 50, width: 40, height: 30, weight: 20, quantity: 3, fragile: false, stackable: true },
+        // too tall for the truck: never packed
+        { id: 'i2', name: 'Pole', length: 50, width: 50, height: 500, weight: 100, quantity: 1, fragile: false, stackable: true },
+    ]
+    function BookingProbe() {
+        const location = useLocation()
+        return createElement('div', { 'data-testid': 'booking-probe', 'data-state': JSON.stringify(location.state ?? null) }, 'booking page')
+    }
+    function seenState(): unknown {
+        const probe = container?.querySelector('[data-testid="booking-probe"]')
+        return probe ? JSON.parse(probe.getAttribute('data-state') ?? 'null') : null
+    }
+
+    async function mountWithItems() {
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        await act(async () => {
+            root!.render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/packing', state: { saleOrderItems: items } }] },
+                    createElement(
+                        Routes,
+                        null,
+                        createElement(Route, { path: '/packing', element: createElement(PackingPage) }),
+                        createElement(Route, { path: '/booking/new', element: createElement(BookingProbe) }),
+                    ),
+                ),
+            )
+            await flush()
+        })
+        for (let i = 0; i < 10 && container.textContent?.includes('Loading trucks'); i++) {
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0))
+            })
+        }
+    }
+
+    const button = (re: RegExp) =>
+        Array.from((container as HTMLElement).querySelectorAll('button')).find((b) => re.test(b.textContent?.trim() ?? '')) as HTMLElement | undefined
+
+    async function click(el: HTMLElement) {
+        await act(async () => {
+            el.click()
+            await flush()
+        })
+    }
+
+    async function type(el: HTMLInputElement, value: string) {
+        await act(async () => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+            setter.call(el, value)
+            el.dispatchEvent(new Event('input', { bubbles: true }))
+            await flush()
+        })
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getAll.mockResolvedValue([tata407Row])
+        h.cartons.mockResolvedValue([])
+    })
+
+    it('Book opens the booking form with the truck type, packed weight and route, and creates no shipment itself', async () => {
+        await mountWithItems()
+        await click(button(/^Find Best Truck$/)!)
+        expect(text()).toContain('Est. cost per 100 km')
+        await type(q('#packing-route-from') as HTMLInputElement, 'Delhi')
+        await type(q('#packing-route-to') as HTMLInputElement, 'Jaipur')
+        expect(text()).toMatch(/Est\. cost \(\d+ km\)/)
+        await click(button(/^Book Tata 407$/)!)
+        expect(q('[data-testid="booking-probe"]')).not.toBeNull()
+        const draft = (seenState() as { fromPacking: Record<string, unknown> }).fromPacking
+        expect(draft.vehicleType).toBe('tata_407')
+        expect(draft.weightKg).toBe(60) // the three cartons; the pole did not fit
+        expect(draft.unfitCount).toBe(1)
+        expect(draft.origin).toBe('Delhi')
+        expect(draft.destination).toBe('Jaipur')
     })
 })

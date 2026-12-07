@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { parseRedispatchReply, type RedispatchResult } from '../lib/redispatch'
 import { createNativeAuthDeps, isNativeApp, startNativeGoogleSignIn } from '../lib/nativeAuth'
 import { UserFacingError } from '../utils/userFacingError'
 import { ProfileAlreadyExistsError, isDuplicateProfileDbError } from '../utils/profileAlreadyExists'
@@ -770,6 +771,16 @@ export const shipmentsSupabaseApi = {
     if (error) throw new UserFacingError('Could not cancel the shipment')
     const reply = (data ?? {}) as { ok?: boolean; state?: 'cancelled' | 'unchanged'; error?: string }
     return { ok: reply.ok === true, state: reply.state, error: reply.error }
+  },
+
+  /**
+   * "Find drivers again" (BOOK-8): sends a pending shipment with no driver to the drivers of its truck type once
+   * more, at most once per 10 minutes. A failed call reads as 'unavailable', never as success.
+   */
+  async redispatch(id: string): Promise<RedispatchResult> {
+    const { data, error } = await supabase.rpc('redispatch_shipment', { p_shipment_id: id })
+    if (error) return { ok: false, error: 'unavailable' }
+    return parseRedispatchReply(data)
   },
 
   async updateLocation(id: string, latitude: number, longitude: number): Promise<Shipment> {

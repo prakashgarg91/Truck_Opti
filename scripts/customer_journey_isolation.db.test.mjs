@@ -632,8 +632,11 @@ async function main() {
   }
 
   {
-    await actAs(userA)
+    // BOOK-7 (20261211020000): only the OTP trip flow or the service role moves a shipment to delivered, so the
+    // delivered state for this history check is written by the service role; the read below is still A's own.
+    await actAsService()
     await db.query(`UPDATE public.shipments SET status = 'delivered', updated_at = now() WHERE id = $1`, [shipmentAId])
+    await actAs(userA)
     const history = await rows(
       `SELECT shipment_id FROM public.shipments WHERE customer_id = $1 AND status IN ('delivered','cancelled') ORDER BY updated_at DESC LIMIT 20`,
       [customerA2]

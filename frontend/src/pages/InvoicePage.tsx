@@ -17,7 +17,7 @@ import {
 } from '../utils/invoiceGenerator'
 import { shareInvoice } from '../utils/whatsappShare'
 import { logger } from '../utils/logger'
-import { FREIGHT_PENDING_LABEL, freightAmount } from '../lib/freight'
+import { FREIGHT_PENDING_LABEL, shipmentFreight } from '../lib/freight'
 
 // City to state mapping for GST detection
 const getState = (location: string): string => {
@@ -128,7 +128,7 @@ export default function InvoicePage() {
 
       setShipment(shipmentWithDocuments)
 
-      const freight = freightAmount(shipmentWithDocuments.estimated_cost)
+      const freight = shipmentFreight(shipmentWithDocuments)
       if (freight === null) {
         setFreightPending(true)
         setInvoiceData(null)

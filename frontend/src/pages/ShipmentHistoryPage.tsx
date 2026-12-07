@@ -9,7 +9,7 @@ import { useAuthStore } from '../stores/authStore'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import AdminLoadError from './AdminLoadError'
-import { formatFreight, freightAmount } from '../lib/freight'
+import { formatShipmentFreight, shipmentFreight } from '../lib/freight'
 
 interface Shipment {
   id: string
@@ -21,6 +21,8 @@ interface Shipment {
   total_weight: number
   created_at: string
   estimated_cost: number | null
+  estimated_value?: number | null
+  truck_id?: string | null
 }
 
 type FilterStatus = 'all' | 'delivered' | 'cancelled' | 'pending' | 'in_transit'
@@ -227,8 +229,8 @@ export default function ShipmentHistoryPage() {
                   <span>•</span>
                   <span>{shipment.total_weight || 0} kg</span>
                   <span>•</span>
-                  <span className={freightAmount(shipment.estimated_cost) === null ? 'italic' : 'text-green-600 font-semibold'}>
-                    {formatFreight(shipment.estimated_cost)}
+                  <span className={shipmentFreight(shipment) === null ? 'italic' : 'text-green-600 font-semibold'}>
+                    {formatShipmentFreight(shipment)}
                   </span>
                 </div>
               </div>
