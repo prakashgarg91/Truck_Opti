@@ -2503,6 +2503,63 @@ isOneToOne: false
       referencedColumns: ["id", "agency_id"]
     }
                   ]
+                },"agency_share_codes": {
+                  Row: {
+                    "agency_id": string,"code": string,"created_at": string
+                  }
+                  Insert: {
+                    "agency_id": string,"code": string,"created_at"?: string
+                  }
+                  Update: {
+                    "agency_id"?: string,"code"?: string,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_share_codes_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: true
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shipment_dispatch_attempts": {
+                  Row: {
+                    "created_at": string,"id": string,"is_redispatch": boolean,"notified": number,"requested_by": string | null,"shipment_id": string
+                  }
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"is_redispatch"?: boolean,"notified"?: number,"requested_by"?: string | null,"shipment_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"is_redispatch"?: boolean,"notified"?: number,"requested_by"?: string | null,"shipment_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shipment_dispatch_attempts_shipment_id_fkey"
+      columns: ["shipment_id"]
+isOneToOne: false
+      referencedRelation: "shipments"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shipment_tracking_links": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"shipment_id": string,"token": string
+                  }
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"shipment_id": string,"token"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"shipment_id"?: string,"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shipment_tracking_links_shipment_id_fkey"
+      columns: ["shipment_id"]
+isOneToOne: true
+      referencedRelation: "shipments"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -3123,6 +3180,26 @@ isOneToOne: false
                            },
 "agency_vendor_payment_reverse":
 { Args: { "p_idempotency_key": string,"p_payment_id": string,"p_reason": string }; Returns: Json
+                           },
+"agency_consented_shipments":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "shipment_id": string,"reference": string,"origin": string,"destination": string,"total_weight": number,"vehicle_type": string,"pickup_date": string,"status": string,"granted_at": string
+            }[]
+                           },
+"agency_share_code":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"authorize_agency_by_share_code":
+{ Args: { "p_code": string,"p_shipment_id": string }; Returns: Json
+                           },
+"public_track_shipment":
+{ Args: { "p_token": string }; Returns: Json
+                           },
+"redispatch_shipment":
+{ Args: { "p_shipment_id": string }; Returns: Json
+                           },
+"shipment_tracking_link":
+{ Args: { "p_shipment_id": string }; Returns: Json
                            }
           }
           Enums: {

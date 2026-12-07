@@ -162,8 +162,14 @@ const TRUCK_UNSTAFFED: Row = {
 
 const AUTHORIZATION = {
     shipment_id: AUTH_SHIPMENT_ID,
-    granted_via: 'agency_id',
     created_at: AUTH_AT,
+    reference: null,
+    origin: null,
+    destination: null,
+    total_weight: null,
+    vehicle_type: null,
+    pickup_date: null,
+    status: null,
 }
 
 // The page renders dates through fixed en-IN formats; mirror the exact
@@ -254,6 +260,7 @@ describe('AgencyJobsPage', () => {
         expect(text()).toContain('No jobs found')
         expect(text()).toContain('Jobs will appear here once you start receiving bookings.')
         expect(text()).toContain('No customer authorizations yet')
+        expect(text()).toContain('enters your agency code') // BOOK-11: no raw agency ID
         // anchored so the Accepted/... status filter tabs do not match
         expect(buttons(/^(Accept|Decline|Assign Driver|Track Live|Confirm Delivery)$/)).toHaveLength(0)
     })
@@ -595,6 +602,28 @@ describe('AgencyJobsPage', () => {
         await click(buttons(/Create Job/)[0])
         expect(h.toastError).toHaveBeenCalledTimes(2)
         expect(h.createJob).not.toHaveBeenCalled()
+    })
+
+    it('an authorized shipment shows its route, weight, pickup date and truck type so the agency can price it (BOOK-11)', async () => {
+        h.listAuthorizations.mockResolvedValue([
+            {
+                ...AUTHORIZATION,
+                reference: 'SHP-2026-0042',
+                origin: 'Delhi',
+                destination: 'Jaipur',
+                total_weight: 1200,
+                vehicle_type: 'tata_407',
+                pickup_date: '2026-12-12',
+                status: 'pending',
+            },
+        ])
+        await mountPage()
+        const row = q('[data-testid="authorization-details"]')
+        expect(row?.textContent).toContain('SHP-2026-0042')
+        expect(row?.textContent).toContain('Delhi to Jaipur')
+        expect(row?.textContent).toContain('1,200 kg')
+        expect(row?.textContent).toContain('Pickup 12 Dec')
+        expect(row?.textContent).toContain('Tata 407')
     })
 
     it('Create Job success sends (shipment, numeric fare), toasts, refetches and clears the input', async () => {

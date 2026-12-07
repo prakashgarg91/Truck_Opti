@@ -1,14 +1,18 @@
 ﻿import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Truck, MapPin, Calendar, Scale, FileText, DollarSign, ArrowLeft, Loader2, CheckCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
 import { useSubscription } from '../hooks/useSubscription'
 import { supabase } from '../lib/supabase'
-import { customerShipmentsApi } from '../services/supabaseApi'
+import { customerShipmentsApi, saleOrdersSupabaseApi } from '../services/supabaseApi'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { generateShipmentId } from '../utils/shipmentId'
 import { useVehicleTypes } from '../lib/vehicleLabels'
+import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
+import { bookingDispatchMessage, type BookingDispatch } from '../lib/redispatch'
+import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
+import { readPackingDraft } from '../lib/packingBooking'
 
 interface FormData {
   origin_city: string
@@ -27,6 +31,9 @@ export default function NewShipmentPage() {
   }, [])
 
   const navigate = useNavigate()
+  const location = useLocation()
+  // BOOK-9: a booking started from the Packing page arrives with the packed load.
+  const [fromPacking] = useState(() => readPackingDraft(location.state))
   const { user } = useAuthStore()
   const { isExpired } = useSubscription()
   const isAdmin = user?.role === 'admin'
@@ -34,6 +41,7 @@ export default function NewShipmentPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showSuccess, setShowSuccess] = useState(false)
   const [newShipmentId, setNewShipmentId] = useState<string | null>(null)
+  const [dispatchOutcome, setDispatchOutcome] = useState<BookingDispatch>({ kind: 'failed' })
 
   // E-way bill form state
   const [showEWayBill, setShowEWayBill] = useState(false)
@@ -43,22 +51,16 @@ export default function NewShipmentPage() {
   const [hsnCode, setHsnCode] = useState('')
   const [isSubmittingEWayBill, setIsSubmittingEWayBill] = useState(false)
 
-  // Agency authorization (consent grant) state — TO-143-D1. The agency id
-  // travels out-of-band in delivery 1: customers cannot list agencies
-  // ('Agencies: own record' is the only transport_agencies read path).
-  const [authorizedAgencyId, setAuthorizedAgencyId] = useState('')
-  const [isAuthorizing, setIsAuthorizing] = useState(false)
-  const [authorizationMessage, setAuthorizationMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
 
-  const [formData, setFormData] = useState<FormData>({
-    origin_city: '',
-    destination_city: '',
-    vehicle_type: 'eicher_14ft',
-    weight_kg: 0,
+  const [formData, setFormData] = useState<FormData>(() => ({
+    origin_city: fromPacking?.origin ?? '',
+    destination_city: fromPacking?.destination ?? '',
+    vehicle_type: fromPacking?.vehicleType ?? 'eicher_14ft',
+    weight_kg: fromPacking ? Math.ceil(fromPacking.weightKg) : 0,
     pickup_date: '',
-    goods_description: '',
+    goods_description: fromPacking?.goodsDescription ?? '',
     estimated_value: 0,
-  })
+  }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -69,6 +71,13 @@ export default function NewShipmentPage() {
 
     if (!formData.origin_city.trim() || !formData.destination_city.trim() || !formData.pickup_date || formData.weight_kg <= 0) {
       toast.error('Please fill all required fields')
+      return
+    }
+
+    // BOOK-15: the load must fit the chosen truck.
+    const overweight = weightProblem(formData.weight_kg, formData.vehicle_type)
+    if (overweight) {
+      toast.error(overweight)
       return
     }
 
@@ -93,7 +102,19 @@ export default function NewShipmentPage() {
         pickup_date: formData.pickup_date,
         goods_description: formData.goods_description.trim(),
         estimated_value: formData.estimated_value,
+        // BOOK-9: the packed volume, when the booking came from the packing plan.
+        ...(fromPacking && fromPacking.volumeM3 > 0 ? { total_volume: fromPacking.volumeM3 } : {}),
+        ...(fromPacking?.saleOrderId ? { sale_order_id: fromPacking.saleOrderId } : {}),
       })
+
+      // The sale order the packing plan came from is now being shipped (was done by the old Packing booking).
+      if (fromPacking?.saleOrderId) {
+        try {
+          await saleOrdersSupabaseApi.updateStatus(fromPacking.saleOrderId, 'processing')
+        } catch (error) {
+          logger.warn('[NewShipment] sale order status not updated:', error)
+        }
+      }
 
       // Step 2: Call dispatch_job_to_drivers RPC
       const { data: dispatchResult, error: dispatchError } = await supabase.rpc('dispatch_job_to_drivers', {
@@ -106,8 +127,13 @@ export default function NewShipmentPage() {
         // Shipment created, but dispatch failed: never render an empty
         // success toast for a failed step (TO-139 misleading-success finding).
         toast('Booking created — driver dispatch is temporarily unavailable.', { icon: '⚠️' })
+        setDispatchOutcome({ kind: 'failed' })
       } else {
-        toast(`Booking created! Notified ${dispatchResult} drivers.`, { icon: '✅' })
+        const notified = Number(dispatchResult)
+        if (notified > 0) toast(`Booking created! Notified ${dispatchResult} drivers.`, { icon: '✅' })
+        else toast('Booking created. No driver with this truck type is free right now.', { icon: '⚠️' })
+        // BOOK-8: the success screen says what really happened, including "no driver free".
+        setDispatchOutcome(Number.isFinite(notified) && notified >= 0 ? { kind: 'notified', count: notified } : { kind: 'failed' })
       }
 
       // Store shipment ID for e-way bill
@@ -123,6 +149,8 @@ export default function NewShipmentPage() {
       setIsSubmitting(false)
     }
   }
+
+  const weightIssue = formData.weight_kg > 0 ? weightProblem(formData.weight_kg, formData.vehicle_type) : null
 
   const updateField = (field: keyof FormData, value: string | number) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -165,38 +193,6 @@ export default function NewShipmentPage() {
     }
   }
 
-  // Agency consent grant (TO-143-D1): one shipment × one agency through the
-  // authorize_agency_for_shipment RPC; replays are idempotent server-side.
-  const handleAuthorizeAgency = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newShipmentId) return
-
-    const agencyId = authorizedAgencyId.trim()
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(agencyId)) {
-      setAuthorizationMessage({ kind: 'error', text: 'Enter a valid agency ID (uuid).' })
-      return
-    }
-
-    setIsAuthorizing(true)
-    setAuthorizationMessage(null)
-
-    try {
-      const result = await customerShipmentsApi.authorizeAgency(newShipmentId, agencyId)
-      const text = result.state === 'granted'
-        ? 'Agency authorized for this shipment.'
-        : result.state === 'reactivated'
-          ? 'Authorization restored for this agency.'
-          : 'This agency is already authorized.'
-      setAuthorizationMessage({ kind: 'success', text })
-    } catch (error) {
-      logger.error('[NewShipment] authorizeAgency:', error)
-      const text = error instanceof Error && error.message ? error.message : 'Failed to authorize agency'
-      setAuthorizationMessage({ kind: 'error', text })
-    } finally {
-      setIsAuthorizing(false)
-    }
-  }
-
   // Subscription expired check - block expired users
   if (!isAdmin && isExpired) {
     return (
@@ -226,7 +222,7 @@ export default function NewShipmentPage() {
             {'Booking Confirmed!'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-4">
-            {'Your shipment request has been created and matching will begin shortly.'}
+            {bookingDispatchMessage(dispatchOutcome)}
           </p>
 
           {/* E-Way Bill Optional Section */}
@@ -314,42 +310,9 @@ export default function NewShipmentPage() {
             )}
           </div>
 
-          {/* Agency Authorization (TO-143-D1 consent grant) */}
+          {/* Agency Authorization (TO-143-D1 consent grant; BOOK-11: by agency code) */}
           <div className="mt-4 border-t border-slate-200 dark:border-slate-600 pt-4">
-            <form onSubmit={handleAuthorizeAgency} className="space-y-3 text-left">
-              <label htmlFor="authorize-agency-input" className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                {'Authorize an agency (optional)'}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {'Paste the agency ID the transport agency gave you. This lets them create a dispatch job for this shipment.'}
-              </p>
-              <input
-                id="authorize-agency-input"
-                type="text"
-                value={authorizedAgencyId}
-                onChange={(e) => setAuthorizedAgencyId(e.target.value.trim())}
-                placeholder="e.g., 8f2ac1b4-... agency ID (uuid)"
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg"
-                disabled={isAuthorizing}
-              />
-              <button
-                type="submit"
-                disabled={isAuthorizing || !authorizedAgencyId.trim()}
-                className="w-full btn btn-primary py-2 text-sm disabled:opacity-50"
-              >
-                {isAuthorizing ? 'Authorizing...' : 'Authorize an agency'}
-              </button>
-              {authorizationMessage && (
-                <p
-                  role="status"
-                  className={`text-xs ${authorizationMessage.kind === 'success'
-                    ? 'text-green-700 dark:text-green-400'
-                    : 'text-red-600 dark:text-red-400'}`}
-                >
-                  {authorizationMessage.text}
-                </p>
-              )}
-            </form>
+            {newShipmentId && <AuthorizeAgencyForm shipmentId={newShipmentId} />}
           </div>
         </div>
       </div>
@@ -382,6 +345,20 @@ export default function NewShipmentPage() {
 
       <div className="max-w-md md:max-w-4xl mx-auto px-4 md:px-6 py-6">
         <form onSubmit={handleSubmit} className="space-y-5">
+          {fromPacking && (
+            <div data-testid="ship-from-packing" className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
+              <p>
+                {`From your packing plan: ${fromPacking.truckName}, ${fromPacking.packedCount} ${fromPacking.packedCount === 1 ? 'package' : 'packages'}, ${Math.ceil(fromPacking.weightKg).toLocaleString('en-IN')} kg.`}
+                {!fromPacking.vehicleType && ' Choose the truck type below.'}
+              </p>
+              {fromPacking.unfitCount > 0 && (
+                <p className="mt-1 text-amber-800 dark:text-amber-300">
+                  {`${fromPacking.unfitCount} ${fromPacking.unfitCount === 1 ? 'item did' : 'items did'} not fit and ${fromPacking.unfitCount === 1 ? 'is' : 'are'} not in this booking. Book another truck for ${fromPacking.unfitCount === 1 ? 'it' : 'them'}.`}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Origin City */}
           <div>
             <label htmlFor="ship-pickup-city" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
@@ -445,9 +422,16 @@ export default function NewShipmentPage() {
               onChange={(e) => updateField('weight_kg', parseInt(e.target.value) || 0)}
               placeholder={'e.g., 2000'}
               min="1"
+              aria-describedby={weightIssue ? 'ship-weight-problem' : undefined}
+              aria-invalid={weightIssue ? true : undefined}
               className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent"
               required
             />
+            {weightIssue && (
+              <p id="ship-weight-problem" role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">
+                {weightIssue}
+              </p>
+            )}
           </div>
 
           {/* Pickup Date */}
@@ -460,7 +444,7 @@ export default function NewShipmentPage() {
               type="date"
               value={formData.pickup_date}
               onChange={(e) => updateField('pickup_date', e.target.value)}
-              min={new Date().toISOString().split('T')[0]}
+              min={localDateInputMin()}
               className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent"
               required
             />

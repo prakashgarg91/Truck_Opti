@@ -90,6 +90,7 @@ const NewShipmentPage = React.lazy(() => import('./pages/NewShipmentPage'))
 const ShipmentHistoryPage = React.lazy(() => import('./pages/ShipmentHistoryPage'))
 const ContactPage = React.lazy(() => import('./pages/ContactPage'))
 const PublicTrackingPage = React.lazy(() => import('./pages/PublicTrackingPage'))
+const PublicShipmentTrackingPage = React.lazy(() => import('./pages/PublicShipmentTrackingPage'))
 const AdminContactPage = React.lazy(() => import('./pages/AdminContactPage'))
 const AdminUsersPage = React.lazy(() => import('./pages/AdminUsersPage'))
 const AdminSubscriptionsPage = React.lazy(() => import('./pages/AdminSubscriptionsPage'))
@@ -153,6 +154,7 @@ function AppContent() {
           <Route path="/contact" element={<ContactPage />} />
           {/* Public tracking link for a consignment (#70); no sign-in. */}
           <Route path="/t/:token" element={<PublicTrackingPage />} />
+          <Route path="/s/:token" element={<PublicShipmentTrackingPage />} />
           <Route path="/support" element={<ProtectedRoute><ContactPage variant="authenticated" /></ProtectedRoute>} />
           <Route path="/subscription" element={<ProtectedRoute><SubscriptionPage /></ProtectedRoute>} />
           <Route path="/driver/register" element={<DriverRegisterPage />} />

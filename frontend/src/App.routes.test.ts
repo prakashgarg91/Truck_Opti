@@ -90,6 +90,7 @@ vi.mock('./pages/CheckoutPage', mockHelpers.stub('CheckoutPage'))
 vi.mock('./pages/CompanyProfilePage', mockHelpers.stub('CompanyProfilePage'))
 vi.mock('./pages/ContactPage', mockHelpers.stub('ContactPage'))
 vi.mock('./pages/PublicTrackingPage', mockHelpers.stub('PublicTrackingPage'))
+vi.mock('./pages/PublicShipmentTrackingPage', mockHelpers.stub('PublicShipmentTrackingPage'))
 vi.mock('./pages/NewShipmentPage', mockHelpers.stub('NewShipmentPage'))
 vi.mock('./pages/ShipmentHistoryPage', mockHelpers.stub('ShipmentHistoryPage'))
 vi.mock('./pages/AcceptInvitePage', mockHelpers.stub('AcceptInvitePage'))
@@ -260,6 +261,7 @@ const PUBLIC_PATHS = [
     '/privacy',
     '/contact',
     '/t/:token',
+    '/s/:token',
     '/driver/register',
     '/agency/register',
     '/local-start',
@@ -336,6 +338,11 @@ describe('public tracking link', () => {
     it('opens /t/<token> signed out, with no redirect to sign-in', async () => {
         await renderBounded(`/t/${'a'.repeat(64)}`, null)
         expect(shown()).toEqual(['PublicTrackingPage'])
+    })
+
+    it('BOOK-12: opens the shipment link /s/<token> signed out, with no redirect to sign-in', async () => {
+        await renderBounded(`/s/${'b'.repeat(64)}`, null)
+        expect(shown()).toEqual(['PublicShipmentTrackingPage'])
     })
 })
 

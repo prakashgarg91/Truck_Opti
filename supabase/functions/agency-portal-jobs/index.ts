@@ -54,7 +54,9 @@ serve(async (req) => {
             origin,
             destination,
             total_weight,
-            estimated_cost
+            estimated_cost,
+            estimated_value,
+            truck_id
           )
         `)
         .eq('agency_id', agencyId)

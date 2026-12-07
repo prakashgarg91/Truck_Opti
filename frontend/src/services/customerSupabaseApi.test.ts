@@ -554,6 +554,26 @@ describe('customerSupabaseApi', () => {
             expect(result.last_thirty_days).toBe(100)
         })
 
+        it('does not count a pre-#104 goods value as earnings and selects the columns the rule needs', async () => {
+            limitMock.mockResolvedValue({
+                data: [
+                    { shipments: { estimated_cost: 1000, estimated_value: 50000, truck_id: null } },
+                    { shipments: { estimated_cost: 50000, estimated_value: 50000, truck_id: null } },
+                ],
+                error: null,
+            })
+            singleMock.mockResolvedValue({ data: { rating: 4.5 }, error: null })
+
+            const result = await driverEarningsApi.getEarnings('driver_1')
+
+            expect(result.total_earnings).toBe(1000)
+            const earningsSelect = selectMock.mock.calls
+                .map((call) => String(call[0]))
+                .find((columns) => columns.includes('shipments'))
+            expect(earningsSelect).toContain('estimated_value')
+            expect(earningsSelect).toContain('truck_id')
+        })
+
         it('handles array shipments structure', async () => {
             limitMock.mockResolvedValue({
                 data: [
@@ -1122,11 +1142,39 @@ describe('customerSupabaseApi', () => {
         })
     })
 
-    describe('NewShipmentPage consent wiring (TO-143-D1)', () => {
-        it('grants consent through customerShipmentsApi.authorizeAgency on the success panel', () => {
+    describe('customerShipmentsApi.authorizeAgencyByCode (BOOK-11)', () => {
+        it('calls authorize_agency_by_share_code and returns the state and agency name', async () => {
+            rpcMock.mockResolvedValue({ data: { state: 'granted', agency_name: 'Alpha Transport Pvt Ltd' }, error: null })
+            const result = await customerShipmentsApi.authorizeAgencyByCode('ship_1', ' ab3d ef7h ')
+            expect(rpcMock).toHaveBeenCalledWith('authorize_agency_by_share_code', { p_shipment_id: 'ship_1', p_code: 'AB3DEF7H' })
+            expect(result).toEqual({ state: 'granted', agencyName: 'Alpha Transport Pvt Ltd' })
+        })
+
+        it('surfaces the unknown-code message and the existing controlled rejections', async () => {
+            for (const message of [
+                'No agency has this code. Check the code with the agency.',
+                'Agency approval is required.',
+                'Shipment is not open for dispatch.',
+            ]) {
+                rpcMock.mockResolvedValue({ data: null, error: { message } })
+                await expect(customerShipmentsApi.authorizeAgencyByCode('ship_1', 'AB3DEF7H')).rejects.toThrow(message)
+            }
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'internal SQLSTATE XX000' } })
+            await expect(customerShipmentsApi.authorizeAgencyByCode('ship_1', 'AB3DEF7H')).rejects.toThrow('Failed to authorize agency')
+        })
+
+        it('treats a zero-row answer as failure', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: null })
+            await expect(customerShipmentsApi.authorizeAgencyByCode('ship_1', 'AB3DEF7H')).rejects.toThrow('Failed to authorize agency')
+        })
+    })
+
+    describe('NewShipmentPage consent wiring (TO-143-D1, BOOK-11)', () => {
+        it('grants consent by agency code on the success panel, not by a pasted uuid', () => {
             const here = dirname(fileURLToPath(import.meta.url))
             const pageSource = readFileSync(join(here, '..', 'pages', 'NewShipmentPage.tsx'), 'utf8')
-            expect(pageSource).toContain('customerShipmentsApi.authorizeAgency(')
+            expect(pageSource).toContain('<AuthorizeAgencyForm')
+            expect(pageSource).not.toContain('agency ID (uuid)')
         })
     })
 })
