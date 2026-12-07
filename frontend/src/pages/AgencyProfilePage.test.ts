@@ -173,6 +173,15 @@ describe('AgencyProfilePage', () => {
         expect(text()).toContain('22 delivered jobs')
     })
 
+    it('a non-finance staff member sees delivered jobs but no revenue figure (OPS-17)', async () => {
+        h.getSnapshot.mockResolvedValue({ agency: AGENCY, summary: { ...SUMMARY, thirtyDayRevenue: null } })
+        await mountPage()
+        expect(metricValues()).toEqual(['12', '7', '3', '22'])
+        expect(text()).not.toContain('30 Day Revenue')
+        expect(text()).not.toContain('Revenue:')
+        expect(text()).not.toContain('₹')
+    })
+
     it('operations snapshot repeats today and the 30-day window', async () => {
         await mountPage()
         expect(bigValues()).toEqual(['5', '22 jobs'])

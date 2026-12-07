@@ -35,7 +35,8 @@ interface JobSummary {
   active: number
   today: number
   pending: number
-  thirtyDayRevenue: number
+  /** OPS-17: null when the signed-in staff member may not see money figures. */
+  thirtyDayRevenue: number | null
   thirtyDayJobs: number
 }
 
@@ -330,10 +331,16 @@ export default function AgencyDashboardPage() {
             <TrendingUp size={16} className="text-emerald-500" />
             <span className="text-xs text-slate-500 dark:text-slate-400">Last 30 Days</span>
           </div>
-          <p className="text-xl font-bold text-slate-800 dark:text-slate-100">
-            {formatCurrency(summary.thirtyDayRevenue)}
-          </p>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{summary.thirtyDayJobs} jobs completed</p>
+          {summary.thirtyDayRevenue !== null ? (
+            <>
+              <p className="text-xl font-bold text-slate-800 dark:text-slate-100">
+                {formatCurrency(summary.thirtyDayRevenue)}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{summary.thirtyDayJobs} jobs completed</p>
+            </>
+          ) : (
+            <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{summary.thirtyDayJobs} jobs completed</p>
+          )}
         </div>
       </div>
 

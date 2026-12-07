@@ -178,7 +178,8 @@ export interface AgencyPortalSummary {
     active: number
     today: number
     pending: number
-    thirtyDayRevenue: number
+    /** OPS-17: null for staff who may not see money figures (only the owner and finance staff see it). */
+    thirtyDayRevenue: number | null
     thirtyDayJobs: number
 }
 

@@ -174,7 +174,12 @@ export default function AgencyProfilePage() {
             <MetricCard title="Fleet Size" value={String(agency.fleet_size ?? 0)} subtitle="Registered vehicles under this agency" icon={Truck} />
             <MetricCard title="Active Jobs" value={String(summary.active)} subtitle="Loads currently in motion" icon={Users} />
             <MetricCard title="Pending Jobs" value={String(summary.pending)} subtitle="Loads awaiting agency response" icon={BadgePercent} />
-            <MetricCard title="30 Day Revenue" value={formatCurrency(summary.thirtyDayRevenue)} subtitle={`${summary.thirtyDayJobs} delivered jobs`} icon={CircleDollarSign} />
+            {/* OPS-17: revenue is null for staff who may not see money figures. */}
+            {summary.thirtyDayRevenue !== null ? (
+              <MetricCard title="30 Day Revenue" value={formatCurrency(summary.thirtyDayRevenue)} subtitle={`${summary.thirtyDayJobs} delivered jobs`} icon={CircleDollarSign} />
+            ) : (
+              <MetricCard title="Delivered (30 days)" value={String(summary.thirtyDayJobs)} subtitle="Delivered jobs" icon={CircleDollarSign} />
+            )}
           </div>
         </section>
 
@@ -268,7 +273,9 @@ export default function AgencyProfilePage() {
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 dark:border-slate-700 dark:bg-slate-900/60">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">Last 30 days</p>
                   <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{summary.thirtyDayJobs} jobs</p>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Revenue: {formatCurrency(summary.thirtyDayRevenue)}</p>
+                  {summary.thirtyDayRevenue !== null && (
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Revenue: {formatCurrency(summary.thirtyDayRevenue)}</p>
+                  )}
                 </div>
               </div>
             </div>
