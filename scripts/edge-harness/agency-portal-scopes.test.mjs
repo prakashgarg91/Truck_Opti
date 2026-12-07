@@ -61,6 +61,7 @@ function seed(name, { user = 'user-1', owned = [], memberships = [], statuses } 
     .onFrom('agency_memberships', () => ({ data: memberships, error: null }))
     .onFrom('agency_jobs', () => ({ data: [], count: 0, error: null }))
     .onFrom('agency_trucks', () => ({ data: [], count: 0, error: null }))
+    .onFrom('agency_invoice_payments', () => ({ data: [], error: null })) // MONEY-8 billing reads receipts
     .onFrom('agency_rate_cards', (rec) => {
       if (rec.ops.some((op) => op[0] === 'insert')) return { data: { id: 'R1' }, error: null }
       if (rec.ops.some((op) => op[0] === 'maybeSingle')) return { data: { id: 'R1', agency_id: AGENCY }, error: null }

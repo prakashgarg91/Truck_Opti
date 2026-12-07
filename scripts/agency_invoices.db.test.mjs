@@ -275,7 +275,7 @@ async function createAgencyRow(userId, tag, status = 'pending') {
   await su(
     `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number)
      VALUES ($1, $2, $3, 'Delhi', $4, $5, $6)`,
-    [id, userId, `${tag} Transport Pvt Ltd`, status, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
+    [id, userId, `${tag} Transport Pvt Ltd`, status, `27ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   // Issue #71: issuing needs a confirmed GST treatment; the fixture agency has confirmed it (superuser write).
   // forward_18_itc: the server derives rate 18 for a registered client, which is what these tests issue.
@@ -932,7 +932,9 @@ async function main() {
 
   await testCase('I38. different state charges IGST 36000 and no CGST or SGST; total 236000', async () => {
     const f = await freshAgency('i38')
-    const r = await issueOk(f.owner, f.client, [invLine()], { place: '29' })
+    // MONEY-2: the place of supply follows the registered client's GSTIN, so the client is registered in Karnataka (29).
+    const client29 = await seedClient(f.agency, 'Karnataka client', 'active', '29ABCDE1234F1Z5')
+    const r = await issueOk(f.owner, client29, [invLine()], { place: '29' })
     const row = await invRow(r.invoice_id)
     expect(Number(row.igst_paise) === 36000, `igst ${row.igst_paise}`)
     expect(Number(row.cgst_paise) === 0 && Number(row.sgst_paise) === 0, `cgst ${row.cgst_paise} sgst ${row.sgst_paise}`)

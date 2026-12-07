@@ -16,7 +16,7 @@ const handle = await loadFunction('agency-portal-billing')
 
 // Owner-of-agency auth seed (same shape as agency-portal-scopes.test.mjs) plus agency_jobs rows
 // keyed by query shape: gte = month totals, in = pending, order = delivered job list, plain eq = total paid.
-function seed({ month = [], pendingRows = [], paid = [], delivered = [] } = {}) {
+function seed({ month = [], pendingRows = [], paid = [], delivered = [], payments = [] } = {}) {
   handle.reset({ env: ENV, fetch: null })
   handle.fake
     .onGetUser(() => ({ data: { user: { id: 'user-1' } }, error: null }))
@@ -31,6 +31,12 @@ function seed({ month = [], pendingRows = [], paid = [], delivered = [] } = {}) 
       return { data: { id: AGENCY, company_name: 'Test Agency', status: 'approved' }, error: null }
     })
     .onFrom('agency_memberships', () => ({ data: [], error: null }))
+    .onFrom('agency_invoice_payments', (rec) => {
+      const range = rec.ops.find((op) => op[0] === 'range')
+      const from = range ? range[1] : 0
+      const to = range ? range[2] : payments.length - 1
+      return { data: payments.slice(from, to + 1), error: null }
+    })
     .onFrom('agency_jobs', (rec) => {
       if (rec.ops.some((op) => op[0] === 'gte')) return { data: month, error: null }
       if (rec.ops.some((op) => op[0] === 'in')) return { data: pendingRows, error: null }
@@ -87,5 +93,42 @@ describe('agency-portal-billing gstDue', () => {
     assert.equal(body.jobs[0].origin, 'Pune')
     assert.equal(body.jobs[0].destination, 'Delhi')
     assert.equal(body.jobs[0].shipment_id, 'SHP-9')
+  })
+})
+
+// MONEY-8: the Earnings summary labels its totals truthfully. The sum of delivered fares is the delivered value, not
+// money received; money received comes from the recorded invoice receipts (reversals are negative rows and net out).
+describe('agency-portal-billing truthful totals (MONEY-8)', () => {
+  test('deliveredValue is the delivered fare total; receivedPaise sums the recorded receipts', async () => {
+    const body = await callList({
+      paid: [{ fare: 900000 }, { fare: 100 }],
+      payments: [{ amount_paise: 50000 }, { amount_paise: 25050 }, { amount_paise: -25050 }],
+    })
+    assert.equal(body.summary.deliveredValue, 900100)
+    assert.equal(body.summary.receivedPaise, 50000)
+  })
+
+  test('receivedPaise reads every page of receipts, not only the first 1000 rows', async () => {
+    const payments = Array.from({ length: 2500 }, () => ({ amount_paise: 100 }))
+    const body = await callList({ payments })
+    assert.equal(body.summary.receivedPaise, 250000)
+  })
+
+  test('the receipts read is scoped to the caller agency', async () => {
+    await callList({ payments: [{ amount_paise: 1 }] })
+    const reads = handle.fake.fromCalls('agency_invoice_payments')
+    assert.ok(reads.length >= 1)
+    for (const r of reads) assert.ok(r.ops.some((op) => op[0] === 'eq' && op[1] === 'agency_id' && op[2] === AGENCY))
+  })
+
+  test('this month starts at midnight India time, not server UTC', async () => {
+    await callList({})
+    const monthRead = handle.fake.fromCalls('agency_jobs').find((r) => r.ops.some((op) => op[0] === 'gte'))
+    const since = new Date(monthRead.ops.find((op) => op[0] === 'gte')[2])
+    // 00:00 IST on the 1st is 18:30 UTC on the last day of the previous month.
+    assert.equal(since.getUTCHours(), 18)
+    assert.equal(since.getUTCMinutes(), 30)
+    const ist = new Date(since.getTime() + 330 * 60_000)
+    assert.equal(ist.getUTCDate(), 1)
   })
 })

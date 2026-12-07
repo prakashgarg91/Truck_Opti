@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Regression pin for AgencyBillingPage over agencyBillingApi.list(): the fetch
 // lifecycle (loading / empty / error with no Retry), summary cards, delivered
-// job rows, the three GSTR-1 report months, per-format exports (all-delivered
-// and per-month) with the GST 5% math, export failure handling, and per-job
-// invoice PDF generation.
+// job rows, a link to the real GSTR-1 export (no fare x 5% reports, MONEY-8),
+// per-format exports of delivered fares, export failure handling, and per-job
+// statement PDF generation.
 
 // FINDING: (a11y) The loading branch renders only a visual spinner — it has no
 // role="status" and no aria-busy, so screen readers get silence during fetch.
@@ -62,7 +62,7 @@ import { formatCurrency } from '../utils/formatters'
 
 const NOW = new Date('2026-11-06T12:00:00Z')
 
-const SUMMARY = { thisMonth: 45000, pending: 12500, totalPaid: 234567, gstDue: 2250 }
+const SUMMARY = { thisMonth: 45000, pending: 12500, totalPaid: 234567, deliveredValue: 234567, receivedPaise: 9876543, gstDue: 0 }
 
 const OCTOBER_JOB = {
     id: 'a1b2c3d4e5f6',
@@ -118,24 +118,12 @@ async function click(button: HTMLButtonElement) {
     })
 }
 
-// One of the CSV/XLSX/JSON buttons inside a GSTR-1 report row (e.g. "October 2026").
-function reportButton(label: string, format: 'CSV' | 'XLSX' | 'JSON'): HTMLButtonElement {
-    const row = Array.from((container as HTMLElement).querySelectorAll('div.py-2')).find((d) =>
-        (d.textContent || '').includes(label),
-    ) as HTMLElement
-    return Array.from(row.querySelectorAll('button')).find(
-        (b) => (b.textContent || '').trim() === format,
-    ) as HTMLButtonElement
-}
-
 const EXPORT_COLUMN_LABELS = [
     'Shipment ID',
     'Origin',
     'Destination',
     'Delivered Date',
-    'Taxable Value (INR)',
-    'GST 5% (INR)',
-    'Invoice Total (INR)',
+    'Fare (INR)',
 ]
 
 describe('AgencyBillingPage', () => {
@@ -205,20 +193,31 @@ describe('AgencyBillingPage', () => {
         expect(buttons(/Export CSV|Export XLSX|Export JSON/)).toHaveLength(0)
     })
 
-    it('renders the four summary cards with formatted values', async () => {
+    it('labels the summary cards truthfully (MONEY-8): delivered value is not money received', async () => {
         await mountPage()
         expect(text()).toContain('Earnings summary')
         expect(text()).toContain('Revenue overview from delivered jobs')
         expect(text()).toContain('Not a tax invoice. Create GST invoices under Invoices.')
         expect(q('a[href="/agency/invoices"]')?.textContent).toBe('Not a tax invoice. Create GST invoices under Invoices.')
-        expect(text()).toContain('This Month')
-        expect(text()).toContain('In Progress Value')
-        expect(text()).toContain('Total Paid')
-        expect(text()).toContain('GST Due (5%)')
+        expect(text()).toContain('Delivered this month')
+        expect(text()).toContain('In progress value')
+        expect(text()).toContain('Delivered value (all time)')
+        expect(text()).toContain('Received on invoices')
+        expect(text()).not.toContain('Total Paid')
+        expect(text()).not.toContain('GST Due')
         expect(text()).toContain(formatCurrency(SUMMARY.thisMonth))
         expect(text()).toContain(formatCurrency(SUMMARY.pending))
-        expect(text()).toContain(formatCurrency(SUMMARY.totalPaid))
-        expect(text()).toContain(formatCurrency(SUMMARY.gstDue))
+        expect(text()).toContain(formatCurrency(SUMMARY.deliveredValue))
+        // Receipts come in paise from the recorded invoice payments.
+        expect(text()).toContain(formatCurrency(98765.43))
+    })
+
+    it('falls back to the old total key and hides the receipts card when the server sends no receipts figure', async () => {
+        h.list.mockResolvedValue({ summary: { thisMonth: 1, pending: 2, totalPaid: 777, gstDue: 0 }, jobs: [] })
+        await mountPage()
+        expect(text()).toContain('Delivered value (all time)')
+        expect(text()).toContain(formatCurrency(777))
+        expect(text()).not.toContain('Received on invoices')
     })
 
     it('lists delivered jobs with route, date, shipment tail and fare', async () => {
@@ -241,25 +240,20 @@ describe('AgencyBillingPage', () => {
         await mountPage()
         expect(q('h1')?.textContent).toBe('Earnings summary')
         const h3s = Array.from((container as HTMLElement).querySelectorAll('h3')).map((el) => el.textContent)
-        expect(h3s).toContain('GST Reports')
+        expect(h3s).toContain('GST returns')
         expect(h3s).toContain('Statements (2)')
     })
 
-    it('offers the three previous calendar months as GSTR-1 reports (pinned clock)', async () => {
+    it('offers no fare x 5% "GSTR-1" reports and links to the real GSTR-1 export (MONEY-8)', async () => {
         await mountPage()
-        expect(text()).toContain('GSTR-1 (October 2026)')
-        expect(text()).toContain('GSTR-1 (September 2026)')
-        expect(text()).toContain('GSTR-1 (August 2026)')
-        expect(text()).not.toContain('GSTR-1 (November 2026)')
-        expect(text()).toContain('coming in Phase 4')
-        for (const label of ['October 2026', 'September 2026', 'August 2026']) {
-            expect(reportButton(label, 'CSV')).toBeTruthy()
-            expect(reportButton(label, 'XLSX')).toBeTruthy()
-            expect(reportButton(label, 'JSON')).toBeTruthy()
-        }
+        expect(text()).not.toMatch(/GSTR-1 \(/)
+        expect(text()).not.toContain('coming in Phase 4')
+        expect(text()).not.toMatch(/GST 5%|GST \(5%\)/)
+        const link = q('a[href="/agency/tally-export"]')
+        expect(link?.textContent).toBe('GSTR-1 export from your issued invoices')
     })
 
-    it('Export CSV sends all jobs with the GST 5% math, the export columns and the all-delivered filename', async () => {
+    it('Export CSV sends all jobs with their fare only (no invented GST), the export columns and the all-delivered filename', async () => {
         await mountPage()
         await click(buttons(/Export CSV/)[0])
         expect(h.downloadCsv).toHaveBeenCalledTimes(1)
@@ -272,18 +266,14 @@ describe('AgencyBillingPage', () => {
                 origin: 'Mumbai',
                 destination: 'Delhi',
                 deliveredDate: '18/10/2026',
-                taxableValue: 1234.56,
-                gstAmount: 61.73,
-                invoiceTotal: 1296.29,
+                fare: 1234.56,
             },
             {
                 shipmentId: '12345678',
                 origin: 'Pune',
                 destination: 'Nashik',
                 deliveredDate: '5/9/2026',
-                taxableValue: 500,
-                gstAmount: 25,
-                invoiceTotal: 525,
+                fare: 500,
             },
         ])
         expect(h.toastSuccess).toHaveBeenCalledWith('CSV exported successfully!')
@@ -296,7 +286,8 @@ describe('AgencyBillingPage', () => {
         const [rows, filename] = h.downloadJson.mock.calls[0]
         expect(filename).toBe('truckopti-agency-earnings-all-delivered.json')
         expect(rows).toHaveLength(2)
-        expect(rows[0].gstAmount).toBe(61.73)
+        expect(rows[0].fare).toBe(1234.56)
+        expect(rows[0]).not.toHaveProperty('gstAmount')
     })
 
     it('Export XLSX passes the Agency Earnings sheet name and succeeds', async () => {
@@ -308,23 +299,6 @@ describe('AgencyBillingPage', () => {
         expect(sheet).toBe('Agency Earnings')
         expect(rows).toHaveLength(2)
         expect(h.toastSuccess).toHaveBeenCalledWith('XLSX exported successfully!')
-    })
-
-    it('a monthly GSTR-1 CSV export filters jobs to that month and names the file after it', async () => {
-        await mountPage()
-        await click(reportButton('October 2026', 'CSV'))
-        expect(h.downloadCsv).toHaveBeenCalledTimes(1)
-        const [rows, , filename] = h.downloadCsv.mock.calls[0]
-        expect(filename).toBe('truckopti-agency-earnings-2026-10.csv')
-        expect(rows).toHaveLength(1)
-        expect(rows[0].shipmentId).toBe('SHPMT-2026-0011')
-    })
-
-    it('exporting a month with no delivered jobs shows the month-specific toast and downloads nothing', async () => {
-        await mountPage()
-        await click(reportButton('August 2026', 'CSV'))
-        expect(h.downloadCsv).not.toHaveBeenCalled()
-        expect(h.toastError).toHaveBeenCalledWith('No delivered jobs found for this report month')
     })
 
     it('a failed export logs and shows the export failure toast', async () => {
@@ -346,9 +320,9 @@ describe('AgencyBillingPage', () => {
         expect(lines).not.toContain('TruckOpti Tax Invoice')
         expect(lines).toContain('Date: 18/10/2026')
         expect(lines).toContain('Route: Mumbai → Delhi')
-        expect(lines).toContain('Subtotal: ₹1,234.56')
-        expect(lines).toContain('GST (5%): ₹61.728')
-        expect(lines).toContain('Total: ₹1,296.288')
+        expect(lines).toContain('Fare: ₹1,234.56')
+        expect(lines.some((l: string) => /GST/.test(l) && !/GST invoices/.test(l))).toBe(false)
+        expect(lines.some((l: string) => /^Total/.test(l))).toBe(false)
         expect(lines).toContain('Thank you for using TruckOpti!')
         expect(h.jspdfSave).toHaveBeenCalledWith('TruckOpti-Statement-a1b2c3d4.pdf')
     })

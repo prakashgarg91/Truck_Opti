@@ -122,7 +122,7 @@ async function createAgency(ownerId, tag) {
   await su(
     `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number, contact_phone)
      VALUES ($1, $2, $3, 'Delhi', 'approved', $4, $5, '9999999999')`,
-    [id, ownerId, `${tag} Transport Pvt Ltd`, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
+    [id, ownerId, `${tag} Transport Pvt Ltd`, `27ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   return id
 }
@@ -151,7 +151,7 @@ async function seedClient(agencyId, clientName, clientGstin = '27ABCDE1234F1Z5')
 const ISSUE_SQL = `SELECT public.agency_invoice_issue($1::uuid, $2::jsonb, $3::text, $4::text, $5::int, $6::boolean, $7::boolean, $8::text) AS r`
 const LINES = JSON.stringify([{ description: 'Freight Pune to Delhi', quantity: 2.5, rate_paise: 100050 }])
 const issueAs = (userId, clientId, key, rate = 5, reverse = true) =>
-  asUser(userId, ISSUE_SQL, [clientId, LINES, '27', '07', rate, reverse, false, key]).then((r) => r.rows[0].r)
+  asUser(userId, ISSUE_SQL, [clientId, LINES, '27', '27', rate, reverse, false, key]).then((r) => r.rows[0].r)
 
 async function main() {
   await db.exec(BOOTSTRAP)
@@ -292,6 +292,57 @@ async function main() {
       const r = (await asUser(who, `SELECT public.agency_gst_treatment_read() AS r`)).rows[0].r
       expect(r.ok === true && r.confirmed === true && r.gst_treatment === 'rcm_5', JSON.stringify(r))
     }
+  })
+
+  await testCase('G13. MONEY-5: the read also returns the stored business address for the printed invoice', async () => {
+    await su(`UPDATE public.transport_agencies SET address = '12 Ring Road', city = 'Pune', pincode = '411001' WHERE id = $1`, [agencyA])
+    const r = (await asUser(financeA, `SELECT public.agency_gst_treatment_read() AS r`)).rows[0].r
+    expect(r.ok === true && r.address === '12 Ring Road' && r.city === 'Pune' && r.pincode === '411001', JSON.stringify(r))
+    const b = (await asUser(ownerB, `SELECT public.agency_gst_treatment_read() AS r`)).rows[0].r
+    expect(b.ok === true && b.address === null && b.pincode === null, `agency B must not see A's address: ${JSON.stringify(b)}`)
+  })
+
+  // MONEY-3: an agency with no GSTIN may not collect GST (s.32 CGST Act). Forward charge is refused on confirm and on
+  // issue; reverse charge (the client pays the tax) stays open to it.
+  const ownerC = await createUser('gst-owner-c')
+  const agencyC = await createAgency(ownerC, 'Gst C')
+  await su(`UPDATE public.transport_agencies SET gstin = NULL WHERE id = $1`, [agencyC])
+  const clientC = await seedClient(agencyC, 'Unreg Agency Client')
+
+  await testCase('G14. MONEY-3: an agency with no GSTIN cannot confirm a forward-charge treatment', async () => {
+    for (const treatment of ['forward_5_no_itc', 'forward_18_itc']) {
+      const r = (await asUser(ownerC, `SELECT public.agency_gst_treatment_confirm($1, '9965') AS r`, [treatment])).rows[0].r
+      expect(r.ok === false && r.error === 'gstin_required_for_forward_charge', `${treatment}: ${JSON.stringify(r)}`)
+    }
+    const g = await gstOf(agencyC)
+    expect(g.gst_treatment_confirmed_at === null, `a refused confirm must not stamp: ${JSON.stringify(g)}`)
+    await su(`UPDATE public.transport_agencies SET gstin = '   ' WHERE id = $1`, [agencyC])
+    const blank = (await asUser(ownerC, `SELECT public.agency_gst_treatment_confirm('forward_18_itc', '9965') AS r`)).rows[0].r
+    expect(blank.ok === false && blank.error === 'gstin_required_for_forward_charge', `blank GSTIN: ${JSON.stringify(blank)}`)
+    await su(`UPDATE public.transport_agencies SET gstin = NULL WHERE id = $1`, [agencyC])
+  })
+
+  await testCase('G15. MONEY-3: reverse charge is still confirmed by an agency with no GSTIN', async () => {
+    const r = (await asUser(ownerC, `SELECT public.agency_gst_treatment_confirm('rcm_5', '9965') AS r`)).rows[0].r
+    expect(r.ok === true && r.gst_treatment === 'rcm_5', JSON.stringify(r))
+  })
+
+  await testCase('G16. MONEY-3: a forward-charge invoice from an agency with no GSTIN is refused before a number is used', async () => {
+    // A forward treatment confirmed earlier (or a GSTIN removed after confirming) must not reach an invoice.
+    await su(`UPDATE public.transport_agencies SET gst_treatment = 'forward_18_itc' WHERE id = $1`, [agencyC])
+    const before = await invoiceCount(agencyC)
+    const r = await issueAs(ownerC, clientC, 'gst-k-unreg-fwd', 18, false)
+    expect(r.ok === false && r.error === 'gstin_required_for_forward_charge', JSON.stringify(r))
+    expect((await invoiceCount(agencyC)) === before, 'no invoice row may be written')
+    expect((await sequenceRows(agencyC)) === 0, 'no invoice number may be consumed')
+  })
+
+  await testCase('G17. MONEY-3: with reverse charge the same agency issues, and no tax is charged', async () => {
+    await su(`UPDATE public.transport_agencies SET gst_treatment = 'rcm_5' WHERE id = $1`, [agencyC])
+    const r = await issueAs(ownerC, clientC, 'gst-k-unreg-rcm', 5, true)
+    expect(r.ok === true, JSON.stringify(r))
+    const inv = await suOne(`SELECT supplier_gstin, cgst_paise, sgst_paise, igst_paise FROM public.agency_invoices WHERE id = $1`, [r.invoice_id])
+    expect(inv.supplier_gstin === null && Number(inv.cgst_paise) + Number(inv.sgst_paise) + Number(inv.igst_paise) === 0, JSON.stringify(inv))
   })
 
   const failed = results.filter((r) => !r.pass)

@@ -160,7 +160,7 @@ async function createAgency(userId, tag) {
   await su(
     `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number)
      VALUES ($1, $2, $3, 'Delhi', 'approved', $4, $5)`,
-    [id, userId, `${tag} Transport Pvt Ltd`, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
+    [id, userId, `${tag} Transport Pvt Ltd`, `27ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   // Issuing needs a confirmed GST treatment (issue #71). forward_18_itc derives rate 18 for a registered client.
   await su(`UPDATE public.transport_agencies SET gst_treatment_confirmed_at = now(), gst_treatment = 'forward_18_itc' WHERE id = $1`, [id])

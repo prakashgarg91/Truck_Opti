@@ -7,7 +7,8 @@
  *   - 2 approved agencies, 1 active staff membership (the dispatcher) on the first one;
  *     finance and viewer exist as auth users but are NOT members (the journey invites them), 1 approved driver employed by it;
  *   - platform_billing_settings: fake legal name, valid GSTIN and state code, enforcement on;
- *   - 1 client agreement with a pickup and a drop site, 1 tariff lane Pune -> Mumbai;
+ *   - 1 client agreement (GST-registered in Maharashtra, state 27, like the agency) with a pickup and a drop site,
+ *     1 tariff lane Pune -> Mumbai;
  *   - 2 trucks (payload 9000 kg and 16000 kg).
  * It does NOT create subscriptions, plans, orders, invoices or payments: the journey does. Platform plans
  * come from the migrations and are not touched. The first agency has no subscription row at the start.
@@ -93,8 +94,8 @@ export async function seedJourney(pg) {
 
   // client agreement, two sites and one tariff lane
   await run(
-    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, status, idempotency_key)
-     VALUES ($1, $2, 'Journey Client Pvt Ltd', 'active', 'journey-seed-agreement') ON CONFLICT DO NOTHING`,
+    `INSERT INTO public.agency_client_agreements (id, agency_id, client_name, client_gstin, status, idempotency_key)
+     VALUES ($1, $2, 'Journey Client Pvt Ltd', '27JRNYC3333D1Z2', 'active', 'journey-seed-agreement') ON CONFLICT DO NOTHING`,
     [SEED_IDS.agreement, SEED_IDS.agency]
   )
   // site_kind only allows bill_to / ship_to: the drop site carries the one active bill_to the agreement needs
