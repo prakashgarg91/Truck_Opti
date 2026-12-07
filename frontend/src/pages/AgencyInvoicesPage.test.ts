@@ -1200,6 +1200,67 @@ describe('AgencyInvoicesPage COD on a to-pay GR (MONEY-14)', () => {
         expect((q('#pay-reference') as HTMLInputElement).value).toBe('COD GR-0008')
     })
 
+    const payment = (over: Record<string, unknown>) => ({
+        id: 'p-1', invoice_id: 'i-1', amount_paise: 40000, tds_paise: 0, method: 'cash', reference: 'COD GR-0009',
+        received_on: '2026-11-12', created_at: '2026-11-12T00:00:00Z', reverses_payment_id: null, reversal_reason: null, ...over,
+    })
+    const INSTALMENTS = [
+        { id: 'k-1', amount_paise: 40000, mode: 'cash', collected_on: '2026-11-12', deposit_id: null },
+        { id: 'k-2', amount_paise: 60000, mode: 'cash', collected_on: '2026-11-15', deposit_id: null },
+    ]
+
+    it('offers the COD not yet recorded when more is collected after a first COD payment (review P2)', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ consignment_id: 'g-9', paid_paise: 40000, status: 'partly_paid' })])
+        h.listCodCollections.mockResolvedValue(INSTALMENTS)
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [payment({})] })
+        await mountPage()
+        await openInvoice()
+        const cod = q('[data-testid="invoice-cod"]')!.textContent!
+        expect(cod).toContain('₹1,000.00 was collected')
+        expect(cod).toContain('₹600.00 is not recorded')
+        expect(cod).not.toContain('Recorded as a payment on this invoice.')
+        await click(button(/^Fill payment from COD/)!)
+        expect((q('#pay-amount') as HTMLInputElement).value).toBe('600.00')
+        expect((q('#pay-reference') as HTMLInputElement).value).toBe('COD GR-0009')
+        expect((q('#pay-date') as HTMLInputElement).value).toBe('2026-11-15')
+    })
+
+    it('caps the unrecorded COD at what the invoice still owes', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ consignment_id: 'g-9', paid_paise: 118000 - 25000, status: 'partly_paid' })])
+        h.listCodCollections.mockResolvedValue(INSTALMENTS)
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [payment({})] })
+        await mountPage()
+        await openInvoice()
+        await click(button(/^Fill payment from COD/)!)
+        expect((q('#pay-amount') as HTMLInputElement).value).toBe('250.00')
+    })
+
+    it('counts a reversed COD payment as not recorded', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ consignment_id: 'g-9' })])
+        h.listCodCollections.mockResolvedValue(INSTALMENTS)
+        h.getInvoiceDetail.mockResolvedValue({
+            ...DETAIL,
+            payments: [
+                payment({}),
+                payment({ id: 'p-2', amount_paise: -40000, reverses_payment_id: 'p-1', reversal_reason: 'Typed twice', created_at: '2026-11-13T00:00:00Z' }),
+            ],
+        })
+        await mountPage()
+        await openInvoice()
+        await click(button(/^Fill payment from COD/)!)
+        expect((q('#pay-amount') as HTMLInputElement).value).toBe('1000.00')
+    })
+
+    it('hides the fill once COD payments cover every collection', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ consignment_id: 'g-9', paid_paise: 100000, status: 'partly_paid' })])
+        h.listCodCollections.mockResolvedValue(INSTALMENTS)
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [payment({}), payment({ id: 'p-3', amount_paise: 60000, received_on: '2026-11-15' })] })
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-cod"]')!.textContent).toContain('Recorded as a payment on this invoice.')
+        expect(button(/^Fill payment from COD/)).toBeUndefined()
+    })
+
     it('keeps the invoice usable when the COD read fails', async () => {
         h.listCodCollections.mockRejectedValue(new UserFacingError('Failed to load COD collections'))
         await mountPage()

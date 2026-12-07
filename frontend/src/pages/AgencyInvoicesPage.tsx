@@ -724,13 +724,13 @@ export default function AgencyInvoicesPage() {
   const codDeposited = codRows ? codRows.filter((c) => c.deposit_id !== null).reduce((sum, c) => sum + c.amount_paise, 0) : 0
   const codGr = selected?.consignment_id ? consignmentNumbers.find((c) => c.consignmentId === selected.consignment_id)?.grNumber ?? null : null
   const codReference = `COD ${codGr ?? 'on delivery'}`.slice(0, 100)
-  // A live (not reversed, not a reversal) payment carrying the COD reference means the cash is already on the invoice.
-  const codRecorded = Boolean(
-    detail?.payments.some(
-      (p) => p.reference === codReference && p.reverses_payment_id === null && !detail.payments.some((o) => o.reverses_payment_id === p.id),
-    ),
-  )
-  const codFillPaise = selected ? Math.min(codTotal, outstandingOf(selected)) : 0
+  // COD already on the invoice: live (not reversed, not a reversal) payments carrying the COD reference. COD can be
+  // collected in instalments, so only what is collected beyond that is offered, never more than the invoice owes.
+  const codRecordedPaise = (detail?.payments ?? [])
+    .filter((p) => p.reference === codReference && p.reverses_payment_id === null && !detail?.payments.some((o) => o.reverses_payment_id === p.id))
+    .reduce((sum, p) => sum + p.amount_paise, 0)
+  const codUnrecordedPaise = Math.max(0, codTotal - codRecordedPaise)
+  const codFillPaise = selected ? Math.min(codUnrecordedPaise, outstandingOf(selected)) : 0
   const codByMode = codRows
     ? (['cash', 'upi'] as const)
         .map((mode) => ({ mode, paise: codRows.filter((c) => c.mode === mode).reduce((sum, c) => sum + c.amount_paise, 0) }))
@@ -1292,12 +1292,14 @@ export default function AgencyInvoicesPage() {
                     <p>
                       {`${formatInr(codTotal)} was collected from the consignee for ${codGr ?? 'this GR'} (${codRows.length} ${codRows.length === 1 ? 'receipt' : 'receipts'}: ${codByMode.map((m) => `${formatInr(m.paise)} ${m.mode === 'upi' ? 'UPI' : 'cash'}`).join(', ')}). ${formatInr(codDeposited)} handed over to the company.`}
                     </p>
-                    {codRecorded ? (
+                    {codUnrecordedPaise === 0 ? (
                       <p className="font-medium">Recorded as a payment on this invoice.</p>
+                    ) : codRecordedPaise > 0 ? (
+                      <p>{`${formatInr(codRecordedPaise)} is recorded as a payment on this invoice. ${formatInr(codUnrecordedPaise)} is not recorded yet.`}</p>
                     ) : (
                       <p>This invoice does not count it until you record it once as a payment.</p>
                     )}
-                    {canPay && !codRecorded && codFillPaise > 0 && (
+                    {canPay && codFillPaise > 0 && (
                       <button type="button" onClick={fillPaymentFromCod} className={SECONDARY_BTN}>
                         Fill payment from COD
                       </button>
