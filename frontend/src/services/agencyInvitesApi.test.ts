@@ -75,6 +75,15 @@ describe('agencyInvitesApi.accept', () => {
         expect(JSON.stringify(r)).not.toContain('secret')
     })
 
+    it('a driver invitation for another number names the driver profile mobile number, not a sign-in (AUTH-15)', async () => {
+        h.rpc.mockResolvedValueOnce(invalid).mockResolvedValueOnce(ok({ ok: false, error: 'invitation_recipient_mismatch' }))
+        const r = await agencyInvitesApi.accept(TOKEN)
+        expect(r).toMatchObject({ status: 'failed', code: 'wrong_account' })
+        const message = (r as { message: string }).message
+        expect(message).toContain('mobile number on your driver profile')
+        expect(message).not.toMatch(/sign in with/i)
+    })
+
     it('a driver account without a profile reaches the driver command and gets a driver hint', async () => {
         h.rpc.mockResolvedValueOnce(invalid).mockResolvedValueOnce({ data: null, error: { message: 'No driver profile found for this account.' } })
         expect(await agencyInvitesApi.accept(TOKEN)).toMatchObject({ status: 'failed', code: 'driver_profile_required' })

@@ -75,6 +75,9 @@ interface RpcResponse {
 
 type Step = { outcome: InviteOutcome } | { notFound: true }
 
+const DRIVER_PHONE_MISMATCH_MESSAGE =
+    'This invitation was sent to a different mobile number. The mobile number on your driver profile must match it, so ask the agency to invite the number on your profile.'
+
 function fail(code: InviteFailureCode): InviteOutcome {
     return { status: 'failed', code, message: INVITE_FAILURE_MESSAGES[code] }
 }
@@ -112,6 +115,10 @@ async function callAccept(rpcName: string, kind: InviteKind, token: string): Pro
     }
     if (envelope.ok === false && typeof envelope.error === 'string') {
         if (envelope.error === 'invitation_invalid') return { notFound: true }
+        // AUTH-15: a driver invitation is matched to the mobile number on the driver profile, not to a sign-in.
+        if (kind === 'driver' && envelope.error === 'invitation_recipient_mismatch') {
+            return { outcome: { status: 'failed', code: 'wrong_account', message: DRIVER_PHONE_MISMATCH_MESSAGE } }
+        }
         return { outcome: fail(ENVELOPE_CODES[envelope.error] ?? 'unavailable') }
     }
     return { outcome: fail('unavailable') }
