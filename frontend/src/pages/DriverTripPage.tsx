@@ -20,7 +20,7 @@ import { useAuthStore } from '../stores/authStore'
 import { SUPPORT_EMAIL } from '../config/support'
 import { useParams, useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../utils/formatters'
-import { formatFreight, freightAmount } from '../lib/freight'
+import { formatShipmentFreight, shipmentFreight } from '../lib/freight'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
@@ -38,6 +38,8 @@ interface ShipmentInfo {
   destination: string
   total_weight: number
   estimated_cost: number
+  estimated_value?: number | null
+  truck_id?: string | null
   customer_id: string | null
 }
 
@@ -816,8 +818,8 @@ export default function DriverTripPage() {
                 <Truck size={12} />
                 <span>{shipment.total_weight} kg</span>
                 <span>•</span>
-                <span className={freightAmount(shipment.estimated_cost) === null ? 'italic' : 'text-green-600 font-semibold'}>
-                  {formatFreight(shipment.estimated_cost, formatCurrency)}
+                <span className={shipmentFreight(shipment) === null ? 'italic' : 'text-green-600 font-semibold'}>
+                  {formatShipmentFreight(shipment, formatCurrency)}
                 </span>
               </div>
             )}

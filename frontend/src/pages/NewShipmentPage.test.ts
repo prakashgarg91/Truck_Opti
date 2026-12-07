@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
     createBooking: vi.fn(),
     updateEWayBill: vi.fn(),
     rpc: vi.fn(),
+    saleOrderStatus: vi.fn(),
 }))
 
 vi.mock('../lib/supabase', () => ({
@@ -19,6 +20,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../services/supabaseApi', () => ({
     customerShipmentsApi: { createBooking: api.createBooking, updateEWayBill: api.updateEWayBill },
+    saleOrdersSupabaseApi: { updateStatus: api.saleOrderStatus },
 }))
 vi.mock('../stores/authStore', () => ({
     useAuthStore: () => ({ user: { id: 'user-1', role: 'user' } }),
@@ -44,6 +46,7 @@ function fillRequiredFields() {
 }
 
 beforeEach(() => {
+    vi.clearAllMocks()
     api.createBooking.mockResolvedValue({ id: 'ship-uuid-1' })
     api.rpc.mockResolvedValue({ data: 3, error: null })
     api.updateEWayBill.mockResolvedValue(undefined)
@@ -114,5 +117,122 @@ describe('NewShipmentPage', () => {
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong'))
         expect(screen.getByRole('button', { name: 'Book Now' })).toBeTruthy()
         expect(screen.queryByText('Booking Confirmed!')).toBeNull()
+    })
+
+    it('refuses a weight above the chosen truck payload and suggests the next type up (BOOK-15)', async () => {
+        renderPage()
+        fillRequiredFields()
+        fireEvent.change(document.getElementById('ship-truck-type') as HTMLElement, { target: { value: 'tata_407' } })
+        fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '3000' } })
+
+        expect(screen.getByRole('alert').textContent).toBe(
+            'Tata 407 (2.5T) carries up to 2.5T. Choose Eicher 14ft (4T) or a bigger truck.'
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+            'Tata 407 (2.5T) carries up to 2.5T. Choose Eicher 14ft (4T) or a bigger truck.'
+        ))
+        expect(api.createBooking).not.toHaveBeenCalled()
+    })
+
+    it('the pickup date minimum is the local date, not the UTC date (BOOK-22)', () => {
+        // 01:30 IST on 7 Dec is still 6 Dec in UTC: the old toISOString() minimum allowed yesterday.
+        const previousTz = process.env.TZ
+        process.env.TZ = 'Asia/Kolkata'
+        vi.useFakeTimers({ toFake: ['Date'] })
+        try {
+            vi.setSystemTime(new Date('2026-12-06T20:00:00Z'))
+            renderPage()
+            expect(document.getElementById('ship-pickup-date')?.getAttribute('min')).toBe('2026-12-07')
+        } finally {
+            vi.useRealTimers()
+            process.env.TZ = previousTz
+        }
+    })
+
+    it('the success screen says how many drivers were contacted (BOOK-8)', async () => {
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Your booking was sent to 3 drivers. You will see the driver on the Tracking page once one accepts.')).toBeTruthy()
+    })
+
+    it('the success screen never claims matching started when no driver was contacted (BOOK-8)', async () => {
+        api.rpc.mockResolvedValue({ data: 0, error: null })
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('No driver with this truck type is free right now. Open Tracking and use Find drivers again in a few minutes.')).toBeTruthy()
+        expect(screen.queryByText(/matching will begin shortly/)).toBeNull()
+    })
+
+    it('the success screen says when drivers could not be contacted (BOOK-8)', async () => {
+        api.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Your booking is saved, but drivers could not be contacted just now. Open Tracking and use Find drivers again.')).toBeTruthy()
+    })
+
+    describe('from the packing plan (BOOK-9, BOOK-24)', () => {
+        const draft = {
+            vehicleType: 'tata_407',
+            truckName: 'Tata 407',
+            weightKg: 460,
+            volumeM3: 1.18,
+            packedCount: 4,
+            unfitCount: 1,
+            origin: 'Delhi',
+            destination: 'Jaipur',
+            goodsDescription: '4 packages from packing plan',
+        }
+        const renderFromPacking = () =>
+            render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/booking/new', state: { fromPacking: draft } }] },
+                    createElement(NewShipmentPage),
+                ),
+            )
+
+        it('fills the truck type, packed weight, route and goods from the packing plan', () => {
+            renderFromPacking()
+            expect((document.getElementById('ship-truck-type') as HTMLSelectElement).value).toBe('tata_407')
+            expect((document.getElementById('ship-weight-kg') as HTMLInputElement).value).toBe('460')
+            expect((document.getElementById('ship-pickup-city') as HTMLInputElement).value).toBe('Delhi')
+            expect((document.getElementById('ship-delivery-city') as HTMLInputElement).value).toBe('Jaipur')
+            expect(screen.getByTestId('ship-from-packing').textContent).toContain('Tata 407')
+            expect(screen.getByTestId('ship-from-packing').textContent).toContain('1 item did not fit')
+        })
+
+        it('books the packed load with its volume and dispatches it to drivers', async () => {
+            renderFromPacking()
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            const payload = api.createBooking.mock.calls[0][0]
+            expect(payload.total_weight).toBe(460)
+            expect(payload.total_volume).toBe(1.18)
+            expect(payload.vehicle_type).toBe('tata_407')
+            expect(payload.estimated_cost).toBeNull()
+            expect(api.rpc).toHaveBeenCalledWith('dispatch_job_to_drivers', { p_shipment_id: 'ship-uuid-1', p_vehicle_type: 'tata_407' })
+            expect(payload.sale_order_id).toBeUndefined()
+            expect(api.saleOrderStatus).not.toHaveBeenCalled()
+        })
+
+        it('links the sale order the packing plan came from and marks it processing', async () => {
+            render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/booking/new', state: { fromPacking: { ...draft, saleOrderId: 'so-1' } } }] },
+                    createElement(NewShipmentPage),
+                ),
+            )
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            expect(api.createBooking.mock.calls[0][0].sale_order_id).toBe('so-1')
+            await waitFor(() => expect(api.saleOrderStatus).toHaveBeenCalledWith('so-1', 'processing'))
+        })
     })
 })

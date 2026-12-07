@@ -23,6 +23,7 @@ const rpcMock = vi.hoisted(() => vi.fn())
 vi.mock('../lib/supabase', () => {
     const client: Record<string, unknown> = {
         from: fromMock,
+        rpc: rpcMock,
         auth: {
             getUser: authGetUserMock,
         },
@@ -35,26 +36,10 @@ vi.mock('../lib/supabase', () => {
     return { supabase: client }
 })
 
-/** Table-aware fake query builder: every link records its call and the chain resolves to `result(table)`. */
-function fakeTables(result: (table: string) => { data: unknown; error: unknown }) {
-    const calls: Array<{ table: string; method: string; args: unknown[] }> = []
-    fromMock.mockImplementation((table: string) => {
-        const builder: Record<string, unknown> = {}
-        for (const method of ['select', 'is', 'neq', 'in', 'eq', 'order', 'limit']) {
-            builder[method] = (...args: unknown[]) => {
-                calls.push({ table, method, args })
-                return builder
-            }
-        }
-        builder.then = (resolve: (value: unknown) => void) => resolve(result(table))
-        return builder
-    })
-    return calls
-}
-
 import {
     agencyDashboardApi,
     agencyJobsApi,
+    agencyShareCodeApi,
     agencyFleetApi,
     agencyRatesApi,
     agencyBillingApi,
@@ -461,55 +446,62 @@ describe('agencySupabaseApi', () => {
         })
     })
 
-    describe('agencyJobsApi.listAuthorizations (OPS-6: open customer authorisations only)', () => {
-        it('lists unrevoked consents other than the agency\'s own load-plan loads, newest first', async () => {
-            const calls = fakeTables((table) => table === 'shipment_agency_consents'
-                ? { data: [{ shipment_id: 'ship_1', granted_via: 'customer_consent', created_at: '2026-10-07T10:00:00Z' }], error: null }
-                : { data: [], error: null })
+    describe('agencyJobsApi.listAuthorizations (TO-143-D1 consent list, BOOK-11 details)', () => {
+        it('reads agency_consented_shipments and keeps the route, weight, date and truck type', async () => {
+            rpcMock.mockResolvedValue({
+                data: [
+                    {
+                        shipment_id: 'ship_1',
+                        reference: 'SHP-1',
+                        origin: 'Delhi',
+                        destination: 'Jaipur',
+                        total_weight: 1200,
+                        vehicle_type: 'tata_407',
+                        pickup_date: '2026-12-12',
+                        status: 'pending',
+                        granted_at: '2026-10-07T10:00:00Z',
+                    },
+                ],
+                error: null,
+            })
 
             const result = await agencyJobsApi.listAuthorizations()
 
-            const consentCalls = calls.filter((c) => c.table === 'shipment_agency_consents')
-            expect(consentCalls).toContainEqual({ table: 'shipment_agency_consents', method: 'select', args: ['shipment_id, granted_via, created_at'] })
-            // revoked consents must never be listed as authorized (their Create Job would fail)
-            expect(consentCalls).toContainEqual({ table: 'shipment_agency_consents', method: 'is', args: ['revoked_at', null] })
-            expect(consentCalls).toContainEqual({ table: 'shipment_agency_consents', method: 'neq', args: ['granted_via', 'agency_own_load'] })
-            expect(consentCalls).toContainEqual({ table: 'shipment_agency_consents', method: 'order', args: ['created_at', { ascending: false }] })
-            expect(result).toEqual([{ shipment_id: 'ship_1', granted_via: 'customer_consent', created_at: '2026-10-07T10:00:00Z' }])
+            expect(rpcMock).toHaveBeenCalledWith('agency_consented_shipments')
+            expect(fromMock).not.toHaveBeenCalled()
+            expect(result).toEqual([
+                {
+                    shipment_id: 'ship_1',
+                    created_at: '2026-10-07T10:00:00Z',
+                    reference: 'SHP-1',
+                    origin: 'Delhi',
+                    destination: 'Jaipur',
+                    total_weight: 1200,
+                    vehicle_type: 'tata_407',
+                    pickup_date: '2026-12-12',
+                    status: 'pending',
+                },
+            ])
         })
 
-        it('leaves out shipments that already have a job of this agency', async () => {
-            const calls = fakeTables((table) => table === 'shipment_agency_consents'
-                ? {
-                    data: [
-                        { shipment_id: 'ship_new', granted_via: 'customer_consent', created_at: '2026-10-08T10:00:00Z' },
-                        { shipment_id: 'ship_done', granted_via: 'customer_consent', created_at: '2026-10-07T10:00:00Z' },
-                    ],
-                    error: null,
-                }
-                : { data: [{ shipment_id: 'ship_done' }], error: null })
-
-            const result = await agencyJobsApi.listAuthorizations()
-
-            expect(calls).toContainEqual({ table: 'agency_jobs', method: 'select', args: ['shipment_id'] })
-            expect(calls).toContainEqual({ table: 'agency_jobs', method: 'in', args: ['shipment_id', ['ship_new', 'ship_done']] })
-            expect(result.map((r) => r.shipment_id)).toEqual(['ship_new'])
-        })
-
-        it('does not read jobs when there is no consent', async () => {
-            const calls = fakeTables(() => ({ data: [], error: null }))
-            await expect(agencyJobsApi.listAuthorizations()).resolves.toEqual([])
-            expect(calls.some((c) => c.table === 'agency_jobs')).toBe(false)
-        })
-
-        it('throws UserFacingError when either read fails', async () => {
-            fakeTables(() => ({ data: null, error: { message: 'Query failed' } }))
+        it('throws UserFacingError on query failure', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Query failed' } })
             await expect(agencyJobsApi.listAuthorizations()).rejects.toThrow('Failed to load authorizations')
+        })
+    })
 
-            fakeTables((table) => table === 'agency_jobs'
-                ? { data: null, error: { message: 'Query failed' } }
-                : { data: [{ shipment_id: 'ship_1', granted_via: 'customer_consent', created_at: '2026-10-07T10:00:00Z' }], error: null })
-            await expect(agencyJobsApi.listAuthorizations()).rejects.toThrow('Failed to load authorizations')
+    describe('agencyShareCodeApi.get (BOOK-11)', () => {
+        it('returns the agency code', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, code: 'AB3DEF7H' }, error: null })
+            expect(await agencyShareCodeApi.get()).toBe('AB3DEF7H')
+            expect(rpcMock).toHaveBeenCalledWith('agency_share_code')
+        })
+
+        it('throws when there is no code to show', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'not_an_agency' }, error: null })
+            await expect(agencyShareCodeApi.get()).rejects.toThrow('Could not load your agency code')
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'down' } })
+            await expect(agencyShareCodeApi.get()).rejects.toThrow('Could not load your agency code')
         })
     })
 
