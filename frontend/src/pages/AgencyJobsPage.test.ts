@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
     // Edge-function client (../services/agencyPortalApi)
     list: vi.fn(),
+    listPlanJobIds: vi.fn(),
     updateStatus: vi.fn(),
     assignDriver: vi.fn(),
     holdTruck: vi.fn(),
@@ -77,6 +78,10 @@ vi.mock('../services/agencyPayrollApi', () => ({
     agencyPayrollApi: {
         listDriverDirectory: h.listDriverDirectory,
     },
+}))
+
+vi.mock('../services/agencyLoadPlansApi', () => ({
+    agencyLoadPlansApi: { listPlanJobIds: h.listPlanJobIds },
 }))
 
 vi.mock('../services/agencyTripCodesApi', () => ({
@@ -200,6 +205,7 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     h.list.mockResolvedValue([])
+    h.listPlanJobIds.mockResolvedValue(new Set())
     h.listAuthorizations.mockResolvedValue([])
     h.updateStatus.mockResolvedValue(undefined)
     h.assignDriver.mockResolvedValue(undefined)
@@ -403,6 +409,29 @@ describe('AgencyJobsPage', () => {
         expect(buttons(/^Accept$/)).toHaveLength(0)
         expect(buttons(/^Decline$/)).toHaveLength(0)
         expect(buttons(/Assign Driver/)).toHaveLength(1)
+    })
+
+    it('a pending job from the agency\'s own load plan reads Ready to dispatch, not Accept', async () => {
+        h.list.mockResolvedValue([row({ id: 'job-plan', status: 'pending' }), row({ id: 'job-in', status: 'pending' })])
+        h.listPlanJobIds.mockResolvedValue(new Set(['job-plan']))
+        await mountPage()
+        expect(h.listPlanJobIds).toHaveBeenCalledWith(['job-plan', 'job-in'])
+        expect(buttons(/^Accept$/)).toHaveLength(1)
+        expect(buttons(/^Decline$/)).toHaveLength(1)
+        expect(buttons(/^Ready to dispatch$/)).toHaveLength(1)
+        expect(buttons(/^Cancel load$/)).toHaveLength(1)
+        expect(text()).toContain('Your own load from an approved load plan')
+        await click(buttons(/^Ready to dispatch$/)[0])
+        expect(h.updateStatus).toHaveBeenCalledWith('job-plan', 'accepted')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Load ready to dispatch')
+    })
+
+    it('keeps Accept and Decline when the plan lookup fails', async () => {
+        h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
+        h.listPlanJobIds.mockRejectedValue(new Error('down'))
+        await mountPage()
+        expect(buttons(/^Accept$/)).toHaveLength(1)
+        expect(buttons(/^Ready to dispatch$/)).toHaveLength(0)
     })
 
     it('Decline sends updateStatus(job, cancelled) and re-labels the card', async () => {

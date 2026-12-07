@@ -31,6 +31,7 @@ import { autoPlan } from '../lib/truckSelection/autoPlan'
 import { busyReason, busyTruckIds } from '../lib/truckSelection/busyTrucks'
 import TripCodesPanel from '../components/agencyJobs/TripCodesPanel'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
+import { agencyLoadPlansApi } from '../services/agencyLoadPlansApi'
 
 type JobFilter = 'all' | 'in_transit' | 'pending' | 'accepted' | 'delivered' | 'cancelled'
 
@@ -49,6 +50,8 @@ interface AgencyJob {
   driver_id?: string
   driver_name?: string
   driver_phone?: string
+  /** The agency's own load from an approved load plan, not an incoming booking. */
+  from_plan?: boolean
 }
 
 interface AvailableDriver {
@@ -341,10 +344,15 @@ export default function AgencyJobsPage() {
 
       // Names and truck types are joined here. Both lookups are non-fatal: if
       // either fails the board still loads and the card omits that detail.
-      const [directoryResult, truckTypesResult] = await Promise.allSettled([
+      // Pending jobs from an approved load plan are the agency's own loads, so their
+      // actions read as a dispatch step, not as accepting a booking. Non-fatal too.
+      const pendingIds = rows.filter((j) => j.status === 'pending').map((j) => j.id)
+      const [directoryResult, truckTypesResult, planJobsResult] = await Promise.allSettled([
         agencyPayrollApi.listDriverDirectory(),
         agencyJobsDirectApi.listJobTruckTypes(),
+        agencyLoadPlansApi.listPlanJobIds(pendingIds),
       ])
+      const planJobIds: ReadonlySet<string> = planJobsResult.status === 'fulfilled' ? planJobsResult.value : new Set()
       const directory = new Map<string, DriverDirectoryEntry>(
         directoryResult.status === 'fulfilled' ? directoryResult.value.map((d) => [d.driver_id, d]) : []
       )
@@ -369,6 +377,7 @@ export default function AgencyJobsPage() {
           driver_id: j.driver_id ?? undefined,
           driver_name: driver?.name,
           driver_phone: driver?.phone_last4 ? `Phone ending ${driver.phone_last4}` : undefined,
+          from_plan: planJobIds.has(j.id),
         }
       })
       setJobs(mapped)
@@ -648,7 +657,7 @@ export default function AgencyJobsPage() {
     try {
       await agencyJobsApi.updateStatus(job.id, 'accepted')
       setJobs(prev => prev.map(j => j.id === job.id ? { ...j, status: 'accepted' } : j))
-      toast.success('Job accepted!')
+      toast.success(job.from_plan ? 'Load ready to dispatch' : 'Job accepted!')
     } catch (e) {
       logger.error('Accept error:', e)
       const limit = subscriptionInfoFromError(e)
@@ -664,7 +673,7 @@ export default function AgencyJobsPage() {
     try {
       await agencyJobsApi.updateStatus(job.id, 'cancelled')
       setJobs(prev => prev.map(j => j.id === job.id ? { ...j, status: 'cancelled' } : j))
-      toast.success('Job declined')
+      toast.success(job.from_plan ? 'Load cancelled' : 'Job declined')
     } catch (e) {
       logger.error('Decline error:', e)
       toast.error(toUserFacingErrorMessage(e, 'Failed to decline job'))
@@ -974,6 +983,9 @@ export default function AgencyJobsPage() {
             </div>
 
             {/* Pending Actions */}
+            {job.status === 'pending' && job.from_plan && (
+              <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">Your own load from an approved load plan.</p>
+            )}
             {job.status === 'pending' && (
               <div className="flex gap-2 mt-3">
                 <button
@@ -982,7 +994,7 @@ export default function AgencyJobsPage() {
                   className={`flex-1 flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 bg-green-600 text-white rounded-xl text-xs font-semibold disabled:opacity-50 ${FOCUS_RING}`}
                 >
                   <CheckCircle2 size={14} aria-hidden="true" />
-                  Accept
+                  {job.from_plan ? 'Ready to dispatch' : 'Accept'}
                 </button>
                 <button
                   onClick={() => handleDecline(job)}
@@ -990,7 +1002,7 @@ export default function AgencyJobsPage() {
                   className={`flex-1 flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-semibold disabled:opacity-50 ${FOCUS_RING}`}
                 >
                   <XCircle size={14} aria-hidden="true" />
-                  Decline
+                  {job.from_plan ? 'Cancel load' : 'Decline'}
                 </button>
               </div>
             )}
