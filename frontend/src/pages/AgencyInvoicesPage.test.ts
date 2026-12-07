@@ -235,6 +235,26 @@ describe('AgencyInvoicesPage', () => {
         expect(q('[data-testid="invoice-detail"]')).not.toBeNull()
     })
 
+    it('a newly issued invoice loads its detail with the client, so the printed bill-to address is read', async () => {
+        h.issueInvoice.mockResolvedValue({ ok: true, invoiceId: 'i-9', invoiceNumber: 'INV/26-27/000009', replay: false })
+        // The new invoice is in the list only after the refetch, and that refetch is slow.
+        let releaseList: () => void = () => {}
+        h.listInvoices
+            .mockResolvedValueOnce([])
+            .mockImplementation(
+                () => new Promise((resolve) => { releaseList = () => resolve([invoice({ id: 'i-9', invoice_number: 'INV/26-27/000009' })]) }),
+            )
+        await mountPage()
+        await fillValidForm()
+        await submit(q('[data-testid="invoice-form"]')!)
+        await act(async () => {
+            releaseList()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.getInvoiceDetail).toHaveBeenCalled()
+        for (const call of h.getInvoiceDetail.mock.calls) expect(call).toEqual(['i-9', 'c-1'])
+    })
+
     it('shows server line problems and keeps the same key for an unchanged retry', async () => {
         h.issueInvoice
             .mockResolvedValueOnce({ ok: false, error: 'invalid_line', message: 'Some line items were rejected.', problems: [{ index: 0, message: 'Description is required (max 500 characters).' }] })
@@ -1033,6 +1053,32 @@ describe('AgencyInvoicesPage reverse a receipt (MONEY-4)', () => {
         await setValue(q('#reverse-reason-p-1')!, 'Wrong')
         await click(button(/Confirm reverse/)!)
         expect(q('[data-testid="invoice-payments"] [role="alert"]')?.textContent).toContain('already reversed')
+    })
+
+    it('a version_conflict refusal stays on screen: the detail is not reloaded underneath the open control', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ status: 'partly_paid', paid_paise: 50000 })])
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [PAID] })
+        h.reversePayment.mockResolvedValue({ ok: false, error: 'version_conflict', message: 'This invoice changed since you opened it. Reload to continue.' })
+        await mountPage()
+        await openInvoice()
+        // Any reload of the detail from here on is slow, as on a real network.
+        let release: () => void = () => {}
+        h.getInvoiceDetail.mockImplementation(
+            () => new Promise((resolve) => { release = () => resolve({ ...DETAIL, payments: [PAID] }) }),
+        )
+        const detailCalls = h.getInvoiceDetail.mock.calls.length
+        const listCalls = h.listInvoices.mock.calls.length
+        await click(button(/Reverse payment of ₹500.00/)!)
+        await setValue(q('#reverse-reason-p-1')!, 'Wrong')
+        await click(button(/Confirm reverse/)!)
+        await act(async () => {
+            release()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(q('[data-testid="invoice-payments"] [role="alert"]')?.textContent).toContain('changed since you opened it')
+        expect(h.getInvoiceDetail.mock.calls.length).toBe(detailCalls)
+        expect(h.listInvoices.mock.calls.length).toBe(listCalls)
+        expect(h.toastSuccess).not.toHaveBeenCalled()
     })
 
     it('marks a reversed receipt and its reversal row, and offers Reverse on neither', async () => {

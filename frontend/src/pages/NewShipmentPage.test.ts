@@ -234,5 +234,36 @@ describe('NewShipmentPage', () => {
             expect(api.createBooking.mock.calls[0][0].sale_order_id).toBe('so-1')
             await waitFor(() => expect(api.saleOrderStatus).toHaveBeenCalledWith('so-1', 'processing'))
         })
+
+        const bookFrom = async (fromPacking: Record<string, unknown>) => {
+            render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/booking/new', state: { fromPacking } }] },
+                    createElement(NewShipmentPage),
+                ),
+            )
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            return api.createBooking.mock.calls[0][0]
+        }
+
+        it('marks the booking as part of the sale order when items did not fit, so the trip does not deliver the whole order', async () => {
+            const payload = await bookFrom({ ...draft, unfitCount: 2, saleOrderId: 'so-1' })
+            expect(payload.sale_order_id).toBe('so-1')
+            expect(payload.sale_order_partial).toBe(true)
+        })
+
+        it('a booking that carries the whole sale order is not marked partial', async () => {
+            const payload = await bookFrom({ ...draft, unfitCount: 0, saleOrderId: 'so-1' })
+            expect(payload.sale_order_id).toBe('so-1')
+            expect(payload.sale_order_partial).toBeUndefined()
+        })
+
+        it('a packing booking with no sale order is never marked partial', async () => {
+            const payload = await bookFrom({ ...draft, unfitCount: 2 })
+            expect(payload.sale_order_partial).toBeUndefined()
+        })
     })
 })
