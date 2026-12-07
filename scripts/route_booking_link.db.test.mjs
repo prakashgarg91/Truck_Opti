@@ -10,6 +10,8 @@
  *     per km the saved cost used, >= 0). Both nullable, so routes saved before stay valid.
  *   - shipments.route_id: nullable FK to routes ON DELETE SET NULL. A shipment may only link to a route its own
  *     created_by saved (route_not_owned otherwise), on insert and on update.
+ *   - shipments.via_stops: text[] NOT NULL DEFAULT '{}', the route's stops between pickup and drop in order, kept on
+ *     the shipment so the assigned driver (who cannot read the customer's routes) sees them. No NULL entries.
  *
  * Evidence class: local DB only (PGlite, single session). No hosted database.
  *
@@ -125,6 +127,29 @@ async function bookShipment(ownerId, routeId) {
   )).rows[0]
 }
 
+async function createDriver(tag) {
+  const userId = await createUser(tag)
+  const id = uid()
+  await su(
+    `INSERT INTO public.drivers (id, user_id, full_name, phone, vehicle_type, status, is_online, pan_number)
+     VALUES ($1, $2, $3, $4, 'eicher_14ft', 'approved', true, 'ABCDE1234F')`,
+    [id, userId, `${tag} Driver`, `9${String(seq).padStart(9, '0')}`]
+  )
+  return { id, userId }
+}
+
+async function bookWithStops(ownerId, routeId, viaStops) {
+  return (await asUser(
+    ownerId,
+    `INSERT INTO public.shipments
+       (shipment_id, customer_id, created_by, origin, destination, status, total_weight, estimated_cost, vehicle_type,
+        pickup_date, route_id, via_stops)
+     VALUES ($1, NULL, $2, 'Delhi', 'Agra', 'pending', 900, NULL, 'eicher_14ft', '2026-12-20', $3, $4)
+     RETURNING id, route_id, via_stops`,
+    [`B28-${++seq}`, ownerId, routeId, viaStops]
+  )).rows[0]
+}
+
 async function main() {
   await db.exec(BOOTSTRAP)
   const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
@@ -182,6 +207,50 @@ async function main() {
   await testCase('R7. existing shipments are untouched (route_id NULL)', async () => {
     const n = (await su(`SELECT count(*)::int AS n FROM public.shipments WHERE route_id IS NOT NULL`)).rows[0].n
     expect(n === 1, `linked shipments: ${n}`)
+    const nulls = (await su(`SELECT count(*)::int AS n FROM public.shipments WHERE via_stops IS NULL`)).rows[0].n
+    expect(nulls === 0, `shipments with NULL via_stops: ${nulls}`)
+  })
+
+  await testCase('R8. a shipment booked from a route keeps the stops on the way, in route order', async () => {
+    const s = await bookWithStops(ownerA, routeA.id, ['Jaipur', 'Dausa'])
+    expect(JSON.stringify(s.via_stops) === JSON.stringify(['Jaipur', 'Dausa']), JSON.stringify(s))
+  })
+
+  await testCase('R9. a shipment booked without stops has an empty stop list, never NULL', async () => {
+    const s = (await asUser(
+      ownerA,
+      `INSERT INTO public.shipments
+         (shipment_id, customer_id, created_by, origin, destination, status, total_weight, vehicle_type, pickup_date)
+       VALUES ($1, NULL, $2, 'Delhi', 'Agra', 'pending', 900, 'eicher_14ft', '2026-12-20')
+       RETURNING via_stops`,
+      [`B28-${++seq}`, ownerA]
+    )).rows[0]
+    expect(Array.isArray(s.via_stops) && s.via_stops.length === 0, JSON.stringify(s))
+    await expectRaises(bookWithStops(ownerA, null, null), 'null value')
+  })
+
+  await testCase('R10. a stop list cannot hold a NULL entry', async () => {
+    await expectRaises(bookWithStops(ownerA, routeA.id, ['Jaipur', null]), 'check constraint')
+  })
+
+  await testCase("R11. the assigned driver reads the stops on the shipment, though not the customer's route", async () => {
+    const driver = await createDriver('route-driver')
+    const s = await bookWithStops(ownerA, routeA.id, ['Jaipur'])
+    await su(
+      `INSERT INTO public.job_offers (shipment_id, driver_id, expires_at, status)
+       VALUES ($1, $2, NOW() + interval '1 hour', 'accepted')`,
+      [s.id, driver.id]
+    )
+    const rows = (await asUser(
+      driver.userId,
+      `SELECT s.origin, s.via_stops, s.destination
+         FROM public.job_offers jo JOIN public.shipments s ON s.id = jo.shipment_id
+        WHERE jo.driver_id = $1`,
+      [driver.id]
+    )).rows
+    expect(rows.length === 1 && JSON.stringify(rows[0].via_stops) === JSON.stringify(['Jaipur']), JSON.stringify(rows))
+    const route = (await asUser(driver.userId, `SELECT id FROM public.routes WHERE id = $1`, [routeA.id])).rows
+    expect(route.length === 0, `driver read the route: ${JSON.stringify(route)}`)
   })
 
   const passed = results.filter((r) => r.pass).length

@@ -35,12 +35,21 @@ import ConsignmentDeliveryPanel from '../components/driver/ConsignmentDeliveryPa
 interface ShipmentInfo {
   shipment_id: string
   origin: string
+  /** BOOK-28: stops between pickup and drop, in order, from the route the shipment was booked from. */
+  via_stops?: string[] | null
   destination: string
   total_weight: number
   estimated_cost: number
   estimated_value?: number | null
   truck_id?: string | null
   customer_id: string | null
+}
+
+/** The shipment's stops on the way, in order; empty for older rows or a malformed value. */
+function viaStopsOf(shipment: ShipmentInfo | null | undefined): string[] {
+  const raw = shipment?.via_stops
+  if (!Array.isArray(raw)) return []
+  return raw.filter((stop): stop is string => typeof stop === 'string' && stop.trim() !== '').map((stop) => stop.trim())
 }
 
 interface TripJob {
@@ -665,9 +674,11 @@ export default function DriverTripPage() {
     }
   }
 
-  const openMaps = (address: string) => {
-    const encoded = encodeURIComponent(address)
-    const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encoded}`
+  const openMaps = (address: string, waypoints: readonly string[] = []) => {
+    // BOOK-28: with stops on the way, open Google Maps directions to the drop through those stops, in order.
+    const directionsUrl = waypoints.length > 0
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&waypoints=${encodeURIComponent(waypoints.join('|'))}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
     window.open(directionsUrl, '_blank', 'noopener,noreferrer')
   }
 
@@ -724,6 +735,7 @@ export default function DriverTripPage() {
 
   const currentStepIdx = STEPS.findIndex(s => s.key === step)
   const shipment = job.shipments
+  const viaStops = viaStopsOf(shipment)
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
@@ -804,6 +816,19 @@ export default function DriverTripPage() {
                 </p>
               </div>
             </div>
+            {viaStops.length > 0 && (
+              <div data-testid="trip-via-stops" className="flex items-start gap-3">
+                <div className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 flex-shrink-0" />
+                <div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Stops on the way</p>
+                  <ol className="text-sm font-medium text-slate-700 dark:text-slate-300 list-decimal list-inside">
+                    {viaStops.map((stop, index) => (
+                      <li key={`${index}-${stop}`}>{stop}</li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+            )}
             <div className="flex items-start gap-3">
               <div className="w-2 h-2 rounded-full bg-red-500 mt-1.5 flex-shrink-0" />
               <div>
@@ -1108,7 +1133,7 @@ export default function DriverTripPage() {
             </div>
             {shipment?.destination && (
               <button
-                onClick={() => openMaps(shipment.destination)}
+                onClick={() => openMaps(shipment.destination, viaStops)}
                 className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-semibold text-sm shadow-sm ${FOCUS_RING}`}
               >
                 <Navigation size={16} aria-hidden="true" />

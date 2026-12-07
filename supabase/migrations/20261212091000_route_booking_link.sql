@@ -12,6 +12,10 @@
 --      both NULL and keep their old figures.
 --   2. shipments.route_id: nullable FK to public.routes(id) ON DELETE SET NULL (deleting a route keeps the
 --      shipment and clears the link). Indexed.
+--   2b. shipments.via_stops: text[] NOT NULL DEFAULT '{}', the route's stops between pickup and drop, in route
+--      order, copied onto the shipment when it is booked from a route. The assigned driver cannot read the
+--      customer's routes (RLS), so the stops have to live on the shipment for the driver's trip page to show them.
+--      A CHECK forbids NULL entries. Existing rows read the default ('{}'), no backfill.
 --   3. shipments_guard_route_owner(): BEFORE INSERT / UPDATE OF route_id, created_by trigger. A shipment may only
 --      link to a route its own created_by saved. The FK alone is checked with owner rights and would let a user
 --      attach a shipment to another user's route by id. Clearing the link is always allowed. Same pattern as
@@ -23,8 +27,9 @@
 -- RLS and grants: unchanged. routes_*_own and shipments_*_own (20260307000000) already scope writes to
 -- auth.uid() = created_by, and authenticated holds table-level privileges, so the new columns need no grant.
 --
--- Additive only: three nullable columns with no default (no table rewrite), two FKs, one CHECK, one index, one
--- trigger function and one trigger. Nothing is dropped, updated or rewritten.
+-- Additive only: three nullable columns with no default, one NOT NULL column with a constant default (no table
+-- rewrite on PostgreSQL 11+), two FKs, two CHECKs, one index, one trigger function and one trigger. Nothing is
+-- dropped, updated or rewritten.
 
 -- ---------------------------------------------------------------------------
 -- 1. Route cost basis
@@ -82,6 +87,27 @@ CREATE INDEX IF NOT EXISTS idx_shipments_route_id ON public.shipments (route_id)
 
 COMMENT ON COLUMN public.shipments.route_id IS
   'Planned route this shipment was booked from (Routes page, Book this route). Must belong to created_by. NULL when none.';
+
+-- ---------------------------------------------------------------------------
+-- 2b. Stops on the way, readable by the assigned driver
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.shipments
+  ADD COLUMN IF NOT EXISTS via_stops TEXT[] NOT NULL DEFAULT '{}';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.shipments'::regclass AND conname = 'shipments_via_stops_no_nulls_check'
+  ) THEN
+    ALTER TABLE public.shipments
+      ADD CONSTRAINT shipments_via_stops_no_nulls_check CHECK (array_position(via_stops, NULL) IS NULL);
+  END IF;
+END;
+$$;
+
+COMMENT ON COLUMN public.shipments.via_stops IS
+  'Stops between origin and destination, in order, from the route the shipment was booked from. Empty when none.';
 
 -- ---------------------------------------------------------------------------
 -- 3. Ownership guard

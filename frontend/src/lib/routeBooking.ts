@@ -10,7 +10,8 @@ import { formatCurrency } from '../utils/formatters'
  * saved as a shipment's fare (BOOK-2, "Price on confirmation").
  *
  * A saved route can be booked: /booking/new receives the route's start, last stop, truck type and distance, and the
- * shipment keeps the route's id (shipments.route_id, 20261212091000).
+ * shipment keeps the route's id and its stops on the way (shipments.route_id and shipments.via_stops, 20261212091000)
+ * while the form's pickup and drop are still the route's (routeDraftMatches).
  */
 
 export interface RouteCost {
@@ -104,6 +105,15 @@ export function readRouteDraft(state: unknown): RouteBookingDraft | null {
     vehicleType: typeof raw.vehicleType === 'string' && raw.vehicleType ? raw.vehicleType : null,
     km: kmOf(raw.km),
   }
+}
+
+/**
+ * Whether the booking form still describes the route the draft came from: its pickup and drop are the draft's
+ * (trimmed, case-insensitive). Once either is edited, the route link, its stops and its estimate no longer apply.
+ * The truck type is not compared: the estimate already follows the truck type chosen.
+ */
+export function routeDraftMatches(draft: RouteBookingDraft, origin: string, destination: string): boolean {
+  return samePlace(draft.origin, origin) && samePlace(draft.destination, destination)
 }
 
 /** The lines the booking form shows for a booking started from a route. The estimate follows the truck type chosen. */

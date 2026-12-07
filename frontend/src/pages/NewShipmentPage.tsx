@@ -13,7 +13,7 @@ import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
 import { bookingDispatchMessage, type BookingDispatch } from '../lib/redispatch'
 import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
 import { readPackingDraft } from '../lib/packingBooking'
-import { readRouteDraft, routeBookingSummary } from '../lib/routeBooking'
+import { readRouteDraft, routeBookingSummary, routeDraftMatches } from '../lib/routeBooking'
 import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface FormData {
@@ -67,6 +67,10 @@ export default function NewShipmentPage() {
     estimated_value: 0,
   }))
 
+  // BOOK-28: the route applies (link, stops, summary) only while the pickup and drop are still the route's.
+  const activeRoute =
+    fromRoute && routeDraftMatches(fromRoute, formData.origin_city, formData.destination_city) ? fromRoute : null
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user) {
@@ -110,8 +114,9 @@ export default function NewShipmentPage() {
         // BOOK-9: the packed volume, when the booking came from the packing plan.
         ...(fromPacking && fromPacking.volumeM3 > 0 ? { total_volume: fromPacking.volumeM3 } : {}),
         ...(fromPacking?.saleOrderId ? { sale_order_id: fromPacking.saleOrderId } : {}),
-        // BOOK-28: the planned route this booking came from (20261212091000). The route estimate is not the fare.
-        ...(fromRoute ? { route_id: fromRoute.routeId } : {}),
+        // BOOK-28: the planned route this booking came from and its stops on the way, so the driver sees them
+        // (20261212091000). Dropped once the pickup or drop is edited. The route estimate is not the fare.
+        ...(activeRoute ? { route_id: activeRoute.routeId, via_stops: activeRoute.via } : {}),
         // Items did not fit, so this truck carries only part of the sale order: its delivery must not deliver the order.
         ...(fromPacking?.saleOrderId && fromPacking.unfitCount > 0 ? { sale_order_partial: true } : {}),
       })
@@ -368,8 +373,8 @@ export default function NewShipmentPage() {
             </div>
           )}
 
-          {fromRoute && (() => {
-            const summary = routeBookingSummary(fromRoute, formData.vehicle_type, truckCatalog)
+          {activeRoute && (() => {
+            const summary = routeBookingSummary(activeRoute, formData.vehicle_type, truckCatalog)
             return (
               <div data-testid="ship-from-route" className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
                 <p>{summary.route}</p>

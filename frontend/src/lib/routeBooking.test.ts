@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_TRUCK_CATALOG } from './truckCatalog'
-import { readRouteDraft, routeBookingDraft, routeBookingSummary, routeCost } from './routeBooking'
+import { readRouteDraft, routeBookingDraft, routeBookingSummary, routeCost, routeDraftMatches } from './routeBooking'
 
 // BOOK-28: route costs come from the truck rate card (catalog cost per km), and a planned route can be booked.
 
@@ -99,5 +99,20 @@ describe('routeBookingSummary', () => {
       estimate: null,
     })
     expect(routeBookingSummary(draft, 'no_such_truck', BUILTIN_TRUCK_CATALOG).estimate).toBeNull()
+  })
+})
+
+describe('routeDraftMatches', () => {
+  const draft = routeBookingDraft(route)!
+
+  it('holds while the pickup and drop are still the route\'s, ignoring case and outer spaces', () => {
+    expect(routeDraftMatches(draft, 'Delhi', 'Agra')).toBe(true)
+    expect(routeDraftMatches(draft, '  delhi ', 'AGRA  ')).toBe(true)
+  })
+
+  it('no longer holds once the pickup or the drop is changed', () => {
+    expect(routeDraftMatches(draft, 'Gurgaon', 'Agra')).toBe(false)
+    expect(routeDraftMatches(draft, 'Delhi', 'Mathura')).toBe(false)
+    expect(routeDraftMatches(draft, '', 'Agra')).toBe(false)
   })
 })

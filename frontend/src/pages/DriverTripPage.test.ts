@@ -189,6 +189,64 @@ describe('DriverTripPage refresh states and a11y', () => {
         expect(view.textContent || '').not.toContain('₹4,200')
     })
 
+    it('a trip booked from a route lists its stops on the way, in order, between pickup and drop (BOOK-28)', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(
+            jobRow('accepted', { shipments: { ...jobRow('accepted').shipments, via_stops: ['Jaipur', 'Dausa'] } })
+        )
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('900 kg'), 'shipment summary')
+        const stops = view.querySelector('[data-testid="trip-via-stops"]')
+        expect(stops).not.toBeNull()
+        expect(stops?.textContent || '').toContain('Stops on the way')
+        const items = Array.from(stops?.querySelectorAll('li') ?? []).map((li) => li.textContent)
+        expect(items).toEqual(['Jaipur', 'Dausa'])
+        const text = view.textContent || ''
+        expect(text.indexOf('Mumbai Yard')).toBeLessThan(text.indexOf('Jaipur'))
+        expect(text.indexOf('Dausa')).toBeLessThan(text.indexOf('Delhi Hub'))
+    })
+
+    it('a trip with no stops on the way shows no stops list', async () => {
+        h.getTripByIdForDriver.mockResolvedValue(
+            jobRow('accepted', { shipments: { ...jobRow('accepted').shipments, via_stops: [] } })
+        )
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('900 kg'), 'shipment summary')
+        expect(view.querySelector('[data-testid="trip-via-stops"]')).toBeNull()
+        expect(view.textContent || '').not.toContain('Stops on the way')
+    })
+
+    it('Navigate to Destination routes through the stops on the way (BOOK-28)', async () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+        try {
+            h.getTripByIdForDriver.mockResolvedValue(
+                jobRow('in_transit', { shipments: { ...jobRow('in_transit').shipments, via_stops: ['Jaipur', 'Dausa'] } })
+            )
+            const view = await mountPage()
+            await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
+            await clickButton(/Navigate to Destination/)
+            const url = new URL(String(open.mock.calls[0][0]))
+            expect(url.origin + url.pathname).toBe('https://www.google.com/maps/dir/')
+            expect(url.searchParams.get('api')).toBe('1')
+            expect(url.searchParams.get('destination')).toBe('Delhi Hub')
+            expect(url.searchParams.get('waypoints')).toBe('Jaipur|Dausa')
+        } finally {
+            open.mockRestore()
+        }
+    })
+
+    it('Navigate to Destination with no stops still searches the destination', async () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+        try {
+            h.getTripByIdForDriver.mockResolvedValue(jobRow('in_transit'))
+            const view = await mountPage()
+            await waitFor(() => (view.textContent || '').includes('Journey in Progress'), 'in transit step')
+            await clickButton(/Navigate to Destination/)
+            expect(String(open.mock.calls[0][0])).toBe('https://www.google.com/maps/search/?api=1&query=Delhi%20Hub')
+        } finally {
+            open.mockRestore()
+        }
+    })
+
     it('loading renders a busy status region before data arrives', async () => {
         h.getTripByIdForDriver.mockReturnValue(new Promise(() => {}))
         const view = await mountPage()
