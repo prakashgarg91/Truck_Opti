@@ -235,6 +235,26 @@ describe('AgencyInvoicesPage', () => {
         expect(q('[data-testid="invoice-detail"]')).not.toBeNull()
     })
 
+    it('a newly issued invoice loads its detail with the client, so the printed bill-to address is read', async () => {
+        h.issueInvoice.mockResolvedValue({ ok: true, invoiceId: 'i-9', invoiceNumber: 'INV/26-27/000009', replay: false })
+        // The new invoice is in the list only after the refetch, and that refetch is slow.
+        let releaseList: () => void = () => {}
+        h.listInvoices
+            .mockResolvedValueOnce([])
+            .mockImplementation(
+                () => new Promise((resolve) => { releaseList = () => resolve([invoice({ id: 'i-9', invoice_number: 'INV/26-27/000009' })]) }),
+            )
+        await mountPage()
+        await fillValidForm()
+        await submit(q('[data-testid="invoice-form"]')!)
+        await act(async () => {
+            releaseList()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.getInvoiceDetail).toHaveBeenCalled()
+        for (const call of h.getInvoiceDetail.mock.calls) expect(call).toEqual(['i-9', 'c-1'])
+    })
+
     it('shows server line problems and keeps the same key for an unchanged retry', async () => {
         h.issueInvoice
             .mockResolvedValueOnce({ ok: false, error: 'invalid_line', message: 'Some line items were rejected.', problems: [{ index: 0, message: 'Description is required (max 500 characters).' }] })

@@ -237,12 +237,15 @@ export default function AgencyInvoicesPage() {
   // The loaded invoices, for fetchDetail to find the client whose bill-to address goes on the printed invoice.
   const invoicesRef = useRef<InvoiceRow[]>([])
   invoicesRef.current = invoices
+  // The client of an invoice this page just issued: its detail can load before the list refetch brings it in.
+  const issuedClientRef = useRef<{ invoiceId: string; clientId: string } | null>(null)
 
   const fetchDetail = useCallback(async (id: string) => {
     setDetailLoading(true)
     setDetailError(null)
     try {
-      const clientOfInvoice = invoicesRef.current.find((i) => i.id === id)?.client_id
+      const issuedClient = issuedClientRef.current?.invoiceId === id ? issuedClientRef.current.clientId : undefined
+      const clientOfInvoice = invoicesRef.current.find((i) => i.id === id)?.client_id ?? issuedClient
       setDetail(await agencyInvoicesApi.getInvoiceDetail(id, clientOfInvoice))
     } catch (e) {
       logger.error('[AgencyInvoicesPage] detail load failed:', e)
@@ -475,6 +478,7 @@ export default function AgencyInvoicesPage() {
         setIssued({ id: result.invoiceId, number: result.invoiceNumber, replay: result.replay })
         resetForm()
         setShowForm(false)
+        issuedClientRef.current = { invoiceId: result.invoiceId, clientId: payload.clientId }
         setSelectedId(result.invoiceId)
         // Single refetch; the new invoice's detail loads from the selection.
         await fetchInvoices()
