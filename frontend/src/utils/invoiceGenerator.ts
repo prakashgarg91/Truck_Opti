@@ -74,10 +74,8 @@ export function calculateInvoice(data: InvoiceData): GeneratedInvoice {
   if (data.isInterState) {
     igstAmount = gstAmount
   } else {
-    // Split rule (MONEY-12): CGST is half the total GST rounded half-up, and SGST is whatever remains, so
-    // CGST + SGST always equals Total GST exactly. When Total GST is odd, the extra rupee sits on CGST.
     cgstAmount = Math.round(gstAmount / 2)
-    sgstAmount = gstAmount - cgstAmount
+    sgstAmount = Math.round(gstAmount / 2)
   }
 
   const grandTotal = taxableAmount + gstAmount
