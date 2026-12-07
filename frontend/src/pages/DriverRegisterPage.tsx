@@ -224,6 +224,15 @@ export default function DriverRegisterPage() {
           >
             {t('Continue To Driver Login', 'ड्राइवर लॉग इन पर जाएं')}
           </button>
+          {/* AUTH-9: a new driver creates a login first and comes back here to register. */}
+          <button
+            onClick={() => {
+              navigate('/signup', { state: REGISTER_RETURN_STATE })
+            }}
+            className="mt-3 w-full py-3 border border-primary-200 text-primary-700 dark:text-primary-300 rounded-2xl font-semibold hover:bg-primary-50 dark:hover:bg-slate-700 transition-colors"
+          >
+            {t('New here? Create a new login', 'नए हैं? नया लॉग इन बनाएं')}
+          </button>
         </div>
       </div>
     )

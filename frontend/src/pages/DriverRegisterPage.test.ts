@@ -199,6 +199,14 @@ describe('DriverRegisterPage', () => {
         expect(sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
     })
 
+    it('logged out: the gate also offers Create a new login, which opens signup with the return path (AUTH-9)', async () => {
+        auth.user = null
+        await mountPage()
+        await click(buttons(/Create a new login/)[0])
+        expect(locations).toContain('/signup from=/driver/register')
+        expect(sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
+    })
+
     it('sets the browser document title on mount', async () => {
         await mountPage()
         expect(document.title).toBe('Driver Registration - TruckOpti')
