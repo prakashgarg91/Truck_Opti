@@ -58,7 +58,7 @@ function row(overrides: Record<string, unknown> = {}) {
         origin: 'Mumbai Warehouse',
         destination: 'Delhi Hub',
         status: 'delivered',
-        vehicle_type: 'Truck 32ft',
+        vehicle_type: 'bharatbenz_32ft',
         total_weight: 900,
         created_at: CREATED_AT,
         estimated_cost: 4200,
@@ -251,7 +251,9 @@ describe('ShipmentHistoryPage', () => {
         expect(t).toContain('Mumbai Warehouse')
         expect(t).toContain('Delhi Hub')
         expect(t).toContain('Delivered')
-        expect(t).toContain('Truck 32ft')
+        // BOOK-21: the catalog label, never the raw code.
+        expect(t).toContain('BharatBenz 32ft')
+        expect(t).not.toContain('bharatbenz_32ft')
         expect(t).toContain('900 kg')
         expect(t).toContain('₹4,200')
         expect(t).toContain('1 shipments')
@@ -312,6 +314,13 @@ describe('ShipmentHistoryPage', () => {
         expect(t).toContain('Truck')
         expect(t).toContain('0 kg')
         expect(t).not.toContain('₹')
+    })
+
+    it('an unknown vehicle code never reaches the screen (BOOK-21)', async () => {
+        h.getCreatedByUser.mockResolvedValue([row({ vehicle_type: 'mystery_99ft' })])
+        await mountPage()
+        expect(text()).not.toContain('mystery_99ft')
+        expect(text()).toContain('Other truck type')
     })
 
     it('an empty shipment_id falls back to the last 8 characters of the row id', async () => {

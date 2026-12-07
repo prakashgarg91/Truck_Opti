@@ -10,6 +10,8 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import AdminLoadError from './AdminLoadError'
 import { formatShipmentFreight, shipmentFreight } from '../lib/freight'
+import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface Shipment {
   id: string
@@ -30,6 +32,8 @@ type FilterStatus = 'all' | 'delivered' | 'cancelled' | 'pending' | 'in_transit'
 const PAGE_SIZE = 10
 
 export default function ShipmentHistoryPage() {
+  // Cloud-added trucks need the catalog loaded, or their label reads "Other truck type".
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Shipment History - TruckOpti'
   }, [])
@@ -235,7 +239,7 @@ export default function ShipmentHistoryPage() {
                 <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
                   <span className="flex items-center gap-1">
                     <Truck size={10} />
-                    {shipment.vehicle_type || 'Truck'}
+                    {vehicleTypeLabel(shipment.vehicle_type)}
                   </span>
                   <span>•</span>
                   <span>{shipment.total_weight || 0} kg</span>
