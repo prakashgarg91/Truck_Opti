@@ -616,11 +616,13 @@ export default function AgencyInvoicesPage() {
     if (!selected) return null
     try {
       const result = await agencyInvoicesApi.reversePayment({ paymentId, expectedVersion: selected.version, reason, idempotencyKey })
-      await Promise.all([fetchInvoices(), fetchDetail(selected.id)])
       if (result.ok) {
         toast.success(result.replay ? 'Payment already reversed' : 'Payment reversed')
+        await Promise.all([fetchInvoices(), fetchDetail(selected.id)])
         return null
       }
+      // A refusal is shown in the open control. Reloading the detail here would replace that control (and its
+      // message) with the loading state, so nothing is refreshed.
       return result.message
     } catch (e) {
       logger.error('[AgencyInvoicesPage] reverse failed:', e)
