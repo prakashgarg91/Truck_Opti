@@ -14,6 +14,9 @@
  *       marketplace trips' estimated_cost (agency-assigned trips excluded) plus closed payroll net, if any.
  *     - committed = every payout row of the driver that is not rejected (withdrawal and agency_pay, any status).
  *     - available = max(0, earned - committed). All money in integer paise.
+ *     - A legacy marketplace row saved before PR #104 (truck_id NULL and estimated_cost = estimated_value, i.e. the
+ *       goods value stored as freight) is not freight and never counts, the same rule as frontend shipmentFreight
+ *       (20261212030000_driver_withdraw_legacy_exclusion.sql). A zero or negative estimate counts for nothing.
  *   Cap: a driver's own withdrawal INSERT (role authenticated) above available_paise is refused with
  *     'Withdrawal amount is more than the amount available to withdraw.'. A foreign driver id is still refused by
  *     row-level security. Superuser fixtures are not capped.
@@ -34,6 +37,7 @@ const REPO_ROOT = resolve(here, '..')
 const PGLITE_BASE = join(REPO_ROOT, 'frontend', 'node_modules', '@electric-sql', 'pglite')
 const MIGRATIONS_DIR = join(REPO_ROOT, 'supabase', 'migrations')
 const MIGRATION = '20261212020000_driver_withdraw_cap.sql'
+const LEGACY_MIGRATION = '20261212030000_driver_withdraw_legacy_exclusion.sql'
 const CAP_MESSAGE = 'Withdrawal amount is more than the amount available to withdraw.'
 
 if (!existsSync(PGLITE_BASE)) {
@@ -180,6 +184,21 @@ async function deliveredTrip(driverId, rupees) {
 }
 
 /** A delivered trip the agency assigned to its own driver (job_offers.agency_job_id set): paid through payroll. */
+/** A delivered marketplace trip with explicit freight, goods value and truck (null = NewShipmentPage booking). */
+async function deliveredTripRow(driverId, { cost, value, truckId = null }) {
+  const shipmentId = uid()
+  await su(
+    `INSERT INTO public.shipments (id, shipment_id, origin, destination, status, total_weight, estimated_cost, vehicle_type, pickup_date, goods_description, estimated_value, truck_id)
+     VALUES ($1, $2, 'Delhi', 'Jaipur', 'delivered', 1200, $3, 'eicher_14ft', '2026-10-12', 'Electronics', $4, $5)`,
+    [shipmentId, `WDL-${seq}-${Date.now()}`, cost, value, truckId]
+  )
+  await su(
+    `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, status, delivered_at)
+     VALUES ($1, $2, $3, now() + interval '1 hour', 'delivered', now())`,
+    [uid(), shipmentId, driverId]
+  )
+}
+
 async function deliveredAgencyTrip(agencyId, driverId, rupees) {
   const shipmentId = uid()
   const jobId = uid()
@@ -399,6 +418,30 @@ async function main() {
     ).rows[0]
     expect(f && f.prosecdef === true && f.a === true && f.n === false, JSON.stringify(f))
     expect((f.proconfig || []).some((c) => c.startsWith('search_path=')), 'search_path not fixed')
+  })
+
+  await testCase('W13. the legacy-exclusion migration exists', async () => {
+    expect(files.includes(LEGACY_MIGRATION), 'migration missing')
+  })
+
+  await testCase('W14. a legacy goods-value-as-freight trip (no truck, cost = goods value) is not withdrawable', async () => {
+    const d = await createDriver('wd-w14')
+    await deliveredTripRow(d.driverId, { cost: 250000, value: 250000 }) // pre-#104 row: goods value saved as freight
+    await deliveredTripRow(d.driverId, { cost: 1800, value: 90000 }) // a real freight quote
+    const r = await withdrawable(d.userId, d.driverId)
+    expect(r.ok === true && r.basis === 'trips', JSON.stringify(r))
+    expect(Number(r.earned_paise) === 180000 && Number(r.available_paise) === 180000, JSON.stringify(r))
+    await expectRaises(withdraw(d.userId, d.driverId, '1800.01'), CAP_MESSAGE)
+    await withdraw(d.userId, d.driverId, '1800.00')
+  })
+
+  await testCase('W15. a Packing-page trip (truck set) whose freight equals the goods value still counts', async () => {
+    const truck = (await su(`SELECT id FROM public.trucks LIMIT 1`)).rows[0]
+    expect(truck && truck.id, 'no truck fixture')
+    const d = await createDriver('wd-w15')
+    await deliveredTripRow(d.driverId, { cost: 4000, value: 4000, truckId: truck.id })
+    const r = await withdrawable(d.userId, d.driverId)
+    expect(Number(r.earned_paise) === 400000, JSON.stringify(r))
   })
 
   const failed = results.filter((r) => !r.pass)
