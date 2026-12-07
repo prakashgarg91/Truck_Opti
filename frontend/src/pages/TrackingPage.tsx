@@ -551,10 +551,12 @@ export default function TrackingPage() {
                   <span className="text-sm">Loading shipments...</span>
                 </div>
               ) : filteredShipments.length === 0 ? (
+                // BOOK-20: a first-time customer gets a next step, not a pointer to pages that cannot book.
                 <EmptyState
                   icon={MapPinOff}
                   title="No active shipments"
-                  description={search ? 'Try adjusting your search filters' : 'Create a shipment from the Packing or Routes page to start tracking'}
+                  description={search || statusFilter !== 'all' ? 'Try adjusting your search filters' : 'Book a truck to start tracking your shipment here.'}
+                  {...(!search && statusFilter === 'all' ? { actionLabel: 'Book a truck', onAction: () => navigate('/booking/new') } : {})}
                 />
               ) : (
                 filteredShipments.map((s) => (

@@ -330,3 +330,19 @@ describe('TrackingPage map hand-off (BOOK-18)', () => {
         expect(buttonByText('Track on Map')).toBeUndefined()
     })
 })
+
+describe('TrackingPage empty state (BOOK-20)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('the empty list points to booking a truck (BOOK-20)', async () => {
+        h.getAll.mockResolvedValue([])
+        await renderPage()
+        expect(container!.textContent).not.toContain('Packing or Routes page')
+        const book = buttonByText('Book a truck')
+        expect(book).toBeDefined()
+        await click(book!)
+        expect(container!.querySelector('[data-testid="location-probe"]')?.textContent).toBe('/booking/new')
+    })
+})

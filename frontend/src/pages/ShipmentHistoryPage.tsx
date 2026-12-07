@@ -163,6 +163,17 @@ export default function ShipmentHistoryPage() {
           <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">
             {search || filter !== 'all' ? 'Try adjusting your filters' : 'Your shipment history will appear here'}
           </p>
+          {/* BOOK-20: a new customer gets a next step from the empty history. */}
+          {!search && filter === 'all' && (
+            <button
+              type="button"
+              onClick={() => navigate('/booking/new')}
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <Truck size={16} />
+              Book a truck
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

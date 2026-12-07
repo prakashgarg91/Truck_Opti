@@ -174,6 +174,22 @@ describe('ShipmentHistoryPage', () => {
         expect(text()).toContain('0 shipments')
     })
 
+    it('empty history offers a Book a truck button that opens the booking form (BOOK-20)', async () => {
+        await mountPage()
+        const book = buttons(/^Book a truck$/)
+        expect(book).toHaveLength(1)
+        await click(book[0])
+        expect(q('[data-testid="location-probe"]')?.textContent).toBe('/booking/new')
+    })
+
+    it('a filtered list with no matches offers no booking button (BOOK-20)', async () => {
+        h.getCreatedByUser.mockResolvedValue([row({ status: 'delivered' })])
+        await mountPage()
+        await click(buttons(/Cancelled/)[0])
+        expect(text()).toContain('Try adjusting your filters')
+        expect(buttons(/^Book a truck$/)).toHaveLength(0)
+    })
+
     it('a fetch failure toasts, logs, stops loading and shows an error alert instead of the empty state', async () => {
         h.getCreatedByUser.mockRejectedValueOnce(new Error('history query failed'))
         await mountPage()
@@ -242,6 +258,8 @@ describe('ShipmentHistoryPage', () => {
     })
 
     it('renders exactly the five labelled filter tabs with All active', async () => {
+        // One card, so the empty state's Book a truck button (BOOK-20) is not on the page.
+        h.getCreatedByUser.mockResolvedValue([row()])
         await mountPage()
         const labels = Array.from((container as HTMLElement).querySelectorAll('button')).map((b) => b.textContent)
         expect(labels).toEqual(['All', 'Pending', 'In Transit', 'Delivered', 'Cancelled'])
