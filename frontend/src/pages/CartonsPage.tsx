@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react'
-import { Package, Plus, Edit2, Trash2, ChevronLeft, Search, X, Save, AlertTriangle, Layers } from 'lucide-react'
+import { Package, Plus, Edit2, Trash2, ChevronLeft, Search, X, Save, AlertTriangle, Layers, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { cartonsApi } from '../services/cartonsApi'
+import { cartonsLocalApi } from '../services/localApi'
 import { isBuiltInCarton } from '../lib/cartonTypes'
+import { copyDeviceCartons, findDeviceCartonsToCopy } from '../lib/deviceCartonImport'
+import { isSupabaseConfigured } from '../lib/supabase'
+import { useAuthStore } from '../stores/authStore'
 import { useLanguageStore } from '../stores/languageStore'
 import { itemSchema, validateWithZod } from '../utils/validators'
 import { queryClient } from '../lib/queryClient'
@@ -25,6 +29,8 @@ interface CartonType {
 export default function CartonsPage() {
   const navigate = useNavigate()
   const { language } = useLanguageStore()
+  const { user } = useAuthStore()
+  const localClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCarton, setEditingCarton] = useState<CartonType | null>(null)
@@ -51,6 +57,34 @@ export default function CartonsPage() {
   } = useQuery({
     queryKey: ['cartons'],
     queryFn: cartonsApi.getAll,
+  })
+
+  // Cartons saved only on this device before cloud saving: offered once for copying to the account.
+  const userId = user?.id ?? null
+  const deviceOfferKey = ['deviceCartonsToCopy', userId, cartons.map((c: CartonType) => c.id).join(',')]
+  const { data: deviceCartons = [] } = useQuery({
+    queryKey: deviceOfferKey,
+    queryFn: () =>
+      findDeviceCartonsToCopy({ userId: userId as string, cloud: cartons, loadDevice: () => cartonsLocalApi.getAll() }),
+    enabled: isSupabaseConfigured && !!userId && !loading && !loadError,
+    staleTime: Infinity,
+    retry: false,
+  })
+
+  const copyDeviceMutation = useMutation({
+    mutationFn: () => copyDeviceCartons(deviceCartons, cartonsApi.create, userId as string),
+    onSuccess: (count: number) => {
+      localClient.setQueryData(deviceOfferKey, [])
+      localClient.invalidateQueries({ queryKey: ['cartons'] })
+      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      toast.success(`Copied ${count} carton ${count === 1 ? 'type' : 'types'} to your account`)
+    },
+    onError: (error: Error) => {
+      void error
+      localClient.invalidateQueries({ queryKey: ['cartons'] })
+      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      toast.error('Failed to copy cartons. Please try again.')
+    },
   })
 
   // React Query: Create carton mutation
@@ -213,6 +247,27 @@ export default function CartonsPage() {
           <Plus className="w-6 h-6" />
         </button>
       </div>
+
+      {!loading && !loadError && deviceCartons.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-2xl">
+          <p className="flex-1 text-sm text-slate-700 dark:text-slate-300">
+            Carton types you saved on this device are not in your account yet.
+          </p>
+          <button
+            type="button"
+            onClick={() => copyDeviceMutation.mutate()}
+            disabled={copyDeviceMutation.isPending}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-xl transition-all disabled:opacity-50"
+          >
+            {copyDeviceMutation.isPending ? (
+              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Upload className="w-4 h-4" />
+            )}
+            {`Copy ${deviceCartons.length} ${deviceCartons.length === 1 ? 'carton' : 'cartons'} saved on this device to your account`}
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-12 space-y-4">

@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,19 @@ vi.mock('../services/cartonsApi', () => ({
 vi.mock('../stores/languageStore', () => ({
     useLanguageStore: () => ({ language: 'en' }),
 }))
+const env = vi.hoisted(() => ({ cloud: false }))
+vi.mock('../lib/supabase', () => ({
+    get isSupabaseConfigured() { return env.cloud },
+}))
+vi.mock('../stores/authStore', () => ({
+    useAuthStore: () => ({ user: { id: 'user-1' } }),
+}))
+const device = vi.hoisted(() => ({ find: vi.fn(), copy: vi.fn() }))
+vi.mock('../lib/deviceCartonImport', () => ({
+    findDeviceCartonsToCopy: device.find,
+    copyDeviceCartons: device.copy,
+}))
+vi.mock('../services/localApi', () => ({ cartonsLocalApi: { getAll: vi.fn() } }))
 
 import CartonsPage from './CartonsPage'
 
@@ -29,7 +42,12 @@ function renderPage() {
     )
 }
 
-afterEach(() => cleanup())
+afterEach(() => {
+    cleanup()
+    env.cloud = false
+    device.find.mockReset()
+    device.copy.mockReset()
+})
 
 describe('CartonsPage', () => {
     it('renders the heading and named primary controls', async () => {
@@ -71,5 +89,44 @@ describe('CartonsPage', () => {
         expect(screen.queryByRole('button', { name: 'Delete Small Box' })).toBeNull()
         expect(screen.getByRole('button', { name: 'Edit Fan carton' })).toBeTruthy()
         expect(screen.getByRole('button', { name: 'Delete Fan carton' })).toBeTruthy()
+    })
+
+    it('offers to copy cartons saved on this device to the account and copies them on click', async () => {
+        env.cloud = true
+        api.getAll.mockResolvedValue([])
+        const saved = [
+            { id: 'd1', name: 'Fan carton', length: 60, width: 60, height: 20, weight: 7, fragile: false, stackable: true },
+            { id: 'd2', name: 'Cooler box', length: 80, width: 50, height: 60, weight: 12, fragile: true, stackable: false },
+        ]
+        device.find.mockResolvedValueOnce(saved).mockResolvedValue([])
+        device.copy.mockResolvedValue(2)
+        renderPage()
+
+        const offer = await screen.findByRole('button', { name: 'Copy 2 cartons saved on this device to your account' })
+        expect(device.find.mock.calls[0][0]).toMatchObject({ userId: 'user-1', cloud: [] })
+        fireEvent.click(offer)
+        await waitFor(() => expect(device.copy).toHaveBeenCalledTimes(1))
+        expect(device.copy.mock.calls[0][0]).toEqual(saved)
+        expect(device.copy.mock.calls[0][2]).toBe('user-1')
+        await waitFor(() =>
+            expect(screen.queryByRole('button', { name: 'Copy 2 cartons saved on this device to your account' })).toBeNull(),
+        )
+    })
+
+    it('makes no offer when nothing is left to copy or there is no cloud backend', async () => {
+        env.cloud = true
+        api.getAll.mockResolvedValue([])
+        device.find.mockResolvedValue([])
+        renderPage()
+        expect(await screen.findByText('No carton types found')).toBeTruthy()
+        await waitFor(() => expect(device.find).toHaveBeenCalled())
+        expect(screen.queryByRole('button', { name: /saved on this device/ })).toBeNull()
+        cleanup()
+
+        env.cloud = false
+        device.find.mockClear()
+        renderPage()
+        expect(await screen.findByText('No carton types found')).toBeTruthy()
+        expect(device.find).not.toHaveBeenCalled()
     })
 })
