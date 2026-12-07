@@ -331,6 +331,50 @@ describe('LoginPage offline and password flows (TO-123)', () => {
         root.unmount()
     })
 
+    it('does not offer the device workspace on driver, office or partner login (AUTH-12)', async () => {
+        h.caps = capabilities({ google: true })
+        h.isSupabaseReachable.mockResolvedValue(false)
+        for (const search of ['?mode=driver', '?mode=admin', '?mode=partner']) {
+            const Page = await freshPage()
+            const { container, root } = renderPage(Page, { pathname: '/login', search })
+            await flush()
+
+            expect(container.textContent).toContain('Continue with Google')
+            expect(container.textContent).not.toContain('Continue offline on this device')
+            root.unmount()
+        }
+    })
+
+    it('agency login still offers the device workspace when the backend is down (AUTH-12)', async () => {
+        h.caps = capabilities({ google: true })
+        h.isSupabaseReachable.mockResolvedValue(false)
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page, { pathname: '/login', search: '?mode=agency' })
+        await flush()
+
+        expect(container.textContent).toContain('Continue offline on this device')
+        root.unmount()
+    })
+
+    it('hides the offline offer again once the connection comes back (AUTH-12)', async () => {
+        h.caps = capabilities({ google: true })
+        h.isSupabaseReachable.mockResolvedValue(false)
+        const Page = await freshPage()
+        const { container, root } = renderPage(Page)
+        await flush()
+        expect(container.textContent).toContain('Continue offline on this device')
+
+        h.isSupabaseReachable.mockResolvedValue(true)
+        await act(async () => {
+            window.dispatchEvent(new Event('online'))
+            await Promise.resolve()
+        })
+        await flush()
+
+        expect(container.textContent).not.toContain('Continue offline on this device')
+        root.unmount()
+    })
+
     it('no-method maintenance card also navigates to /local-start', async () => {
         h.caps = capabilities()
         const Page = await freshPage()
