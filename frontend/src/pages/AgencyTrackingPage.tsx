@@ -17,6 +17,7 @@ import {
 } from '../services/agencyTrackingApi'
 import { estimateEta, isStalePing } from '../lib/trackingRules'
 import { agencyJobsApi } from '../services/agencyPortalApi'
+import { loadPincodeTable, locatePlace, type PincodeTable } from '../lib/routeOptimizer/pincodes'
 import { agencyPayrollApi } from '../services/agencyPayrollApi'
 
 // Active jobs and open details refresh on this cadence, matching the Jobs page.
@@ -27,8 +28,9 @@ const LIVE_REFRESH_MS = 15000
 // recent pings (latitude, longitude and a Google Maps link; no map library) and
 // the incidents with acknowledge and resolve actions. The database owns the
 // version check and the transition rules; resolving needs a 3 to 500 character
-// note. ETA needs a destination, which jobs do not store yet, so the dispatcher
-// can type the destination coordinates in the job detail (kept on this page only).
+// note. The ETA is estimated to the drop site, placed from its PIN code or city
+// name; the dispatcher can type destination coordinates in the job detail to
+// override that (kept on this page only).
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
@@ -68,14 +70,14 @@ type LiveState = { kind: 'ok'; data: TripLive } | { kind: 'unavailable'; message
 // so the route comes from agency-portal-jobs) and the driver's display name.
 type JobHeading = { route: string | null; driverName: string | null }
 
-function routeFromJobsRow(raw: unknown): { id: string; route: string | null } | null {
+function routeFromJobsRow(raw: unknown): { id: string; route: string | null; destination: string } | null {
   if (!raw || typeof raw !== 'object') return null
   const row = raw as { id?: unknown; shipments?: unknown }
   if (typeof row.id !== 'string') return null
   const s = (Array.isArray(row.shipments) ? row.shipments[0] : row.shipments) as { origin?: unknown; destination?: unknown } | null
   const origin = typeof s?.origin === 'string' ? s.origin : ''
   const destination = typeof s?.destination === 'string' ? s.destination : ''
-  return { id: row.id, route: origin && destination ? `${origin} → ${destination}` : null }
+  return { id: row.id, route: origin && destination ? `${origin} → ${destination}` : null, destination }
 }
 
 function formatWhen(iso: string): string {
@@ -126,6 +128,22 @@ export default function AgencyTrackingPage() {
 
   // Destination per job (typed by the dispatcher) so an ETA can be estimated.
   const [dest, setDest] = useState<Record<string, { lat: string; lng: string }>>({})
+  // Drop site text per job (from the job list) and the PIN code table, so the ETA
+  // can be estimated without typed coordinates. The table loads lazily; until it
+  // does (or if it fails) only city names are placed.
+  const [dropSites, setDropSites] = useState<Map<string, string>>(new Map())
+  const [pinTable, setPinTable] = useState<PincodeTable | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadPincodeTable()
+      .then((table) => {
+        if (!cancelled) setPinTable(table)
+      })
+      .catch((e: unknown) => logger.warn('[AgencyTrackingPage] PIN code table unavailable:', e))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // One idempotency key per intent. A failed request is retried with the same
   // key; a completed one (success or typed refusal) starts a new intent next time.
@@ -172,10 +190,14 @@ export default function AgencyTrackingPage() {
       // Headings are non-fatal: if either lookup fails the card falls back to "Trip" and "Driver assigned".
       const [jobsList, directory] = await Promise.allSettled([agencyJobsApi.list(), agencyPayrollApi.listDriverDirectory()])
       const routes = new Map<string, string | null>()
+      const drops = new Map<string, string>()
       if (jobsList.status === 'fulfilled') {
         for (const raw of jobsList.value as unknown as unknown[]) {
           const parsed = routeFromJobsRow(raw)
-          if (parsed) routes.set(parsed.id, parsed.route)
+          if (parsed) {
+            routes.set(parsed.id, parsed.route)
+            if (parsed.destination) drops.set(parsed.id, parsed.destination)
+          }
         }
       }
       const names = new Map<string, string>(directory.status === 'fulfilled' ? directory.value.map((d) => [d.driver_id, d.name]) : [])
@@ -187,6 +209,7 @@ export default function AgencyTrackingPage() {
         })
       }
       setHeadings(nextHeadings)
+      setDropSites(drops)
       setJobs(rows)
       setLive(next)
       setNowIso(new Date().toISOString())
@@ -248,11 +271,19 @@ export default function AgencyTrackingPage() {
 
   const etaFor = (jobId: string, state: LiveState | undefined): string | null => {
     if (state?.kind !== 'ok' || !state.data.lastPing) return null
+    // Typed coordinates win; otherwise place the drop site by PIN code or city.
     const d = dest[jobId]
-    if (!d) return null
-    const lat = parseCoord(d.lat, -90, 90)
-    const lng = parseCoord(d.lng, -180, 180)
-    if (lat === null || lng === null) return null
+    const typed = d && (d.lat.trim() !== '' || d.lng.trim() !== '')
+    let target: { lat: number; lng: number } | null = null
+    if (typed) {
+      const lat = parseCoord(d.lat, -90, 90)
+      const lng = parseCoord(d.lng, -180, 180)
+      target = lat !== null && lng !== null ? { lat, lng } : null
+    } else {
+      target = locatePlace(dropSites.get(jobId), pinTable)?.point ?? null
+    }
+    if (!target) return null
+    const { lat, lng } = target
     const speed = state.data.lastPing.speedKmph
     try {
       return estimateEta({
@@ -520,7 +551,7 @@ export default function AgencyTrackingPage() {
                               </div>
                             </div>
                             <p className="text-xs text-slate-600">
-                              The ETA uses the last reported speed (or {DEFAULT_SPEED_KMPH} km/h if it was zero) and a road factor.
+                              Leave blank to use the drop site&apos;s PIN code or city. The ETA uses the last reported speed (or {DEFAULT_SPEED_KMPH} km/h if it was zero) and a road factor.
                             </p>
                           </fieldset>
 
