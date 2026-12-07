@@ -19,13 +19,13 @@ const h = vi.hoisted(() => ({
     share: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
-    mapProps: [] as Array<{ center?: [number, number] }>,
+    mapProps: [] as Array<{ center?: [number, number]; focus?: [number, number] | null; markers?: unknown[] }>,
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() } }))
 vi.mock('../components/MapViewWrapper', () => ({
-    default: (props: { center?: [number, number] }) => {
+    default: (props: { center?: [number, number]; focus?: [number, number] | null; markers?: unknown[] }) => {
         h.mapProps.push(props)
         return null
     },
@@ -318,7 +318,12 @@ describe('TrackingPage map hand-off (BOOK-18)', () => {
         await click(buttonByText('Track on Map')!)
 
         expect(container!.textContent).not.toContain('Shipment Details')
-        expect(h.mapProps[h.mapProps.length - 1].center).toEqual([28.61, 77.2])
+        const last = h.mapProps[h.mapProps.length - 1]
+        expect(last.center).toEqual([28.61, 77.2])
+        // The selection goes to the map as focus, which wins over fitting to all markers.
+        expect(last.focus).toEqual([28.61, 77.2])
+        // The marker list is memoised: selecting a truck does not hand the map a new array.
+        expect(new Set(h.mapProps.filter((p) => (p.markers?.length ?? 0) === 2).map((p) => p.markers)).size).toBe(1)
         expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
         expect(container!.querySelector('[data-testid="location-probe"]')?.textContent).toBe('/')
     })

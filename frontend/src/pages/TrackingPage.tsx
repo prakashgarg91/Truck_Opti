@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLanguageStore } from '../stores/languageStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { MapPin, Truck, RefreshCw, Navigation, Search, Shield, Phone, ChevronRight, Package, Clock, X, MessageCircle, FileText, MapPinOff, Trash2, Loader2 } from 'lucide-react'
@@ -397,7 +397,8 @@ export default function TrackingPage() {
 
   const activeShipmentCount = shipments.filter(s => s.status === 'pending' || s.status === 'in_transit').length
 
-  const mapMarkers = shipments
+  // Memoised so the map is not handed a new marker array on every render (BOOK-18 review).
+  const mapMarkers = useMemo(() => shipments
     .filter(s => s.latitude != null && s.longitude != null && s.status === 'in_transit')
     .map(s => ({
       id: s.id,
@@ -417,10 +418,12 @@ export default function TrackingPage() {
           </p>
         </div>
       )
-    }))
+    })), [shipments])
 
-  // BOOK-18: the selected truck is centred on the map when it has a live position.
+  // BOOK-18: the selected truck is centred on the map when it has a live position. The selection is
+  // passed as focus, which the map keeps over fitting to all markers.
   const selectedMarker = mapMarkers.find(m => m.id === selectedId)
+  const mapFocus = selectedMarker ? selectedMarker.position : null
   const mapCenter = selectedMarker
     ? selectedMarker.position
     : mapMarkers.length > 0
@@ -522,6 +525,7 @@ export default function TrackingPage() {
               <MapViewWrapper
                 markers={mapMarkers}
                 center={mapCenter}
+                focus={mapFocus}
                 zoom={mapMarkers.length > 0 ? 6 : 5}
                 height="420px"
                 showFullscreen={true}

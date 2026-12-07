@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { planMapView, type MapViewApplied } from '../lib/mapViewPlan'
 import { 
   GoogleMap, 
   useJsApiLoader, 
@@ -53,6 +54,8 @@ export interface GoogleMapViewProps {
   markers?: MapMarker[]
   routes?: MapRoute[]
   center?: [number, number]
+  /** An explicit selection: the map centres here and does not fit to all markers while it is set. */
+  focus?: [number, number] | null
   zoom?: number
   height?: string
   className?: string
@@ -110,20 +113,27 @@ function MapMarkerComponent({
   )
 }
 
-// Map bounds controller
-function MapBoundsController({ markers }: { markers: MapMarker[] }) {
+// Map bounds controller: fits to the markers only when their positions change and no truck is
+// selected; a selection (focus) centres the map and wins over fitting (planMapView).
+function MapBoundsController({ markers, focus }: { markers: MapMarker[]; focus?: [number, number] | null }) {
   const map = useGoogleMap()
-  
+  const applied = useRef<MapViewApplied | null>(null)
+
   useEffect(() => {
-    if (map && markers.length > 0) {
-      const bounds = new google.maps.LatLngBounds()
-      markers.forEach(marker => {
-        bounds.extend({ lat: marker.position[0], lng: marker.position[1] })
-      })
-      map.fitBounds(bounds)
+    if (!map) return
+    const plan = planMapView(applied.current, { focus, points: markers.map(m => m.position) })
+    applied.current = plan.applied
+    for (const step of plan.steps) {
+      if (step.kind === 'setView') {
+        map.setCenter({ lat: step.center[0], lng: step.center[1] })
+      } else {
+        const bounds = new google.maps.LatLngBounds()
+        step.points.forEach(p => bounds.extend({ lat: p[0], lng: p[1] }))
+        map.fitBounds(bounds)
+      }
     }
-  }, [map, markers])
-  
+  })
+
   return null
 }
 
@@ -131,6 +141,7 @@ export default function GoogleMapView({
   markers = [],
   routes = [],
   center = [20.5937, 78.9629], // Center of India
+  focus = null,
   zoom = 5,
   height = '400px',
   className = '',
@@ -152,6 +163,10 @@ export default function GoogleMapView({
     language: 'en',
     region: 'IN'
   })
+
+  // The map's center prop is reapplied whenever its object changes, so keep one object per position.
+  const [centerLat, centerLng] = center
+  const mapCenter = useMemo(() => ({ lat: centerLat, lng: centerLng }), [centerLat, centerLng])
 
   const toggleFullscreen = useCallback(() => {
     setIsFullscreen(!isFullscreen)
@@ -217,7 +232,6 @@ export default function GoogleMapView({
     )
   }
 
-  const mapCenter = { lat: center[0], lng: center[1] }
 
   return (
     <div 
@@ -233,7 +247,7 @@ export default function GoogleMapView({
         options={DEFAULT_MAP_OPTIONS}
       >
         {/* Fit bounds to markers */}
-        <MapBoundsController markers={markers} />
+        <MapBoundsController markers={markers} focus={focus} />
 
         {/* Render routes */}
         {routes.map((route, index) => (
