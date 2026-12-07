@@ -6,8 +6,16 @@
 --
 -- After: propagate_trip_delivery_status (the AFTER UPDATE OF status trigger function on job_offers, same name,
 -- SECURITY DEFINER, search_path and grants; body copied from 20261210042000) also sets the linked sale order to
--- 'delivered' when the trip is delivered and the shipment really became 'delivered'. A cancelled shipment or a
--- cancelled / already delivered sale order is not changed. No existing row is rewritten by this migration.
+-- 'delivered' when the trip is delivered and the whole sale order has arrived: no booking linked to the order
+-- carried only part of it (shipments.sale_order_partial) and every linked shipment is delivered or cancelled, with
+-- at least one delivered. A cancelled / already delivered sale order is not changed. An order shipped in parts is
+-- marked delivered by its owner on the Sale orders page.
+--
+-- shipments.sale_order_partial (new, NOT NULL DEFAULT false): NewShipmentPage sets it when it books from a packing
+-- plan whose items did not all fit, so another truck is still needed. Existing rows take the default (a full
+-- booking), which is what they were treated as before. No existing row is rewritten by this migration.
+
+ALTER TABLE public.shipments ADD COLUMN IF NOT EXISTS sale_order_partial boolean NOT NULL DEFAULT false;
 
 CREATE OR REPLACE FUNCTION public.propagate_trip_delivery_status()
 RETURNS TRIGGER
@@ -80,7 +88,9 @@ BEGIN
     WHERE shipment_id = NEW.shipment_id
       AND status NOT IN ('delivered', 'cancelled');
 
-    -- The sale order the shipment was packed from is delivered with it (never a cancelled shipment or order).
+    -- The sale order the shipment was packed from is delivered once all of it has arrived: no linked booking
+    -- carried only part of it, every linked shipment is delivered or cancelled, and at least one is delivered.
+    -- A cancelled or already delivered sale order is never changed.
     UPDATE public.sale_orders so
     SET status = 'delivered',
         updated_at = NOW()
@@ -88,7 +98,13 @@ BEGIN
     WHERE s.id = NEW.shipment_id
       AND s.status = 'delivered'
       AND so.id = s.sale_order_id
-      AND so.status NOT IN ('delivered', 'cancelled');
+      AND so.status NOT IN ('delivered', 'cancelled')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.shipments o
+        WHERE o.sale_order_id = so.id
+          AND (o.sale_order_partial OR o.status NOT IN ('delivered', 'cancelled'))
+      );
   END IF;
 
   RETURN NULL;

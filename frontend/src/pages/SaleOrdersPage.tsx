@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   FileSpreadsheet, AlertCircle, CheckCircle2,
   Package, Trash2, ArrowRight, Loader2,
-  FileText, Download, RefreshCw
+  FileText, Download, RefreshCw, PackageCheck
 } from 'lucide-react'
 import EmptyState from '../components/EmptyState'
 import Papa from 'papaparse'
@@ -34,6 +34,8 @@ const text = {
   status: 'Status',
   pending: 'Pending',
   processing: 'Processing',
+  packed: 'Packed',
+  shipped: 'Shipped',
   completed: 'Completed',
   delivered: 'Delivered',
   totalItems: 'Total Items',
@@ -46,8 +48,16 @@ const text = {
   importError: 'Failed to import order',
   confirmDelete: 'Delete this order?',
   deleteSuccess: 'Order deleted',
+  markDelivered: 'Mark delivered',
+  confirmMarkDelivered: 'Mark this order delivered? Do this when every item has reached the customer.',
+  markDeliveredSuccess: 'Order marked delivered',
+  markDeliveredError: 'Could not mark the order delivered',
   downloadTemplate: 'Download Template'
 }
+
+// A trip delivers its sale order only when that booking carried all of it. An order shipped in parts (or over several
+// trucks) is closed here by its owner once everything has arrived.
+const MARK_DELIVERED_FROM: ReadonlyArray<SaleOrder['status']> = ['processing', 'packed', 'shipped']
 
 interface ParsedItem {
   product_name: string
@@ -74,6 +84,7 @@ export default function SaleOrdersPage() {
   const [showPreview, setShowPreview] = useState(false)
   const [importing, setImporting] = useState(false)
   const [reoptimizing, setReoptimizing] = useState<string | null>(null)
+  const [markingDelivered, setMarkingDelivered] = useState<string | null>(null)
 
   useEffect(() => {
     fetchOrders()
@@ -305,6 +316,22 @@ export default function SaleOrdersPage() {
     }
   }
 
+  const handleMarkDelivered = async (id: string) => {
+    if (!confirm(text.confirmMarkDelivered)) return
+
+    setMarkingDelivered(id)
+    try {
+      await saleOrdersSupabaseApi.updateStatus(id, 'delivered')
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: 'delivered' } : o)))
+      toast.success(text.markDeliveredSuccess)
+    } catch (error) {
+      logger.error('Mark delivered error:', error)
+      toast.error(text.markDeliveredError)
+    } finally {
+      setMarkingDelivered(null)
+    }
+  }
+
   const downloadTemplate = () => {
     const template = `product_name,length_cm,width_cm,height_cm,weight_kg,quantity,delivery_city
 Box A,50,40,30,5,10,Mumbai
@@ -484,6 +511,19 @@ Carton C,30,20,15,2,20,Bangalore`
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
+                    {MARK_DELIVERED_FROM.includes(order.status) && (
+                      <button
+                        aria-label={`Mark ${order.order_number} delivered`}
+                        onClick={() => handleMarkDelivered(order.id)}
+                        disabled={markingDelivered === order.id}
+                        className="px-2 py-1 flex items-center gap-1 text-xs font-medium text-green-700 dark:text-green-400 hover:text-green-800 disabled:opacity-50"
+                      >
+                        {markingDelivered === order.id
+                          ? <Loader2 className="w-4 h-4 animate-spin" />
+                          : <PackageCheck className="w-4 h-4" />}
+                        {text.markDelivered}
+                      </button>
+                    )}
                     <button
                       onClick={() => handleReoptimize(order.id)}
                       disabled={reoptimizing === order.id}
