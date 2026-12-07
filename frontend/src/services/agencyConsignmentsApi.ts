@@ -5,6 +5,7 @@ import type { ProofEvent, ProofState } from '../lib/grLr'
 import { publicWebOrigin } from '../lib/publicOrigin'
 import { FIELD_PROBLEMS, type GoodsInvoice, type GoodsInvoiceField } from '../lib/goodsInvoices'
 import { parseDeliveryProof, type DeliveryCondition, type DeliveryProof } from '../lib/deliveryProof'
+import { parseGrPrint, type GrPrint } from '../lib/grPrint'
 import { CARTON_FIELD_PROBLEMS, CARTON_FIELDS, parseCartonLine, parseCartonsRead, type CartonField, type CartonLine, type CartonsRead } from '../lib/cartons'
 
 /**
@@ -123,6 +124,10 @@ export type RecordDeliveryResult =
 
 export type DeliveryProofResult =
     | { ok: true; proof: DeliveryProof }
+    | { ok: false; error: ConsignmentErrorCode; message: string }
+
+export type GrPrintResult =
+    | { ok: true; print: GrPrint }
     | { ok: false; error: ConsignmentErrorCode; message: string }
 
 export type CartonsReadResult =
@@ -595,6 +600,18 @@ export const agencyConsignmentsApi = {
             const proof = parseDeliveryProof(envelope)
             if (!proof) throw new UserFacingError(fallback)
             return { ok: true, proof }
+        }
+        return refusal(envelope, fallback)
+    },
+
+    /** What the printable GR / LR shows (OPS-11). Owner, dispatcher or fleet manager; never a token, code or phone. */
+    async getGrPrint(consignmentId: string): Promise<GrPrintResult> {
+        const fallback = 'Failed to load the GR'
+        const envelope = await callRpc('agency_consignment_gr_print', { p_consignment_id: consignmentId }, fallback)
+        if (envelope.ok === true) {
+            const print = parseGrPrint(envelope)
+            if (!print) throw new UserFacingError(fallback)
+            return { ok: true, print }
         }
         return refusal(envelope, fallback)
     },

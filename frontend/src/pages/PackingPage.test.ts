@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
     getAll: vi.fn(),
+    cartons: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }))
@@ -26,6 +27,7 @@ vi.mock('../services/supabaseApi', () => {
         saleOrdersSupabaseApi: passive(),
     }
 })
+vi.mock('../services/cartonsApi', () => ({ cartonsApi: { getAll: h.cartons } }))
 vi.mock('../hooks/usePackingWorker', () => ({
     usePackingWorker: () => ({
         runPacking: vi.fn(),
@@ -103,6 +105,7 @@ describe('PackingPage truck list states', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         h.getAll.mockResolvedValue([truckRow])
+        h.cartons.mockResolvedValue([])
     })
 
     it('announces the truck loading state while the fleet is fetched', async () => {
@@ -147,6 +150,53 @@ describe('PackingPage truck list states', () => {
         await mountPage()
         expect(text()).toContain('No trucks available')
         expect(q('[role="alert"]')).toBeNull()
+    })
+})
+
+describe('PackingPage add from carton type (BOOK-13)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getAll.mockResolvedValue([truckRow])
+        h.cartons.mockResolvedValue([
+            { id: 'c-own', name: 'Fan carton', length: 60, width: 55, height: 20, weight: 7.5, fragile: true, stackable: false, created_by: 'user-1' },
+        ])
+    })
+
+    async function openItemForm() {
+        const c = await mountPage()
+        const add = Array.from(c.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Add Item') as HTMLElement
+        await act(async () => {
+            add.click()
+            await flush()
+        })
+        return c
+    }
+
+    it('fills the item form from a saved carton type', async () => {
+        const c = await openItemForm()
+        const picker = c.querySelector('select[aria-label="Add from carton type"]') as HTMLSelectElement
+        expect(picker).not.toBeNull()
+        expect(picker.textContent).toContain('Fan carton')
+        await act(async () => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
+            setter.call(picker, 'c-own')
+            picker.dispatchEvent(new Event('change', { bubbles: true }))
+            await flush()
+        })
+        const val = (label: string) => (c.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement).value
+        expect(val('Item')).toBe('Fan carton')
+        expect(val('L (cm)')).toBe('60')
+        expect(val('W (cm)')).toBe('55')
+        expect(val('H (cm)')).toBe('20')
+        expect(val('Wt (kg)')).toBe('7.5')
+        expect(val('Qty')).toBe('1')
+    })
+
+    it('hides the picker when there are no carton types or they fail to load', async () => {
+        h.cartons.mockRejectedValue(new Error('offline'))
+        const c = await openItemForm()
+        expect(c.querySelector('select[aria-label="Add from carton type"]')).toBeNull()
+        expect(c.querySelector('input[aria-label="Item"]')).not.toBeNull()
     })
 })
 
@@ -216,6 +266,7 @@ describe('PackingPage booking hand-off', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         h.getAll.mockResolvedValue([tata407Row])
+        h.cartons.mockResolvedValue([])
     })
 
     it('Book opens the booking form with the truck type, packed weight and route, and creates no shipment itself', async () => {
