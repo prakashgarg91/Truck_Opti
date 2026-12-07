@@ -34,6 +34,7 @@ const h = vi.hoisted(() => ({
     toastSuccess: vi.fn(),
     loggerError: vi.fn(),
     uploadDocument: vi.fn(),
+    getByUserId: vi.fn(),
 }))
 
 const auth = vi.hoisted(() => ({
@@ -43,7 +44,7 @@ const auth = vi.hoisted(() => ({
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
 
 vi.mock('../services/supabaseApi', () => ({
-    driverSupabaseApi: { register: h.register },
+    driverSupabaseApi: { register: h.register, getByUserId: h.getByUserId },
 }))
 
 vi.mock('../services/driverKycApi', () => ({
@@ -175,6 +176,7 @@ describe('DriverRegisterPage', () => {
     beforeEach(() => {
         auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
         h.register.mockResolvedValue(undefined)
+        h.getByUserId.mockReset().mockResolvedValue(null)
         h.uploadDocument.mockResolvedValue({})
         locations.length = 0
         sessionStorage.clear()
@@ -610,12 +612,37 @@ describe('DriverRegisterPage', () => {
 
     it('a signed-in driver sees that they are already registered, not a second form', async () => {
         auth.user = { id: USER_ID, email: 'driver@example.com', role: 'driver' }
+        h.getByUserId.mockResolvedValue({ id: 'drv-1', user_id: USER_ID, status: 'pending' })
         await mountPage()
+        expect(h.getByUserId).toHaveBeenCalledWith(USER_ID)
         expect(text()).toContain('You are already registered as a driver')
         expect(f.name()).toBeNull()
         await click(buttons(/Open Driver Portal/)[0])
         expect(locations).toContain('/driver/dashboard')
         expect(h.register).not.toHaveBeenCalled()
+    })
+
+    it('a driver-role account with no driver profile row gets the registration form, not the registered screen', async () => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'driver' }
+        await mountPage()
+        expect(h.getByUserId).toHaveBeenCalledWith(USER_ID)
+        expect(text()).not.toContain('You are already registered as a driver')
+        expect(f.name()).not.toBeNull()
+    })
+
+    it('an account whose role is not driver but that has a driver profile sees the registered screen', async () => {
+        h.getByUserId.mockResolvedValue({ id: 'drv-2', user_id: USER_ID, status: 'approved' })
+        await mountPage()
+        expect(text()).toContain('You are already registered as a driver')
+        expect(f.name()).toBeNull()
+    })
+
+    it('when the profile check fails, the form is still offered (the database refuses a second profile)', async () => {
+        auth.user = { id: USER_ID, email: 'driver@example.com', role: 'driver' }
+        h.getByUserId.mockRejectedValue(new Error('network'))
+        await mountPage()
+        expect(text()).not.toContain('You are already registered as a driver')
+        expect(f.name()).not.toBeNull()
     })
 
     it('when the server says a driver profile already exists, the page shows the registered state, not a failure', async () => {
@@ -645,6 +672,7 @@ describe('DriverRegisterPage in Hindi', () => {
     beforeEach(() => {
         auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
         h.register.mockResolvedValue(undefined)
+        h.getByUserId.mockReset().mockResolvedValue(null)
         locations.length = 0
         useLanguageStore.setState({ language: 'en' })
     })
@@ -684,6 +712,7 @@ describe('DriverRegisterPage field checks (AUTH-13)', () => {
     beforeEach(() => {
         auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
         h.register.mockResolvedValue(undefined)
+        h.getByUserId.mockReset().mockResolvedValue(null)
         useLanguageStore.setState({ language: 'en' })
     })
 
@@ -737,6 +766,7 @@ describe('DriverRegisterPage from an invitation (AUTH-11)', () => {
     beforeEach(() => {
         auth.user = { id: USER_ID, email: 'driver@example.com', role: 'user' }
         h.register.mockResolvedValue(undefined)
+        h.getByUserId.mockReset().mockResolvedValue(null)
         locations.length = 0
         useLanguageStore.setState({ language: 'en' })
     })
@@ -761,6 +791,7 @@ describe('DriverRegisterPage from an invitation (AUTH-11)', () => {
 
     it('an already-registered driver from an invite also gets the way back', async () => {
         auth.user = { id: USER_ID, email: 'driver@example.com', role: 'driver' }
+        h.getByUserId.mockResolvedValue({ id: 'drv-3', user_id: USER_ID, status: 'approved' })
         await mountPage({ pathname: '/driver/register', state: { from: { pathname: INVITE } } })
         expect(text()).toContain('You are already registered as a driver')
         expect(buttons(/Back to your invitation/).length).toBe(1)
