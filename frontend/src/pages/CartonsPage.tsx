@@ -357,7 +357,7 @@ export default function CartonsPage() {
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg text-center">
                   <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold">Volume</p>
-                  <p className="text-sm font-medium">{((carton.length * carton.width * carton.height) / 1000000).toFixed(3)} m³</p>
+                  <p className="text-sm font-medium">{((carton.length * carton.width * carton.height) / 1000000).toFixed(3)} mÂ³</p>
                 </div>
               </div>
             </div>

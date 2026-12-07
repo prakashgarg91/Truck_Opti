@@ -343,6 +343,7 @@ export async function requireAgencyContext(
     agencyId: decision.agencyId,
     agencyStatus: decision.agencyStatus,
     role: decision.role,
+    scope: decision.role === 'staff' ? decision.scope : null,
     canWrite: canWriteThroughPortal(decision),
   }
 }

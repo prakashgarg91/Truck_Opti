@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
     // Edge-function client (../services/agencyPortalApi)
     list: vi.fn(),
+    listPlanJobIds: vi.fn(),
     updateStatus: vi.fn(),
     assignDriver: vi.fn(),
     holdTruck: vi.fn(),
@@ -79,6 +80,10 @@ vi.mock('../services/agencyPayrollApi', () => ({
     },
 }))
 
+vi.mock('../services/agencyLoadPlansApi', () => ({
+    agencyLoadPlansApi: { listPlanJobIds: h.listPlanJobIds },
+}))
+
 vi.mock('../services/agencyTripCodesApi', () => ({
     getTripCodes: h.getTripCodes,
 }))
@@ -105,6 +110,7 @@ import AgencyJobsPage from './AgencyJobsPage'
 import { withGate, gateFor, sbError, SB003_ERROR } from '../components/billing/testGate'
 import type { BillingGate } from '../components/billing/BillingGate'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from '../services/agencyJobAssignCopy'
+import { UserFacingError } from '../utils/userFacingError'
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -199,6 +205,7 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     h.list.mockResolvedValue([])
+    h.listPlanJobIds.mockResolvedValue(new Set())
     h.listAuthorizations.mockResolvedValue([])
     h.updateStatus.mockResolvedValue(undefined)
     h.assignDriver.mockResolvedValue(undefined)
@@ -404,6 +411,29 @@ describe('AgencyJobsPage', () => {
         expect(buttons(/Assign Driver/)).toHaveLength(1)
     })
 
+    it('a pending job from the agency\'s own load plan reads Ready to dispatch, not Accept', async () => {
+        h.list.mockResolvedValue([row({ id: 'job-plan', status: 'pending' }), row({ id: 'job-in', status: 'pending' })])
+        h.listPlanJobIds.mockResolvedValue(new Set(['job-plan']))
+        await mountPage()
+        expect(h.listPlanJobIds).toHaveBeenCalledWith(['job-plan', 'job-in'])
+        expect(buttons(/^Accept$/)).toHaveLength(1)
+        expect(buttons(/^Decline$/)).toHaveLength(1)
+        expect(buttons(/^Ready to dispatch$/)).toHaveLength(1)
+        expect(buttons(/^Cancel load$/)).toHaveLength(1)
+        expect(text()).toContain('Your own load from an approved load plan')
+        await click(buttons(/^Ready to dispatch$/)[0])
+        expect(h.updateStatus).toHaveBeenCalledWith('job-plan', 'accepted')
+        expect(h.toastSuccess).toHaveBeenCalledWith('Load ready to dispatch')
+    })
+
+    it('keeps Accept and Decline when the plan lookup fails', async () => {
+        h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
+        h.listPlanJobIds.mockRejectedValue(new Error('down'))
+        await mountPage()
+        expect(buttons(/^Accept$/)).toHaveLength(1)
+        expect(buttons(/^Ready to dispatch$/)).toHaveLength(0)
+    })
+
     it('Decline sends updateStatus(job, cancelled) and re-labels the card', async () => {
         h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
         await mountPage()
@@ -425,6 +455,42 @@ describe('AgencyJobsPage', () => {
         expect(buttons(/^Accept$/)).toHaveLength(1)
         const accept = buttons(/^Accept$/)[0] as HTMLButtonElement
         expect(accept.disabled).toBe(false)
+    })
+
+    it('a refused Accept shows the server reason, not a generic failure (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(new UserFacingError('This job cannot move to that status from its current one.'))
+        h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
+        await mountPage()
+        await click(buttons(/^Accept$/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('This job cannot move to that status from its current one.')
+        expect(h.toastError).not.toHaveBeenCalledWith('Failed to accept job')
+    })
+
+    it('SB003 on Accept shows the dispatch-locked prompt instead of a toast (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(sbError(SB003_ERROR))
+        h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
+        await mountPage()
+        await click(buttons(/^Accept$/)[0])
+        expect(text()).toContain('Dispatch is locked')
+        expect(h.toastError).not.toHaveBeenCalled()
+    })
+
+    it('a refused Confirm Delivery shows the server reason (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(new UserFacingError('This job cannot move to that status from its current one.'))
+        h.list.mockResolvedValue([row({ id: 'job-t', status: 'in_transit', driver_id: 'driver-1' })])
+        await mountPage()
+        await click(buttons(/Confirm Delivery/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('This job cannot move to that status from its current one.')
+        expect(buttons(/Confirm Delivery/)).toHaveLength(1)
+    })
+
+    it('SB003 on Confirm Delivery shows the dispatch-locked prompt instead of a toast (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(sbError(SB003_ERROR))
+        h.list.mockResolvedValue([row({ id: 'job-t', status: 'in_transit', driver_id: 'driver-1' })])
+        await mountPage()
+        await click(buttons(/Confirm Delivery/)[0])
+        expect(text()).toContain('Dispatch is locked')
+        expect(h.toastError).not.toHaveBeenCalled()
     })
 
     it('job cards show the truck type label and the assigned driver name from the directory', async () => {
@@ -804,6 +870,32 @@ describe('AgencyJobsPage suggested trucks', () => {
         const suggested = q('section[aria-labelledby="suggested-trucks-title"]') as HTMLElement
         expect(suggested.querySelectorAll('ol > li').length).toBe(2)
         expect(suggested.textContent).toContain('1 not suggested')
+    })
+
+    it('a truck whose driver is on another active trip is not suggested, and says why (OPS-13)', async () => {
+        h.list.mockResolvedValue([
+            heavy(1200),
+            row({
+                id: 'job-busy',
+                status: 'in_transit',
+                driver_id: 'driver-1',
+                shipments: { shipment_id: 'SHIP-BUSY', origin: 'Delhi', destination: 'Agra', total_weight: 500, estimated_cost: 1 },
+            }),
+        ])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI, TRUCK_SUNITA])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).toBeNull()
+        expect(q('button[aria-label="Assign Sunita Devi to this job"]')).not.toBeNull()
+        expect(text()).toContain('Ravi Kumar • RC-123: Already on job SHIP-BUSY')
+    })
+
+    it("re-assigning a job does not count that job's own driver as busy (OPS-13)", async () => {
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted', driver_id: 'driver-1', shipments: heavy(1200).shipments })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver|Change driver/)[0])
+        expect(q('button[aria-label="Assign Ravi Kumar to this job"]')).not.toBeNull()
     })
 
     it('a tata 407 that cannot carry the load is listed as not suggested, with the reason', async () => {

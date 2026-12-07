@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { Maximize2, Minimize2 } from 'lucide-react'
+import { planMapView, type MapViewApplied } from '../lib/mapViewPlan'
 
 // Fix Leaflet default marker icon issue
 // @ts-expect-error - Leaflet internals
@@ -62,6 +63,8 @@ interface MapViewProps {
   markers?: MapMarker[]
   routes?: MapRoute[]
   center?: [number, number]
+  /** An explicit selection: the map centres here and does not fit to all markers while it is set. */
+  focus?: [number, number] | null
   zoom?: number
   height?: string
   className?: string
@@ -69,29 +72,29 @@ interface MapViewProps {
   onMarkerClick?: (marker: MapMarker) => void
 }
 
-// Map controller component for external control
-function MapController({
+// Map controller component for external control. Inputs are compared by value (planMapView), so a
+// parent that rebuilds its marker array on every render does not re-fit the map, and an explicit
+// selection (focus) is never overridden by fitting to all markers.
+export function MapController({
   center,
-  markers
+  focus,
+  markers = [],
 }: {
   center?: [number, number]
+  focus?: [number, number] | null
   markers?: MapMarker[]
 }) {
   const map = useMap()
+  const applied = useRef<MapViewApplied | null>(null)
 
   useEffect(() => {
-    if (center) {
-      map.setView(center, map.getZoom())
+    const plan = planMapView(applied.current, { focus, center, points: markers.map(m => m.position) })
+    applied.current = plan.applied
+    for (const step of plan.steps) {
+      if (step.kind === 'setView') map.setView(step.center, map.getZoom())
+      else map.fitBounds(L.latLngBounds(step.points), { padding: [50, 50] })
     }
-  }, [center, map])
-
-  useEffect(() => {
-    if (markers && markers.length > 0) {
-      // Fit bounds to show all markers
-      const bounds = L.latLngBounds(markers.map(m => m.position))
-      map.fitBounds(bounds, { padding: [50, 50] })
-    }
-  }, [markers, map])
+  })
 
   return null
 }
@@ -100,6 +103,7 @@ export default function MapView({
   markers = [],
   routes = [],
   center = [20.5937, 78.9629], // Center of India
+  focus = null,
   zoom = 5,
   height = '400px',
   className = '',
@@ -145,7 +149,7 @@ export default function MapView({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        <MapController center={center} markers={markers} />
+        <MapController center={center} focus={focus} markers={markers} />
 
         {/* Render polylines for routes */}
         {routes.map((route, index) => (

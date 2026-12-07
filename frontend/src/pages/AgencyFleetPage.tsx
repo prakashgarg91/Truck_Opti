@@ -14,6 +14,7 @@ import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
 import { payloadPrefill, validatePayloadKg } from '../lib/fleetPayload'
+import { normaliseRcNumber, rcNumberProblem } from '../lib/rcNumber'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 
 type FleetStatusFilter = 'all' | 'available' | 'on_trip' | 'maintenance'
@@ -107,6 +108,7 @@ export default function AgencyFleetPage() {
   // Once the user types a payload, changing the model no longer overwrites it.
   const [payloadTouched, setPayloadTouched] = useState(false)
   const [payloadError, setPayloadError] = useState<string | null>(null)
+  const [rcError, setRcError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [editingPayloadId, setEditingPayloadId] = useState<string | null>(null)
   const [editPayloadValue, setEditPayloadValue] = useState('')
@@ -136,10 +138,14 @@ export default function AgencyFleetPage() {
   useEffect(() => { fetchData() }, [fetchData])
 
   const handleAddTruck = async () => {
-    if (!addForm.rc_number.trim()) {
-      toast.error('RC number is required')
+    // OPS-16: one spelling per vehicle, and only real registration numbers.
+    const rcProblem = rcNumberProblem(addForm.rc_number)
+    if (rcProblem) {
+      setRcError(rcProblem)
+      document.getElementById('fleet-rc-number')?.focus()
       return
     }
+    setRcError(null)
     const payload = validatePayloadKg(addForm.payload_kg)
     if (!payload.ok) {
       setPayloadError(payload.message)
@@ -150,7 +156,7 @@ export default function AgencyFleetPage() {
     setSaving(true)
     try {
       const result = await agencyFleetApi.createVehicle({
-        rc_number: addForm.rc_number.trim(),
+        rc_number: normaliseRcNumber(addForm.rc_number),
         vehicle_type: addForm.vehicle_type,
         payload_kg: payload.value,
         insurance_expiry: addForm.insurance_expiry || undefined,
@@ -340,9 +346,18 @@ export default function AgencyFleetPage() {
               id="fleet-rc-number"
               placeholder="MH12AB1234"
               value={addForm.rc_number}
-              onChange={e => setAddForm(f => ({ ...f, rc_number: e.target.value.toUpperCase() }))}
-              className={`w-full min-h-[44px] border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
+              aria-invalid={rcError ? true : undefined}
+              aria-describedby={rcError ? 'fleet-rc-error' : undefined}
+              onChange={e => {
+                const value = e.target.value.toUpperCase()
+                setRcError(null)
+                setAddForm(f => ({ ...f, rc_number: value }))
+              }}
+              className={`w-full min-h-[44px] border ${rcError ? 'border-red-400 dark:border-red-500' : 'border-slate-200 dark:border-slate-600'} rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
             />
+            {rcError && (
+              <p id="fleet-rc-error" role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">{rcError}</p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1" htmlFor="fleet-payload">Payload (kg) *</label>
@@ -414,7 +429,7 @@ export default function AgencyFleetPage() {
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <button
-              onClick={() => { setShowAdd(false); setPayloadError(null) }}
+              onClick={() => { setShowAdd(false); setPayloadError(null); setRcError(null) }}
               className={`flex-1 min-h-[44px] py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-sm font-semibold ${FOCUS_RING}`}
             >
               Cancel

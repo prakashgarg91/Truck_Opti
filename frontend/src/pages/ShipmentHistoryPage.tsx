@@ -10,6 +10,8 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import AdminLoadError from './AdminLoadError'
 import { formatShipmentFreight, shipmentFreight } from '../lib/freight'
+import { vehicleTypeLabel } from '../lib/vehicleLabels'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface Shipment {
   id: string
@@ -30,6 +32,8 @@ type FilterStatus = 'all' | 'delivered' | 'cancelled' | 'pending' | 'in_transit'
 const PAGE_SIZE = 10
 
 export default function ShipmentHistoryPage() {
+  // Cloud-added trucks need the catalog loaded, or their label reads "Other truck type".
+  useTruckCatalog()
   useEffect(() => {
     document.title = 'Shipment History - TruckOpti'
   }, [])
@@ -163,6 +167,17 @@ export default function ShipmentHistoryPage() {
           <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">
             {search || filter !== 'all' ? 'Try adjusting your filters' : 'Your shipment history will appear here'}
           </p>
+          {/* BOOK-20: a new customer gets a next step from the empty history. */}
+          {!search && filter === 'all' && (
+            <button
+              type="button"
+              onClick={() => navigate('/booking/new')}
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <Truck size={16} />
+              Book a truck
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -224,7 +239,7 @@ export default function ShipmentHistoryPage() {
                 <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
                   <span className="flex items-center gap-1">
                     <Truck size={10} />
-                    {shipment.vehicle_type || 'Truck'}
+                    {vehicleTypeLabel(shipment.vehicle_type)}
                   </span>
                   <span>•</span>
                   <span>{shipment.total_weight || 0} kg</span>

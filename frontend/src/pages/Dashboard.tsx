@@ -105,15 +105,6 @@ const fetchDashboardData = async (): Promise<DashboardData> => {
     status: job.status === 'completed' ? 'success' : job.status === 'failed' ? 'warning' : 'info'
   }))
 
-  // Add default activities if no packing jobs
-  if (activities.length === 0) {
-    activities.push(
-      { id: '1', type: 'packing', message: 'System ready for packing', time: 'Just now', status: 'success' },
-      { id: '2', type: 'info', message: `${stats.trucksCount || 0} trucks loaded in database`, time: '1 min ago', status: 'info' },
-      { id: '3', type: 'route', message: 'Route optimization ready', time: '5 min ago', status: 'info' }
-    )
-  }
-
   // Fetch recent sale orders
   const recentSaleOrders = await saleOrdersSupabaseApi.getRecent(3)
 
@@ -526,6 +517,20 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="card overflow-hidden">
+            {/* BOOK-25: no made-up rows; a new account sees a real empty state. */}
+            {recentActivity.length === 0 && (
+              <div className="p-6 text-center">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No activity yet</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Your packing jobs will show here.</p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/packing')}
+                  className="mt-3 text-sm text-primary-600 hover:text-primary-700 font-medium"
+                >
+                  Start packing
+                </button>
+              </div>
+            )}
             {recentActivity.map((activity, index) => (
               <div
                 key={activity.id}

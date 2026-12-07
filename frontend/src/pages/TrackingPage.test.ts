@@ -1,6 +1,6 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -19,11 +19,17 @@ const h = vi.hoisted(() => ({
     share: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
+    mapProps: [] as Array<{ center?: [number, number]; focus?: [number, number] | null; markers?: unknown[] }>,
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
 vi.mock('../utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn() } }))
-vi.mock('../components/MapViewWrapper', () => ({ default: () => null }))
+vi.mock('../components/MapViewWrapper', () => ({
+    default: (props: { center?: [number, number]; focus?: [number, number] | null; markers?: unknown[] }) => {
+        h.mapProps.push(props)
+        return null
+    },
+}))
 vi.mock('../utils/whatsappShare', () => ({ shareTrackingLink: h.share }))
 vi.mock('../components/AuthorizeAgencyForm', () => ({
     default: (props: { shipmentId: string }) => createElement('div', { 'data-testid': 'authorize-agency', 'data-shipment': props.shipmentId }),
@@ -60,13 +66,18 @@ async function flush() {
     for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
+function LocationProbe() {
+    const location = useLocation()
+    return createElement('div', { 'data-testid': 'location-probe' }, location.pathname)
+}
+
 async function renderPage() {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => {
-        root!.render(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(TrackingPage))))
+        root!.render(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(TrackingPage), createElement(LocationProbe))))
         await flush()
     })
     for (let i = 0; i < 10 && container.textContent?.includes('Loading shipments'); i++) {
@@ -279,5 +290,64 @@ describe('TrackingPage resilience and accessibility', () => {
         await click(buttonByText('View Details')!)
         const form = container!.querySelector('[data-testid="authorize-agency"]')
         expect(form?.getAttribute('data-shipment')).toBe('ship-1')
+    })
+})
+
+describe('TrackingPage map hand-off (BOOK-18)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.mapProps.length = 0
+        Element.prototype.scrollIntoView = vi.fn()
+    })
+
+    const openDetails = async (shipmentId: string) => {
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes(shipmentId),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('View Details')!)
+    }
+
+    it('Track on Map closes the details, centres the map on that truck and scrolls to it (BOOK-18)', async () => {
+        h.getAll.mockResolvedValue([
+            pendingRow({ id: 'ship-a', shipment_id: 'SHP-A', status: 'in_transit', latitude: 19.07, longitude: 72.87 }),
+            pendingRow({ id: 'ship-b', shipment_id: 'SHP-B', status: 'in_transit', latitude: 28.61, longitude: 77.2 }),
+        ])
+        await renderPage()
+        await openDetails('SHP-B')
+        await click(buttonByText('Track on Map')!)
+
+        expect(container!.textContent).not.toContain('Shipment Details')
+        const last = h.mapProps[h.mapProps.length - 1]
+        expect(last.center).toEqual([28.61, 77.2])
+        // The selection goes to the map as focus, which wins over fitting to all markers.
+        expect(last.focus).toEqual([28.61, 77.2])
+        // The marker list is memoised: selecting a truck does not hand the map a new array.
+        expect(new Set(h.mapProps.filter((p) => (p.markers?.length ?? 0) === 2).map((p) => p.markers)).size).toBe(1)
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+        expect(container!.querySelector('[data-testid="location-probe"]')?.textContent).toBe('/')
+    })
+
+    it('a shipment with no live position offers no Track on Map button (BOOK-18)', async () => {
+        h.getAll.mockResolvedValue([pendingRow()])
+        await renderPage()
+        await openDetails('SHP-1')
+        expect(buttonByText('Track on Map')).toBeUndefined()
+    })
+})
+
+describe('TrackingPage empty state (BOOK-20)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('the empty list points to booking a truck (BOOK-20)', async () => {
+        h.getAll.mockResolvedValue([])
+        await renderPage()
+        expect(container!.textContent).not.toContain('Packing or Routes page')
+        const book = buttonByText('Book a truck')
+        expect(book).toBeDefined()
+        await click(book!)
+        expect(container!.querySelector('[data-testid="location-probe"]')?.textContent).toBe('/booking/new')
     })
 })

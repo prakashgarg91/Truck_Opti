@@ -219,13 +219,16 @@ describe('Dashboard empty first-run state', () => {
     expect(text()).not.toContain('Recent Sale Orders')
   })
 
-  it('falls back to the three built-in activity rows when there are no packing jobs', async () => {
+  it('with no packing jobs shows a real empty activity state, never made-up rows (BOOK-25)', async () => {
     await mount()
-    await waitFor(() => text().includes('System ready for packing'))
+    await waitFor(() => text().includes('No activity yet'))
 
-    expect(text()).toContain('System ready for packing')
-    expect(text()).toContain('0 trucks loaded in database')
-    expect(text()).toContain('Route optimization ready')
+    expect(text()).not.toContain('System ready for packing')
+    expect(text()).not.toContain('trucks loaded in database')
+    expect(text()).not.toContain('Route optimization ready')
+    expect(text()).not.toContain('Just now')
+    clickButton('Start packing')
+    expect(currentPath()).toBe('/packing')
   })
 
   it('shows no pending-optimizations badge and seven empty chart bars', async () => {
