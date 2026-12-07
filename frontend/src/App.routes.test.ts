@@ -162,7 +162,7 @@ interface ProtectedRoute {
 // the drift test below fails when App.tsx gains a route this list does not cover.
 const PROTECTED: ProtectedRoute[] = [
     // Customer shell (MobileLayout). Roles: user, admin, plus driver/agency exceptions.
-    { pattern: '/checkout', url: '/checkout', role: 'user', page: 'CheckoutPage' },
+    { pattern: '/checkout', url: '/checkout', role: 'agency', page: 'CheckoutPage' },
     { pattern: '/support', url: '/support', role: 'user', page: 'ContactPage' },
     { pattern: '/subscription', url: '/subscription', role: 'user', page: 'SubscriptionPage' },
     { pattern: '/invite/:token', url: '/invite/test-token', role: 'user', page: 'AcceptInvitePage' },
@@ -380,6 +380,16 @@ describe('wrong role on portal routes sees permission-denied, not the page', () 
         await renderBounded(route.url, route.wrongRole)
 
         expect(shown()).toEqual([])
+        expect(container?.textContent).toContain('Permission denied')
+    })
+})
+
+// Checkout buys an agency plan, so only agency owners (role agency) may reach it.
+describe('checkout is restricted to the agency role', () => {
+    it.each<Role>(['user', 'driver', 'admin'])('%s on /checkout sees permission-denied, not the page', async (role) => {
+        await renderBounded('/checkout', role)
+
+        expect(shown()).not.toContain('CheckoutPage')
         expect(container?.textContent).toContain('Permission denied')
     })
 })
