@@ -10,7 +10,11 @@ import { agencyBillingApi } from '../services/agencyPortalApi'
 interface BillingSummary {
   thisMonth: number
   pending: number
+  /** Old key for the delivered fare total; newer servers also send deliveredValue. */
   totalPaid: number
+  deliveredValue?: number
+  /** Cash recorded against freight invoices, in paise (reversals net out). Absent on older servers. */
+  receivedPaise?: number
   gstDue: number
 }
 
@@ -23,18 +27,15 @@ interface DeliveredJob {
   shipment_id: string
 }
 
+// Delivered jobs and their fares. No tax is worked out here: GST depends on the agency's GST treatment and on the
+// invoices actually issued, so tax figures live on Invoices and in the GSTR-1 export of the Tally page.
 interface AgencyExportRow {
   shipmentId: string
   origin: string
   destination: string
   deliveredDate: string
-  taxableValue: number
-  gstAmount: number
-  invoiceTotal: number
+  fare: number
 }
-
-// GST on freight: 5% of taxable value
-const GST_RATE = 0.05
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
 
@@ -47,16 +48,6 @@ export default function AgencyBillingPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [deliveredJobs, setDeliveredJobs] = useState<DeliveredJob[]>([])
-
-  const monthlyReports = Array.from({ length: 3 }, (_, index) => {
-    const monthDate = new Date()
-    monthDate.setMonth(monthDate.getMonth() - (index + 1))
-
-    return {
-      key: `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`,
-      label: `GSTR-1 (${monthDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })})`,
-    }
-  })
 
   const fetchBilling = useCallback(async () => {
     setLoadError(false)
@@ -75,46 +66,32 @@ export default function AgencyBillingPage() {
 
   useEffect(() => { fetchBilling() }, [fetchBilling])
 
-  const buildExportRows = (reportMonth?: string): AgencyExportRow[] => {
-    const reportJobs = reportMonth
-      ? deliveredJobs.filter((job) => job.updated_at.slice(0, 7) === reportMonth)
-      : deliveredJobs
-
-    return reportJobs.map((job) => {
-      const gstAmount = Number((job.fare * GST_RATE).toFixed(2))
-      const invoiceTotal = Number((job.fare + gstAmount).toFixed(2))
-
-      return {
-        shipmentId: job.shipment_id || job.id.slice(-8),
-        origin: job.origin,
-        destination: job.destination,
-        deliveredDate: new Date(job.updated_at).toLocaleDateString('en-IN'),
-        taxableValue: job.fare,
-        gstAmount,
-        invoiceTotal,
-      }
-    })
-  }
+  const buildExportRows = (): AgencyExportRow[] =>
+    deliveredJobs.map((job) => ({
+      shipmentId: job.shipment_id || job.id.slice(-8),
+      origin: job.origin,
+      destination: job.destination,
+      deliveredDate: new Date(job.updated_at).toLocaleDateString('en-IN'),
+      fare: job.fare,
+    }))
 
   const exportColumns: ExportColumn<AgencyExportRow>[] = [
     { label: 'Shipment ID', value: (row) => row.shipmentId },
     { label: 'Origin', value: (row) => row.origin },
     { label: 'Destination', value: (row) => row.destination },
     { label: 'Delivered Date', value: (row) => row.deliveredDate },
-    { label: 'Taxable Value (INR)', value: (row) => row.taxableValue },
-    { label: 'GST 5% (INR)', value: (row) => row.gstAmount },
-    { label: 'Invoice Total (INR)', value: (row) => row.invoiceTotal },
+    { label: 'Fare (INR)', value: (row) => row.fare },
   ]
 
-  const handleExport = async (format: 'csv' | 'json' | 'xlsx', reportMonth?: string) => {
-    const rows = buildExportRows(reportMonth)
+  const handleExport = async (format: 'csv' | 'json' | 'xlsx') => {
+    const rows = buildExportRows()
 
     if (rows.length === 0) {
-      toast.error(reportMonth ? 'No delivered jobs found for this report month' : 'No delivered jobs available to export')
+      toast.error('No delivered jobs available to export')
       return
     }
 
-    const suffix = reportMonth ?? 'all-delivered'
+    const suffix = 'all-delivered'
 
     try {
       if (format === 'csv') {
@@ -138,8 +115,6 @@ export default function AgencyBillingPage() {
     const doc = new jsPDF()
     const reference = `TRK-${job.id.slice(0, 8).toUpperCase()}`
     const date = new Date(job.updated_at).toLocaleDateString('en-IN')
-    const gstAmount = job.fare * GST_RATE
-    const total = job.fare * (1 + GST_RATE)
 
     doc.setFontSize(20)
     doc.text('TruckOpti Statement', 20, 30)
@@ -148,9 +123,7 @@ export default function AgencyBillingPage() {
     doc.text(`Reference: ${reference}`, 20, 50)
     doc.text(`Date: ${date}`, 20, 60)
     doc.text(`Route: ${job.origin} → ${job.destination}`, 20, 70)
-    doc.text(`Subtotal: ₹${job.fare.toLocaleString('en-IN')}`, 20, 85)
-    doc.text(`GST (5%): ₹${gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 20, 95)
-    doc.text(`Total: ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 20, 110)
+    doc.text(`Fare: ₹${job.fare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 20, 85)
 
     doc.setFontSize(10)
     doc.text('Not a tax invoice. Create GST invoices under Invoices.', 20, 130)
@@ -201,10 +174,12 @@ export default function AgencyBillingPage() {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-3">
         {[
-          { label: 'This Month', value: formatCurrency(summary.thisMonth), icon: TrendingUp, color: 'text-green-500' },
-          { label: 'In Progress Value', value: formatCurrency(summary.pending), icon: Clock, color: 'text-amber-500' },
-          { label: 'Total Paid', value: formatCurrency(summary.totalPaid), icon: FileText, color: 'text-blue-500' },
-          { label: 'GST Due (5%)', value: formatCurrency(summary.gstDue), icon: FileText, color: 'text-red-500' },
+          { label: 'Delivered this month', value: formatCurrency(summary.thisMonth), icon: TrendingUp, color: 'text-green-500' },
+          { label: 'In progress value', value: formatCurrency(summary.pending), icon: Clock, color: 'text-amber-500' },
+          { label: 'Delivered value (all time)', value: formatCurrency(summary.deliveredValue ?? summary.totalPaid), icon: FileText, color: 'text-blue-500' },
+          ...(typeof summary.receivedPaise === 'number'
+            ? [{ label: 'Received on invoices', value: formatCurrency(summary.receivedPaise / 100), icon: FileText, color: 'text-emerald-500' }]
+            : []),
         ].map(card => (
           <div key={card.label} className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
             <card.icon size={16} className={`${card.color} mb-2`} />
@@ -214,34 +189,11 @@ export default function AgencyBillingPage() {
         ))}
       </div>
 
-      {/* GSTR Export */}
+      {/* GST returns: built from issued invoices on the Tally page, never from fares here */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
-        <h3 className="font-semibold text-slate-800 dark:text-slate-100 mb-3">GST Reports</h3>
-        <div className="space-y-2">
-          {monthlyReports.map((report) => (
-            <div key={report.key} className="flex items-center justify-between py-2">
-              <div className="flex items-center gap-2">
-                <FileText size={16} className="text-slate-400" />
-                <span className="text-sm text-slate-700 dark:text-slate-300">{report.label}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {(['csv', 'xlsx', 'json'] as const).map((format) => (
-                  <button
-                    key={`${report.key}-${format}`}
-                    type="button"
-                    className={`flex min-h-[44px] items-center gap-1 rounded px-2 text-xs text-blue-600 dark:text-blue-400 font-medium ${FOCUS_RING}`}
-                    onClick={() => void handleExport(format, report.key)}
-                  >
-                    <Download size={12} aria-hidden="true" />
-                    {format.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400 mt-3">
-          Full GSTR-1 export with SAC 996511 classification coming in Phase 4
+        <h3 className="font-semibold text-slate-800 dark:text-slate-100 mb-2">GST returns</h3>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          <Link to="/agency/tally-export" className={`rounded text-indigo-600 dark:text-indigo-400 underline underline-offset-2 ${FOCUS_RING}`}>GSTR-1 export from your issued invoices</Link>
         </p>
       </div>
 

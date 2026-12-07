@@ -121,7 +121,7 @@ async function createAgency(ownerId, tag) {
   await su(
     `INSERT INTO public.transport_agencies (id, user_id, company_name, city, status, gstin, pan_number, contact_phone)
      VALUES ($1, $2, $3, 'Delhi', 'approved', $4, $5, '9999999999')`,
-    [id, ownerId, `${tag} Transport Pvt Ltd`, `07ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
+    [id, ownerId, `${tag} Transport Pvt Ltd`, `27ABCDE${1000 + seq}A1Z5`, `ABCDE${4000 + seq}Q`]
   )
   await su(
     `UPDATE public.transport_agencies SET gst_treatment = 'rcm_5', gst_treatment_confirmed_at = now(), gst_treatment_confirmed_by = $2 WHERE id = $1`,

@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { UserFacingError, portalDenialMessage } from '../utils/userFacingError'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import type { GstTreatment } from '../lib/gstFreight'
+import { STATE_CODE_PATTERN } from '../lib/invoiceMoney'
 
 /**
  * Agency freight invoices (TO-148, RECORD-ONLY): reads over RLS and the three
@@ -67,6 +68,12 @@ export interface InvoiceRow {
     recipient_gstin: string | null
     /** True when recipient_gstin was snapshotted at issue (every invoice issued from 20261209010000 on). */
     recipient_gstin_recorded: boolean
+    /**
+     * The agency's legal name and address as they stood at issue (MONEY-5 review, 20261211045000). Null on invoices
+     * issued before that; read them through invoiceSupplier, which falls back to the current settings then.
+     */
+    supplier_legal_name?: string | null
+    supplier_address?: string | null
     created_at: string
 }
 
@@ -84,6 +91,8 @@ export interface GstSettings {
     sacCode: string
     confirmed: boolean
     confirmedAt: string | null
+    /** The agency's stored business address (address, city, pincode) for the printed invoice; null when none. */
+    address: string | null
 }
 
 export interface GstConfirmInput {
@@ -126,6 +135,8 @@ export interface InvoicePaymentRow {
 export interface InvoiceDetail {
     lines: InvoiceLineRow[]
     payments: InvoicePaymentRow[]
+    /** The client's active bill-to address, read only when the client id is given; null when none is recorded. */
+    billTo?: string | null
 }
 
 export interface IssueLineInput {
@@ -168,12 +179,15 @@ export interface LineProblem {
 
 export type IssueErrorCode =
     | 'gst_treatment_not_confirmed'
+    | 'gstin_required_for_forward_charge'
     | 'idempotency_key_required'
     | 'idempotency_key_reused'
     | 'no_lines'
     | 'too_many_lines'
     | 'invalid_gst_rate'
     | 'invalid_state_code'
+    | 'supplier_state_mismatch'
+    | 'place_of_supply_mismatch'
     | 'client_not_found'
     | 'consignment_not_found'
     | 'consignment_already_invoiced'
@@ -255,12 +269,16 @@ export type CancelResult =
 export const ISSUE_ERROR_MESSAGES: Readonly<Record<Exclude<IssueErrorCode, 'unknown'>, string>> = Object.freeze({
     gst_treatment_not_confirmed:
         'Confirm your GST treatment before issuing an invoice. Nothing was saved. Your entries are still on this screen.',
+    gstin_required_for_forward_charge:
+        'Your agency has no GSTIN, so it cannot charge GST. Change the GST treatment to reverse charge, or add your GSTIN. Nothing was saved.',
     idempotency_key_required: 'This request could not be identified. Reload the page and try again.',
     idempotency_key_reused: 'This request was already used for a different invoice. Review the form and issue it again.',
     no_lines: 'Add at least one line item before issuing the invoice.',
     too_many_lines: 'An invoice can have at most 100 lines. Split it into two invoices.',
     invalid_gst_rate: 'Choose a GST rate of 0, 5, 12 or 18 percent.',
     invalid_state_code: 'Enter two-digit state codes (01 to 38) for the supplier and the place of supply.',
+    supplier_state_mismatch: 'The supplier state must match the state in your GSTIN. Nothing was saved.',
+    place_of_supply_mismatch: 'The place of supply must match the state in the client GSTIN. Nothing was saved.',
     client_not_found: 'This client could not be found. Reload the page and choose the client again.',
     consignment_not_found: 'This consignment could not be found. Reload the page and choose it again.',
     consignment_already_invoiced: 'This consignment already has an invoice. Open it instead of issuing another.',
@@ -304,13 +322,14 @@ export const CANCEL_ERROR_MESSAGES: Readonly<Record<Exclude<CancelErrorCode, 'un
     has_payments: 'This invoice has payments that are not reversed, so it cannot be cancelled.',
 })
 
-export type GstConfirmErrorCode = 'invalid_treatment' | 'invalid_sac_code' | 'unknown'
+export type GstConfirmErrorCode = 'invalid_treatment' | 'invalid_sac_code' | 'gstin_required_for_forward_charge' | 'unknown'
 
 export type GstConfirmResult = { ok: true; confirmed: GstConfirmed } | { ok: false; error: GstConfirmErrorCode; message: string }
 
 export const GST_CONFIRM_ERROR_MESSAGES: Readonly<Record<Exclude<GstConfirmErrorCode, 'unknown'>, string>> = Object.freeze({
     invalid_treatment: 'Choose one of the three GST treatments.',
     invalid_sac_code: 'The SAC code must be 4 to 8 digits.',
+    gstin_required_for_forward_charge: 'Only a GST-registered agency can charge GST itself. Add your GSTIN first, or choose reverse charge.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -359,6 +378,18 @@ function pick<T extends string>(raw: unknown, allowed: readonly T[]): T | null {
 }
 
 const ISSUE_CODES = Object.keys(ISSUE_ERROR_MESSAGES) as Exclude<IssueErrorCode, 'unknown'>[]
+
+/** MONEY-2: a state mismatch names the GSTIN state the server expects, when it sent a valid code. */
+function issueRefusalMessage(code: Exclude<IssueErrorCode, 'unknown'>, expectedState: unknown): string {
+    const expected = typeof expectedState === 'string' && STATE_CODE_PATTERN.test(expectedState) ? expectedState : null
+    if (expected && code === 'supplier_state_mismatch') {
+        return `The supplier state must be ${expected}, the state in your GSTIN. Nothing was saved.`
+    }
+    if (expected && code === 'place_of_supply_mismatch') {
+        return `The place of supply must be ${expected}, the state in the client GSTIN. Nothing was saved.`
+    }
+    return ISSUE_ERROR_MESSAGES[code]
+}
 const PAYMENT_CODES = Object.keys(PAYMENT_ERROR_MESSAGES) as Exclude<PaymentErrorCode, 'unknown'>[]
 const CANCEL_CODES = Object.keys(CANCEL_ERROR_MESSAGES) as Exclude<CancelErrorCode, 'unknown'>[]
 const REVERSE_CODES = Object.keys(REVERSE_ERROR_MESSAGES) as Exclude<ReverseErrorCode, 'unknown'>[]
@@ -423,6 +454,36 @@ async function readAllPages<T>(table: string, columns: string, fallback: string,
 const eq = (column: string, value: string) => (q: unknown) =>
     (q as { eq: (c: string, v: string) => unknown }).eq(column, value)
 
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/**
+ * One address line from stored parts, e.g. ['12 Ring Road', ['Pune', '411001']] -> '12 Ring Road, Pune 411001'.
+ * A nested array is joined with spaces. Null when every part is blank: an address is never invented.
+ */
+function joinAddress(parts: (unknown | unknown[])[]): string | null {
+    const text = parts
+        .map((p) => (Array.isArray(p) ? p.map(str).filter(Boolean).join(' ') : str(p)))
+        .filter(Boolean)
+        .join(', ')
+    return text === '' ? null : text
+}
+
+interface SiteAddressRow { site_kind: string; status: string; address_line: string; city: string; state: string; pincode: string }
+const SITE_ADDRESS_COLUMNS = 'site_kind,status,address_line,city,state,pincode,created_at'
+
+/** The client's first active bill-to site as one line (MONEY-5 print). A failed read is null, never an error. */
+async function readBillTo(clientId: string): Promise<string | null> {
+    try {
+        const sites = await readOrdered<SiteAddressRow>(
+            'agency_client_sites', SITE_ADDRESS_COLUMNS, 'Failed to load the client address', 'created_at', true, eq('agreement_id', clientId)
+        )
+        const site = sites.find((x) => x.site_kind === 'bill_to' && x.status === 'active')
+        return site ? joinAddress([site.address_line, site.city, [site.state, site.pincode]]) : null
+    } catch {
+        return null
+    }
+}
+
 /** A delivered or receipt-confirmed GR, with the client it bills to (for the invoice shortcut). */
 export interface InvoiceableGr {
     consignmentId: string
@@ -440,7 +501,7 @@ const INVOICEABLE_STATUSES: readonly string[] = ['delivered', 'receipt_confirmed
 
 const CLIENT_COLUMNS = 'id,client_name,status,payment_terms_days,created_at,client_gstin'
 const INVOICE_COLUMNS =
-    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,recipient_gstin,recipient_gstin_recorded,gst_client_override,tds_paise,created_at'
+    'id,client_id,invoice_number,status,supplier_state_code,place_of_supply_state_code,gst_rate_pct,reverse_charge,subtotal_paise,cgst_paise,sgst_paise,igst_paise,round_off_paise,total_paise,paid_paise,version,cancelled_reason,consignment_id,gst_treatment,sac_code,supplier_gstin,recipient_gstin,recipient_gstin_recorded,gst_client_override,tds_paise,supplier_legal_name,supplier_address,created_at'
 const GST_TREATMENT_VALUES: readonly GstTreatment[] = ['rcm_5', 'forward_5_no_itc', 'forward_18_itc']
 const GST_CONFIRM_CODES = Object.keys(GST_CONFIRM_ERROR_MESSAGES) as Exclude<GstConfirmErrorCode, 'unknown'>[]
 const LINE_COLUMNS = 'id,invoice_id,line_no,description,quantity,rate_paise,amount_paise'
@@ -463,6 +524,7 @@ export const agencyInvoicesApi = {
             sacCode: envelope.sac_code,
             confirmed: envelope.confirmed === true,
             confirmedAt: typeof envelope.confirmed_at === 'string' ? envelope.confirmed_at : null,
+            address: joinAddress([envelope.address, [envelope.city, envelope.pincode]]),
         }
     },
 
@@ -526,7 +588,8 @@ export const agencyInvoicesApi = {
         return out
     },
 
-    async getInvoiceDetail(invoiceId: string): Promise<InvoiceDetail> {
+    async getInvoiceDetail(invoiceId: string, clientId?: string): Promise<InvoiceDetail> {
+        const billTo = clientId ? readBillTo(clientId) : null
         const [lines, payments] = await Promise.all([
             readOrdered<InvoiceLineRow>(
                 'agency_invoice_lines', LINE_COLUMNS, 'Failed to load invoice lines', 'line_no', true, eq('invoice_id', invoiceId)
@@ -535,7 +598,7 @@ export const agencyInvoicesApi = {
                 'agency_invoice_payments', PAYMENT_COLUMNS, 'Failed to load payments', 'created_at', false, eq('invoice_id', invoiceId)
             ),
         ])
-        return { lines, payments }
+        return billTo ? { lines, payments, billTo: await billTo } : { lines, payments }
     },
 
     async issueInvoice(input: IssueInput): Promise<IssueResult> {
@@ -579,7 +642,7 @@ export const agencyInvoicesApi = {
         return {
             ok: false,
             error: code ?? 'unknown',
-            message: code ? ISSUE_ERROR_MESSAGES[code] : fallback,
+            message: code ? issueRefusalMessage(code, envelope.expected_state) : fallback,
             problems: code === 'invalid_line' ? toProblems(envelope.problems) : [],
             ...(code === 'consignment_already_invoiced' && typeof envelope.invoice_id === 'string'
                 ? {
