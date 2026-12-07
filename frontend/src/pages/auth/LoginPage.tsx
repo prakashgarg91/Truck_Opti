@@ -178,12 +178,23 @@ export default function LoginPage() {
   const [currentFeature, setCurrentFeature] = useState(0)
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   // Offline-first: offer device setup when the backend cannot be reached.
+  // AUTH-12: check again when the browser comes back online, so the offer goes away.
   const [backendDown, setBackendDown] = useState(false)
   useEffect(() => {
     let cancelled = false
-    isSupabaseReachable().then((ok) => { if (!cancelled && !ok) setBackendDown(true) })
-    return () => { cancelled = true }
+    const check = () => {
+      isSupabaseReachable().then((ok) => { if (!cancelled) setBackendDown(!ok) })
+    }
+    check()
+    window.addEventListener('online', check)
+    return () => {
+      cancelled = true
+      window.removeEventListener('online', check)
+    }
   }, [])
+  // AUTH-12: the device workspace is an agency workspace, so drivers, office and partner
+  // logins are not offered it.
+  const offersDeviceWorkspace = surfaceMode === 'default' || surfaceMode === 'agency'
   const availableOtpChannelCount = (isEmailOtpEnabled ? 1 : 0) + (isPhoneOtpEnabled ? 2 : 0)
 
   // Rotate features
@@ -741,7 +752,7 @@ export default function LoginPage() {
       {/* Offline-first entry: shown only when the backend is unreachable and
           another sign-in method is offered (the no-method state carries its
           own device-local workspace entry) */}
-      {backendDown && !hasNoUsableMethod && (
+      {backendDown && !hasNoUsableMethod && offersDeviceWorkspace && (
         <button
           onClick={() => navigate('/local-start')}
           className="btn w-full mt-4 border-2 border-dashed border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 transition-all duration-300"

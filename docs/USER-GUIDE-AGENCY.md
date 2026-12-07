@@ -30,7 +30,7 @@ The owner can do everything. The server enforces these limits, not only the menu
 
 **Staff (owner, Team page):** press **Invite team member**, enter the email, choose a scope and the days valid (default 7). Press **Create invitation**. The code is shown **once**, so press **Copy link** or share on WhatsApp straight away. The staff member opens `/invite/<token>` and signs in with that email. **Revoke access** removes a member.
 
-**Drivers (Drivers page, owner or fleet manager):** under **Driver invitations**, enter the driver's mobile number and press **Create invitation**. Copy the link or send it on WhatsApp. The driver signs in with that phone number and opens the link. Accepted drivers join the driver roster. Use **Assign Truck** to give a driver a vehicle. **End Employment** closes a record.
+**Drivers (Drivers page, owner or fleet manager):** under **Driver invitations**, enter the driver's mobile number and press **Create invitation**. Copy the link or send it on WhatsApp. The driver signs in, registers as a driver with that mobile number and opens the link. The link works only when the mobile number on the driver's profile is the invited one. Accepted drivers join the driver roster. Use **Assign Truck** to give a driver a vehicle. **End Employment** closes a record.
 
 ## 4. Fleet and jobs
 

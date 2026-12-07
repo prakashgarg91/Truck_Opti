@@ -33,15 +33,18 @@ export const supabase = isNativeApp()
   ? createClient(resolution.clientUrl, resolution.clientKey, { auth: { flowType: 'pkce' } })
   : createClient(resolution.clientUrl, resolution.clientKey)
 
-// Backend reachability probe for offline-first UX. Cached per session; never
-// throws and never requests a placeholder backend. A configured but
-// unreachable backend (NXDOMAIN / timeout) => false (drives "Continue offline")
-// within the bounded timeout.
+// Backend reachability probe for offline-first UX. Never throws and never
+// requests a placeholder backend. A configured but unreachable backend
+// (NXDOMAIN / timeout) => false (drives "Continue offline") within the bounded
+// timeout. Only a reachable result is cached for the session: AUTH-12, an
+// unreachable result is checked again next time, so a network that comes back
+// is noticed without a reload.
 let reachabilityCache: boolean | null = null
 
 export async function isSupabaseReachable(timeoutMs = 8000): Promise<boolean> {
   if (!isSupabaseConfigured || !resolution.supabaseUrl) return false
-  if (reachabilityCache !== null) return reachabilityCache
-  reachabilityCache = await probeSupabaseReachable(fetch, resolution.supabaseUrl, { timeoutMs, anonKey: resolution.clientKey })
-  return reachabilityCache
+  if (reachabilityCache === true) return true
+  const reachable = await probeSupabaseReachable(fetch, resolution.supabaseUrl, { timeoutMs, anonKey: resolution.clientKey })
+  if (reachable) reachabilityCache = true
+  return reachable
 }
