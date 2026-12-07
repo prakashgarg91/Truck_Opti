@@ -89,6 +89,24 @@ describe('supabase lib capability wiring (TO-124)', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
+    it('checks again after an unreachable result, so a returning network is noticed (AUTH-12)', async () => {
+        vi.stubEnv('VITE_SUPABASE_URL', 'https://prod-project.supabase.co')
+        vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'sb_anon_real_value')
+        let up = false
+        const fetchMock = vi.fn(async () => {
+            if (!up) throw new TypeError('fetch failed')
+            return { ok: true, status: 200 }
+        })
+        vi.stubGlobal('fetch', fetchMock)
+
+        const mod = await importSupabase()
+
+        await expect(mod.isSupabaseReachable(50)).resolves.toBe(false)
+        up = true
+        await expect(mod.isSupabaseReachable(50)).resolves.toBe(true)
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
     it('caches the reachability result per session', async () => {
         vi.stubEnv('VITE_SUPABASE_URL', 'https://prod-project.supabase.co')
         vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'sb_anon_real_value')

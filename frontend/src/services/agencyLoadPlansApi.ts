@@ -460,6 +460,21 @@ export const agencyLoadPlansApi = {
         }))
     },
 
+    /**
+     * Which of the given jobs the agency created itself by approving a load plan. Read in chunks of
+     * 100 ids so the request URL stays short.
+     */
+    async listPlanJobIds(jobIds: string[]): Promise<Set<string>> {
+        const found = new Set<string>()
+        for (let i = 0; i < jobIds.length; i += 100) {
+            const rows = await read<{ agency_job_id: string }>('agency_load_plan_jobs', 'agency_job_id', 'Failed to load plan jobs', (q) =>
+                q.in('agency_job_id', jobIds.slice(i, i + 100))
+            )
+            for (const r of rows) found.add(r.agency_job_id)
+        }
+        return found
+    },
+
     async listTrucks(): Promise<TruckRow[]> {
         const rows = await read<TruckRow>('agency_trucks', TRUCK_COLUMNS, 'Failed to load trucks', (q) =>
             q.order('created_at', { ascending: false })

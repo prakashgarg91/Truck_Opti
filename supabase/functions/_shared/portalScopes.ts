@@ -147,3 +147,19 @@ export function resolvePortalAccess(input: {
 export function canWriteThroughPortal(access: PortalAccess): boolean {
   return access.role === 'owner'
 }
+
+/**
+ * OPS-17: money figures (such as revenue on the dashboard) are shown only to callers who may read
+ * billing: the agency owner and finance staff. Other staff scopes are non-finance.
+ */
+export function canReadFinance(access: { role: 'owner' | 'staff'; scope?: StaffScope | null }): boolean {
+  if (access.role === 'owner') return true
+  return access.scope != null && PORTAL_READ_SCOPES.billing.includes(access.scope)
+}
+
+/** Midnight today in Asia/Kolkata (UTC+05:30, no daylight saving), as an ISO UTC instant. */
+export function istDayStartIso(now: Date = new Date()): string {
+  const IST_OFFSET_MS = 330 * 60 * 1000
+  const ist = new Date(now.getTime() + IST_OFFSET_MS)
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - IST_OFFSET_MS).toISOString()
+}

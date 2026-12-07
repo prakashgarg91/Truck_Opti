@@ -13,6 +13,11 @@ const getAuthErrorMessage = (
   const code = error?.code
   const message = error?.message?.toLowerCase() || ''
 
+  // AUTH-9: a login-only OTP for an email with no account comes back as otp_disabled with this message.
+  if (message.includes('signups not allowed for otp')) {
+    return 'No account for this email yet. Create an account first.'
+  }
+
   if (code === 'otp_disabled') {
     return 'Email OTP is not enabled for this project. Please use Google sign-in or ask admin to enable OTP signups.'
   }

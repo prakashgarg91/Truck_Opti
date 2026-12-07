@@ -269,6 +269,21 @@ describe('agencyLoadPlansApi', () => {
             expect(rows[1].weight_per_unit_kg).toBeNull()
         })
 
+        it('reports which jobs came from a load plan, in chunks of 100', async () => {
+            const { select, calls } = mockQuery([{ agency_job_id: 'j-1' }])
+            const ids = Array.from({ length: 150 }, (_, i) => `j-${i}`)
+            const found = await agencyLoadPlansApi.listPlanJobIds(ids)
+            expect(fromMock).toHaveBeenCalledWith('agency_load_plan_jobs')
+            expect(select.mock.calls[0][0]).toBe('agency_job_id')
+            expect(calls.in.map((c) => (c[1] as string[]).length)).toEqual([100, 50])
+            expect([...found]).toEqual(['j-1'])
+        })
+
+        it('skips the plan jobs query when there are no jobs', async () => {
+            expect(await agencyLoadPlansApi.listPlanJobIds([])).toEqual(new Set())
+            expect(fromMock).not.toHaveBeenCalled()
+        })
+
         it('skips the lines query when there are no orders', async () => {
             expect(await agencyLoadPlansApi.listOrderLines([])).toEqual([])
             expect(fromMock).not.toHaveBeenCalled()

@@ -55,6 +55,7 @@ describe('customerSupabaseApi', () => {
 
         selectMock.mockReturnValue({
             eq: eqMock,
+            gte: () => ({ then: resolveWithLimit }),
             order: orderMock,
             limit: limitMock,
             single: singleMock,
@@ -118,6 +119,25 @@ describe('customerSupabaseApi', () => {
                 routesToday: 0,
                 deliveriesDone: 0,
             })
+        })
+
+        it('counts only routes created since local midnight for Routes Today (BOOK-25)', async () => {
+            const gte = vi.fn(() => ({ then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null, count: 2 }) }))
+            fromMock.mockImplementation((table: string) => {
+                if (table === 'routes') {
+                    return { select: vi.fn(() => ({ gte })) }
+                }
+                return { select: selectMock, update: updateMock, insert: insertMock }
+            })
+            vi.useFakeTimers()
+            vi.setSystemTime(new Date(2026, 11, 7, 3, 15))
+            try {
+                const result = await customerDashboardApi.getDashboardStats()
+                expect(gte).toHaveBeenCalledWith('created_at', new Date(2026, 11, 7, 0, 0, 0, 0).toISOString())
+                expect(result.routesToday).toBe(2)
+            } finally {
+                vi.useRealTimers()
+            }
         })
 
         it('calculates active shipments correctly', async () => {

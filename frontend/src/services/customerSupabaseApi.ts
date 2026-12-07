@@ -105,10 +105,13 @@ export interface ManagementCounts {
 export const customerDashboardApi = {
     async getDashboardStats(): Promise<DashboardStats> {
         try {
+            // BOOK-25: "Routes Today" counts routes made since the user's local midnight, not all routes.
+            const startOfToday = new Date()
+            startOfToday.setHours(0, 0, 0, 0)
             const [trucksRes, shipmentsRes, routesRes, pendingJobsRes] = await Promise.all([
                 supabase.from('trucks').select('id', { count: 'exact' }),
                 supabase.from('shipments').select('id, status', { count: 'exact' }),
-                supabase.from('routes').select('id', { count: 'exact' }),
+                supabase.from('routes').select('id', { count: 'exact' }).gte('created_at', startOfToday.toISOString()),
                 supabase.from('packing_jobs').select('id', { count: 'exact' }).eq('status', 'draft')
             ])
 

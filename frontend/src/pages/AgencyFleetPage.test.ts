@@ -249,6 +249,36 @@ describe('AgencyFleetPage fleet foundation states and wiring', () => {
         expect(h.listVehicles).toHaveBeenCalledTimes(2)
     })
 
+    it('the RC number is sent without spaces or hyphens (OPS-16)', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        await clickButton(findButtons(/Add vehicle/)[0])
+        await waitFor(() => queryOne('#fleet-rc-number') !== null, 'create form open')
+        await act(async () => {
+            setInputValue(queryOne('#fleet-rc-number') as HTMLInputElement, 'ka 05 ek-1111')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await clickButton(findButtons(/Add vehicle/)[1])
+        await waitFor(() => h.createVehicle.mock.calls.length === 1, 'createVehicle called')
+        expect(h.createVehicle.mock.calls[0][0]).toMatchObject({ rc_number: 'KA05EK1111' })
+    })
+
+    it('an RC number that is not a registration number is refused before any request (OPS-16)', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        await clickButton(findButtons(/Add vehicle/)[0])
+        await waitFor(() => queryOne('#fleet-rc-number') !== null, 'create form open')
+        await act(async () => {
+            setInputValue(queryOne('#fleet-rc-number') as HTMLInputElement, 'RC-123')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await clickButton(findButtons(/Add vehicle/)[1])
+        await waitFor(() => queryOne('#fleet-rc-error') !== null, 'rc error shown')
+        expect(queryOne('#fleet-rc-error')?.textContent).toBe('Enter a valid vehicle number, like MH12AB1234')
+        expect(queryOne('#fleet-rc-number')?.getAttribute('aria-invalid')).toBe('true')
+        expect(h.createVehicle).not.toHaveBeenCalled()
+    })
+
     it('an idempotent create replay surfaces the already-in-fleet copy', async () => {
         h.createVehicle.mockResolvedValue({ ok: true, state: 'idempotent_replay', vehicle: VEHICLE, version: 3 })
         await mountPage()

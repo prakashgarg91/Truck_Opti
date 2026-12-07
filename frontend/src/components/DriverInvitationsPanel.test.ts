@@ -154,6 +154,20 @@ describe('DriverInvitationsPanel', () => {
         expect(text()).not.toContain('DRV-CODE-9X8Y')
     })
 
+    it('says the driver registers with the invited number, not that they sign in with it (AUTH-15)', async () => {
+        h.create.mockResolvedValue({ ok: true, state: 'created', token: 'DRV-CODE-9X8Y', invitation: { ...PENDING, id: 'di-3' } })
+        await mountPanel()
+        expect(text()).not.toMatch(/signs? in with the invited phone/i)
+        expect(text()).toContain('driver profile uses the invited mobile number')
+
+        await click(buttons(/Invite driver/)[0])
+        await type(q('input[name="driver-phone"]') as HTMLInputElement, '98765 43211')
+        await click(buttons(/Create invitation/)[0])
+        const share = decodeURIComponent((q('a[href^="https://wa.me/"]') as HTMLAnchorElement).href)
+        expect(share).not.toMatch(/sign in with this phone number/i)
+        expect(share).toContain('register as a driver with this mobile number')
+    })
+
     it('revoke names the number and sends the expected version; a conflict shows one message and one refetch', async () => {
         h.revoke.mockResolvedValue({ ok: false, error: 'version_conflict', currentVersion: 4, message: 'This record changed. Reload to continue.' })
         await mountPanel()

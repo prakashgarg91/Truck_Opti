@@ -35,7 +35,7 @@ export default function GoogleSignInButton({ label }: { label: string }) {
     try {
       if (!(await isSupabaseReachable())) {
         throw new Error(
-          'Google sign-in is unavailable right now because the sign-in backend cannot be reached. You can continue offline on this device.'
+          'Google sign-in is unavailable right now because the sign-in backend cannot be reached. Check your connection and try again.'
         )
       }
       // AUTH-2: read the saved path at click time, after the auth page has saved or cleared it.

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLanguageStore } from '../stores/languageStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { MapPin, Truck, RefreshCw, Navigation, Search, Shield, Phone, ChevronRight, Package, Clock, X, MessageCircle, FileText, MapPinOff, Trash2, Loader2 } from 'lucide-react'
@@ -167,6 +167,7 @@ export default function TrackingPage() {
   const [loadingOTP, setLoadingOTP] = useState(false)
   const [jobPhotos, setJobPhotos] = useState<{ loading_url?: string; delivery_url?: string } | null>(null)
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
+  const mapSectionRef = useRef<HTMLDivElement | null>(null)
 
   const {
     data: shipments = [],
@@ -396,7 +397,8 @@ export default function TrackingPage() {
 
   const activeShipmentCount = shipments.filter(s => s.status === 'pending' || s.status === 'in_transit').length
 
-  const mapMarkers = shipments
+  // Memoised so the map is not handed a new marker array on every render (BOOK-18 review).
+  const mapMarkers = useMemo(() => shipments
     .filter(s => s.latitude != null && s.longitude != null && s.status === 'in_transit')
     .map(s => ({
       id: s.id,
@@ -416,11 +418,25 @@ export default function TrackingPage() {
           </p>
         </div>
       )
-    }))
+    })), [shipments])
 
-  const mapCenter = mapMarkers.length > 0
-    ? mapMarkers[0].position
-    : [20.5937, 78.9629] as [number, number]
+  // BOOK-18: the selected truck is centred on the map when it has a live position. The selection is
+  // passed as focus, which the map keeps over fitting to all markers.
+  const selectedMarker = mapMarkers.find(m => m.id === selectedId)
+  const mapFocus = selectedMarker ? selectedMarker.position : null
+  const mapCenter = selectedMarker
+    ? selectedMarker.position
+    : mapMarkers.length > 0
+      ? mapMarkers[0].position
+      : [20.5937, 78.9629] as [number, number]
+
+  const hasLivePosition = (shipment: ShipmentLocation) => mapMarkers.some(m => m.id === shipment.id)
+
+  const handleTrackOnMap = (shipment: ShipmentLocation) => {
+    setSelectedId(shipment.id)
+    setShowDetailModal(false)
+    mapSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
@@ -494,7 +510,7 @@ export default function TrackingPage() {
               />
             </div>
 
-            <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90 md:p-5">
+            <div ref={mapSectionRef} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90 md:p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Fleet Map</h2>
@@ -509,6 +525,7 @@ export default function TrackingPage() {
               <MapViewWrapper
                 markers={mapMarkers}
                 center={mapCenter}
+                focus={mapFocus}
                 zoom={mapMarkers.length > 0 ? 6 : 5}
                 height="420px"
                 showFullscreen={true}
@@ -538,10 +555,12 @@ export default function TrackingPage() {
                   <span className="text-sm">Loading shipments...</span>
                 </div>
               ) : filteredShipments.length === 0 ? (
+                // BOOK-20: a first-time customer gets a next step, not a pointer to pages that cannot book.
                 <EmptyState
                   icon={MapPinOff}
                   title="No active shipments"
-                  description={search ? 'Try adjusting your search filters' : 'Create a shipment from the Packing or Routes page to start tracking'}
+                  description={search || statusFilter !== 'all' ? 'Try adjusting your search filters' : 'Book a truck to start tracking your shipment here.'}
+                  {...(!search && statusFilter === 'all' ? { actionLabel: 'Book a truck', onAction: () => navigate('/booking/new') } : {})}
                 />
               ) : (
                 filteredShipments.map((s) => (
@@ -879,15 +898,15 @@ export default function TrackingPage() {
                 >
                   {'Close'}
                 </button>
-                <button
-                  onClick={() => {
-                    setShowDetailModal(false)
-                    navigate(`/tracking`)
-                  }}
-                  className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-medium hover:bg-primary-700 shadow-lg shadow-primary-600/20 transition-all"
-                >
-                  {'Track on Map'}
-                </button>
+                {hasLivePosition(selectedShipment) && (
+                  <button
+                    type="button"
+                    onClick={() => handleTrackOnMap(selectedShipment)}
+                    className="flex-[2] px-4 py-3 bg-primary-600 text-white rounded-2xl font-medium hover:bg-primary-700 shadow-lg shadow-primary-600/20 transition-all"
+                  >
+                    {'Track on Map'}
+                  </button>
+                )}
               </div>
             </div>
           </div>

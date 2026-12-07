@@ -200,6 +200,26 @@ describe('AgencyTrackingPage', () => {
         expect(q('[data-testid="tracking-eta-j-1111111111"]')?.textContent).toContain('set a destination')
     })
 
+    it('estimates an ETA from the drop city without typed coordinates', async () => {
+        h.jobsList.mockResolvedValue([{ id: 'j-1111111111', shipments: { origin: 'Delhi', destination: 'Andheri East, Mumbai' } }])
+        await mountPage()
+        expect(q('[data-testid="tracking-eta-j-1111111111"]')?.textContent).toMatch(/^ETA /)
+    })
+
+    it('estimates an ETA from the drop PIN code once the table loads', async () => {
+        h.jobsList.mockResolvedValue([{ id: 'j-1111111111', shipments: { origin: 'Delhi', destination: 'Plot 7, 411005' } }])
+        await mountPage()
+        await act(async () => { await vi.dynamicImportSettled() })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+        expect(q('[data-testid="tracking-eta-j-1111111111"]')?.textContent).toMatch(/^ETA /)
+    })
+
+    it('still asks for a destination when the drop site cannot be placed', async () => {
+        h.jobsList.mockResolvedValue([{ id: 'j-1111111111', shipments: { origin: 'Delhi', destination: 'Gate 3, warehouse' } }])
+        await mountPage()
+        expect(q('[data-testid="tracking-eta-j-1111111111"]')?.textContent).toContain('set a destination')
+    })
+
     it('shows pings with lat/lng and an Open in Google Maps link', async () => {
         await mountPage()
         await openDetail()

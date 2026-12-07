@@ -97,6 +97,9 @@ describe('GoogleSignInButton', () => {
 
         expect(h.signInWithGoogle).not.toHaveBeenCalled()
         expect(container.textContent).toContain('unavailable')
+        // AUTH-12: the button is shown to every role, so it does not point to the agency-only device workspace.
+        expect(container.textContent).not.toContain('offline')
+        expect(container.textContent).toContain('Check your connection and try again.')
         root.unmount()
     })
 

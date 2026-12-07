@@ -7,6 +7,7 @@ import {
   RequestError,
   requireAgencyContext,
 } from '../_shared/portal-auth.ts'
+import { canReadFinance, istDayStartIso } from '../_shared/portalScopes.ts'
 
 type DashboardRequest = { action: 'snapshot' }
 
@@ -24,13 +25,14 @@ serve(async (req) => {
   }
 
   try {
-    const { serviceClient, agencyId } = await requireAgencyContext(
+    const { serviceClient, agencyId, role, scope } = await requireAgencyContext(
       req.headers.get('Authorization'),
       { requireApproved: false, portal: 'dashboard' },
     )
     parseRequestBody(await req.json())
 
-    const today = new Date().toISOString().split('T')[0]
+    // OPS-17: the agency's day starts at midnight in India, not at midnight UTC (05:30 IST).
+    const today = istDayStartIso()
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
 
     const [agencyRes, activeRes, todayRes, pendingRes, revenueRes] = await Promise.all([
@@ -70,7 +72,10 @@ serve(async (req) => {
     }
 
     const revenueRows = (revenueRes.data ?? []) as Array<{ fare: number | null }>
-    const thirtyDayRevenue = revenueRows.reduce((total, row) => total + Number(row.fare ?? 0), 0)
+    // OPS-17: revenue only for the owner and finance staff, as on the Earnings page.
+    const thirtyDayRevenue = canReadFinance({ role, scope })
+      ? revenueRows.reduce((total, row) => total + Number(row.fare ?? 0), 0)
+      : null
 
     return jsonResponse({
       agency: agencyRes.data ?? null,

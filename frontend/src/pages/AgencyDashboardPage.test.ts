@@ -197,6 +197,21 @@ describe('AgencyDashboardPage cloud snapshot states', () => {
     expect(text).not.toContain('We could not load your dashboard')
   })
 
+  it('shows the 30-day revenue when the server returns it', async () => {
+    getSnapshotMock.mockResolvedValue({ agency: AGENCY, summary: SUMMARY })
+    await renderPage()
+    expect(document.body.textContent ?? '').toContain('₹5,000')
+  })
+
+  it('a non-finance staff member sees the 30-day job count but no revenue figure (OPS-17)', async () => {
+    getSnapshotMock.mockResolvedValue({ agency: AGENCY, summary: { ...SUMMARY, thirtyDayRevenue: null } })
+    await renderPage()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Last 30 Days')
+    expect(text).toContain('4 jobs completed')
+    expect(text).not.toContain('₹')
+  })
+
   it('a successful answer with no agency shows the registration prompt', async () => {
     getSnapshotMock.mockResolvedValue({ agency: null, summary: SUMMARY })
     await renderPage()

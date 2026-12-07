@@ -353,6 +353,41 @@ describe('DriverDashboardPage refresh a11y and states', () => {
         expect((decline as HTMLElement).textContent || '').toContain('Decline')
     })
 
+    it('a 24-hour agency offer shows hours and minutes left, not a seconds count (OPS-15)', async () => {
+        h.getPendingOffer.mockResolvedValue({
+            ...PENDING_OFFER,
+            expires_at: new Date(Date.now() + (23 * 3600 + 59 * 60 + 30) * 1000).toISOString(),
+        })
+        await mountPage()
+
+        const timer = await waitForElement('[role="timer"]', 'offer timer')
+        expect(timer.textContent).toBe('23h 59m')
+        expect(timer.getAttribute('aria-label')).toBe('23 hours 59 minutes left to respond')
+    })
+
+    it('a long offer can be put aside with Decide later and reopened from the dashboard (OPS-15)', async () => {
+        h.getPendingOffer.mockResolvedValue({
+            ...PENDING_OFFER,
+            expires_at: new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
+        })
+        await mountPage()
+        await waitForElement('[role="dialog"]', 'offer dialog')
+
+        await clickButton(/^Decide later$/)
+        expect((container as HTMLElement).querySelector('[role="dialog"]')).toBeNull()
+        expect((container as HTMLElement).textContent).toContain('Job offer waiting')
+
+        await clickButton(/^Review offer$/)
+        expect((container as HTMLElement).querySelector('[role="dialog"]')).not.toBeNull()
+    })
+
+    it('a short offer keeps the seconds countdown and has no Decide later (OPS-15)', async () => {
+        h.getPendingOffer.mockResolvedValue(PENDING_OFFER)
+        await mountPage()
+        await waitForElement('[role="dialog"]', 'offer dialog')
+        expect(() => findButton(/^Decide later$/)).toThrow()
+    })
+
     it('driver header shows name, rating and the verified chip', async () => {
         const view = await mountPage()
 
