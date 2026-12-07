@@ -17,14 +17,24 @@ interface GstTreatmentDialogProps {
   onClose: () => void
   /** Resolves to null on success, or to the message to show when the server refuses. */
   onSave: (treatment: GstTreatment, sacCode: string) => Promise<string | null>
+  /**
+   * False when the agency has no GSTIN (MONEY-3): it may not charge GST itself, so only reverse charge is offered.
+   * Defaults to true.
+   */
+  agencyRegistered?: boolean
 }
+
+const FORWARD_TREATMENTS: ReadonlySet<GstTreatment> = new Set<GstTreatment>(['forward_5_no_itc', 'forward_18_itc'])
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900'
 const SAC_PATTERN = /^[0-9]{4,8}$/
 
-export default function GstTreatmentDialog({ open, current, onClose, onSave }: GstTreatmentDialogProps) {
-  const [treatment, setTreatment] = useState<GstTreatment>(current?.treatment ?? DEFAULT_GST_TREATMENT)
+export default function GstTreatmentDialog({ open, current, onClose, onSave, agencyRegistered = true }: GstTreatmentDialogProps) {
+  const options = agencyRegistered ? GST_TREATMENT_OPTIONS : GST_TREATMENT_OPTIONS.filter((o) => !FORWARD_TREATMENTS.has(o.value))
+  const startTreatment = (t: GstTreatment | undefined): GstTreatment =>
+    t && options.some((o) => o.value === t) ? t : DEFAULT_GST_TREATMENT
+  const [treatment, setTreatment] = useState<GstTreatment>(startTreatment(current?.treatment))
   const [sacCode, setSacCode] = useState(current?.sacCode ?? DEFAULT_SAC_CODE)
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -33,7 +43,7 @@ export default function GstTreatmentDialog({ open, current, onClose, onSave }: G
   // Each time the dialog opens, start from what the server holds (or the pre-selected default).
   useEffect(() => {
     if (!open) return
-    setTreatment(current?.treatment ?? DEFAULT_GST_TREATMENT)
+    setTreatment(startTreatment(current?.treatment))
     setSacCode(current?.sacCode ?? DEFAULT_SAC_CODE)
     setProblem(null)
     firstRadio.current?.focus()
@@ -88,7 +98,7 @@ export default function GstTreatmentDialog({ open, current, onClose, onSave }: G
         <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold text-slate-900">How GST applies to your freight</legend>
-            {GST_TREATMENT_OPTIONS.map((option, index) => {
+            {options.map((option, index) => {
               const checked = treatment === option.value
               return (
                 <label
@@ -115,6 +125,11 @@ export default function GstTreatmentDialog({ open, current, onClose, onSave }: G
                 </label>
               )
             })}
+            {!agencyRegistered && (
+              <p className="text-xs text-slate-700" data-testid="gst-forward-needs-gstin">
+                Charging GST yourself (forward charge) needs a GSTIN. Your agency profile has none, so only reverse charge is offered.
+              </p>
+            )}
           </fieldset>
 
           <div>

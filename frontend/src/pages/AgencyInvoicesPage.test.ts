@@ -40,6 +40,7 @@ vi.mock('../services/agencyInvoicesApi', () => ({
     },
 }))
 
+import { MemoryRouter } from 'react-router-dom'
 import AgencyInvoicesPage from './AgencyInvoicesPage'
 import { withGate, gateFor, sbError, SB002_ERROR } from '../components/billing/testGate'
 import type { BillingGate } from '../components/billing/BillingGate'
@@ -83,7 +84,8 @@ async function mountPage(gate?: BillingGate): Promise<HTMLElement> {
     document.body.appendChild(container)
     root = createRoot(container)
     await act(async () => {
-        root!.render(gate ? withGate(createElement(AgencyInvoicesPage), gate) : createElement(AgencyInvoicesPage))
+        const page = createElement(MemoryRouter, null, createElement(AgencyInvoicesPage))
+        root!.render(gate ? withGate(page, gate) : page)
         await new Promise((r) => setTimeout(r, 0))
     })
     return container
@@ -210,9 +212,6 @@ describe('AgencyInvoicesPage', () => {
         expect(preview).toContain('IGST 18%')
         expect(preview).toContain('₹2,951.48')
         expect(button(/^Issue invoice/)!.disabled).toBe(false)
-        await setValue(q('#inv-place')!, '99')
-        expect(button(/^Issue invoice/)!.disabled).toBe(true)
-        expect(text()).toContain('state codes (01 to 38)')
     })
 
     it('issues with the exact payload, one key, and shows the server total after the single refetch', async () => {
@@ -503,6 +502,31 @@ describe('AgencyInvoicesPage GR shortcut, outstanding by client and CSV export',
         }
     })
 
+    it('dates a CSV row by its India calendar day, not the UTC day (MONEY-6)', async () => {
+        // 2026-11-09T20:00Z is 01:30 IST on 10 November.
+        h.listInvoices.mockResolvedValue([invoice({ created_at: '2026-11-09T20:00:00Z' })])
+        const createUrl = vi.fn((_blob: Blob) => 'blob:csv')
+        const urlApi = URL as unknown as Record<string, unknown>
+        urlApi.createObjectURL = createUrl
+        urlApi.revokeObjectURL = vi.fn()
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+        try {
+            await mountPage()
+            await click(button(/Export CSV/)!)
+            const blob = createUrl.mock.calls[0][0] as Blob
+            const csv = await new Promise<string>((resolve) => {
+                const reader = new FileReader()
+                reader.onload = () => resolve(String(reader.result))
+                reader.readAsText(blob)
+            })
+            expect(csv.trimEnd().split('\r\n')[1].split(',')[3]).toBe('2026-11-10')
+        } finally {
+            clickSpy.mockRestore()
+            delete urlApi.createObjectURL
+            delete urlApi.revokeObjectURL
+        }
+    })
+
     it('disables the CSV export when there are no invoices', async () => {
         h.listInvoices.mockResolvedValue([])
         await mountPage()
@@ -547,7 +571,7 @@ describe('AgencyInvoicesPage consignment link', () => {
         expect(q('[data-testid="gr-invoiced"]')?.textContent).toContain('INV/26-27/000007')
         expect(button(/Create invoice from consignment AGY/)).toBeUndefined()
         await click(button(/Open invoice INV\/26-27\/000007 for GR/)!)
-        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7')
+        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7', 'c-1')
     })
 
     it('a cancelled invoice frees the GR: the create button is back', async () => {
@@ -572,7 +596,7 @@ describe('AgencyInvoicesPage consignment link', () => {
         expect(h.toastError).not.toHaveBeenCalled()
         expect(q('[data-testid="gr-invoiced"]')).not.toBeNull()
         await click(q('[data-testid="open-existing-invoice"]') as HTMLButtonElement)
-        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7')
+        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-7', 'c-1')
         expect(q('[data-testid="invoice-form"]')).toBeNull()
     })
 
@@ -600,119 +624,186 @@ describe('AgencyInvoicesPage consignment link', () => {
         await mountPage()
         await startFromGr(GR_A)
         await setValue(q('#inv-client')!, 'c-2')
+        // MONEY-2: c-2 has no GSTIN, so its place of supply is typed.
+        await setValue(q('#inv-place')!, '07')
         await submit(q('[data-testid="invoice-form"]')!)
         expect(h.issueInvoice.mock.calls[0][0].consignmentId ?? null).toBeNull()
     })
 })
 
-describe('AgencyInvoicesPage accounting export', () => {
-    const OTHER = { id: 'c-2', client_name: 'Other Client', status: 'active' }
-    const downloads: { name: string; blob: Blob | null }[] = []
-    let blobs: Blob[] = []
-    const exportRoot = () => q('[data-testid="invoices-export"]')
-    const trigger = () => exportRoot()?.querySelector('button') as HTMLButtonElement
-    const readBlob = (blob: Blob) =>
-        new Promise<string>((resolve) => {
-            const reader = new FileReader()
-            reader.onload = () => resolve(String(reader.result))
-            reader.readAsText(blob)
-        })
+describe('AgencyInvoicesPage agency with no GSTIN (MONEY-3)', () => {
+    const UNREGISTERED = { ...GST_CONFIRMED, gstin: null }
+
+    it('offers only reverse charge in the GST dialog and says why', async () => {
+        h.getGstSettings.mockResolvedValue({ ...UNREGISTERED, treatment: 'rcm_5', confirmed: false, confirmedAt: null })
+        await mountPage()
+        await click(button(/Review GST treatment/)!)
+        const values = Array.from(document.querySelectorAll('input[name="gst-treatment"]')).map((r) => (r as HTMLInputElement).value)
+        expect(values).toEqual(['rcm_5'])
+        expect(q('[data-testid="gst-forward-needs-gstin"]')?.textContent).toContain('GSTIN')
+    })
+
+    it('pre-selects reverse charge when a forward treatment was confirmed without a GSTIN', async () => {
+        h.getGstSettings.mockResolvedValue(UNREGISTERED)
+        await mountPage()
+        await click(button(/New invoice/)!)
+        await click(button(/Change GST treatment/)!)
+        expect((q('input[name="gst-treatment"]:checked') as HTMLInputElement | null)?.value).toBe('rcm_5')
+    })
+
+    it('blocks Issue while the confirmed treatment charges GST and the agency has no GSTIN', async () => {
+        h.getGstSettings.mockResolvedValue(UNREGISTERED)
+        await mountPage()
+        await fillValidForm()
+        expect(button(/^Issue invoice/)!.disabled).toBe(true)
+        expect(text()).toContain('Your agency has no GSTIN')
+        await submit(q('[data-testid="invoice-form"]')!)
+        expect(h.issueInvoice).not.toHaveBeenCalled()
+    })
+
+    it('a registered agency still sees all three treatments', async () => {
+        h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, confirmed: false, confirmedAt: null })
+        await mountPage()
+        await click(button(/Review GST treatment/)!)
+        expect(document.querySelectorAll('input[name="gst-treatment"]').length).toBe(3)
+        expect(q('[data-testid="gst-forward-needs-gstin"]')).toBeNull()
+    })
+})
+
+describe('AgencyInvoicesPage printed invoice (MONEY-5)', () => {
+    const PRINTABLE = {
+        supplier_gstin: '27ABCDE1234F1Z5', recipient_gstin: '07ABCDE1234F1Z5', recipient_gstin_recorded: true,
+        created_at: '2026-11-09T20:00:00Z',
+    }
+    const header = () => q('[data-testid="invoice-print-header"]') as HTMLElement | null
 
     beforeEach(() => {
-        blobs = []
-        downloads.length = 0
-        Object.assign(URL, {
-            createObjectURL: vi.fn((blob: Blob) => {
-                blobs.push(blob)
-                return 'blob:test'
-            }),
-            revokeObjectURL: vi.fn(),
-        })
-        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-            downloads.push({ name: this.download, blob: blobs[blobs.length - 1] ?? null })
-        })
+        h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, address: '12 Ring Road, Pune 411001' })
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, billTo: '5 MG Road, Delhi 110001' })
+        h.listInvoices.mockResolvedValue([invoice(PRINTABLE)])
     })
 
-    afterEach(() => {
-        vi.restoreAllMocks()
-        const urlApi = URL as unknown as Record<string, unknown>
-        delete urlApi.createObjectURL
-        delete urlApi.revokeObjectURL
-    })
-
-    it('shows the export menu enabled next to Export CSV when invoices exist', async () => {
+    it('loads the detail with the client id so the bill-to address can be read', async () => {
         await mountPage()
-        expect(exportRoot()).not.toBeNull()
-        expect(trigger().disabled).toBe(false)
-        expect(trigger().textContent).toContain('Export for accounting')
-        expect(q('[data-testid="invoices-export-skipped"]')).toBeNull()
+        await openInvoice()
+        expect(h.getInvoiceDetail).toHaveBeenCalledWith('i-1', 'c-1')
     })
 
-    it('disables the menu with a reason when there are no invoices', async () => {
-        h.listInvoices.mockResolvedValue([])
+    it('shows the Tax Invoice title, IST invoice date, both parties and the place of supply by state name', async () => {
         await mountPage()
-        expect(trigger().disabled).toBe(true)
-        expect(q('[data-testid="invoices-export-reason"]')?.textContent).toBe('No invoices to export.')
+        await openInvoice()
+        const t = header()!.textContent || ''
+        expect(t).toContain('Tax Invoice')
+        expect(t).toContain('INV/26-27/000001')
+        // 2026-11-09T20:00Z is 10 November in India.
+        expect(t).toContain('10 Nov 2026')
+        expect(t).toContain('Test Transport Pvt Ltd')
+        expect(t).toContain('12 Ring Road, Pune 411001')
+        expect(t).toContain('27ABCDE1234F1Z5')
+        expect(t).toContain('27-Maharashtra')
+        expect(t).toContain('Sri Balaji Transport')
+        expect(t).toContain('5 MG Road, Delhi 110001')
+        expect(t).toContain('07ABCDE1234F1Z5')
+        expect(t).toContain('Place of supply')
+        expect(t).toContain('07-Delhi')
     })
 
-    it('disables the menu and counts cancelled invoices when none is exportable', async () => {
-        h.listInvoices.mockResolvedValue([invoice({ status: 'cancelled' })])
+    it('says plainly when an address is not recorded, and never invents one', async () => {
+        h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, address: null })
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, billTo: null })
         await mountPage()
-        expect(trigger().disabled).toBe(true)
-        expect(q('[data-testid="invoices-export-reason"]')?.textContent).toBe('No issued invoices to export.')
-        expect(q('[data-testid="invoices-export-skipped"]')?.textContent).toContain('1 cancelled')
+        await openInvoice()
+        const t = header()!.textContent || ''
+        expect((t.match(/Address not recorded/g) || []).length).toBe(2)
     })
 
-    it('leaves cancelled invoices out of the file and says how many were left out', async () => {
-        h.listClients.mockResolvedValue([CLIENT, OTHER])
+    it('an invoice issued with no agency GSTIN is not titled Tax Invoice', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ ...PRINTABLE, supplier_gstin: null })])
+        await mountPage()
+        await openInvoice()
+        const t = header()!.textContent || ''
+        expect(t).not.toContain('Tax Invoice')
+        expect(t).toContain('Invoice')
+        expect(t).toContain('Not registered for GST')
+    })
+
+    it('prints the supplier name and address stored at issue, not the agency settings of today', async () => {
         h.listInvoices.mockResolvedValue([
-            invoice({ id: 'i-1', client_id: 'c-1', invoice_number: 'INV/1' }),
-            invoice({ id: 'i-2', client_id: 'c-2', invoice_number: 'INV/2', status: 'cancelled', total_paise: 99900 }),
+            invoice({ ...PRINTABLE, supplier_legal_name: 'Old Name Roadlines', supplier_address: '1 Old Lane, Pune 411002' }),
         ])
         await mountPage()
-        expect(q('[data-testid="invoices-export-skipped"]')?.textContent).toContain('1 cancelled')
-        await click(trigger())
-        await click(q('[data-testid="invoices-export-generic"]') as HTMLButtonElement)
-        const csv = await readBlob(downloads[0].blob!)
-        expect(csv).toContain('invoice-i-1')
-        expect(csv).not.toContain('invoice-i-2')
+        await openInvoice()
+        const supplier = (q('[data-testid="invoice-supplier"]')!.textContent || '')
+        expect(supplier).toContain('Old Name Roadlines')
+        expect(supplier).toContain('1 Old Lane, Pune 411002')
+        expect(supplier).not.toContain('Test Transport Pvt Ltd')
+        expect(supplier).not.toContain('12 Ring Road')
     })
 
-    it('downloads a balanced Sales Tally XML with the client, income and IGST ledgers', async () => {
+    it('an invoice stored with no supplier address says so, even when the agency has one today', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ ...PRINTABLE, supplier_legal_name: 'Old Name Roadlines', supplier_address: null })])
         await mountPage()
-        await click(trigger())
-        await setValue(exportRoot()!.querySelector('input')!, 'Sri Balaji Transport')
-        await click(q('[data-testid="invoices-export-tally"]') as HTMLButtonElement)
-        expect(downloads).toHaveLength(1)
-        expect(downloads[0].name).toMatch(/^tally-vouchers-2026-11-10-to-2026-11-10\.xml$/)
-        const xml = await readBlob(downloads[0].blob!)
-        expect(xml).toContain('<SVCURRENTCOMPANY>Sri Balaji Transport</SVCURRENTCOMPANY>')
-        expect(xml).toContain('<VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>')
-        expect(xml).toContain('<LEDGERNAME>Freight income</LEDGERNAME>')
-        expect(xml).toContain('<LEDGERNAME>Output IGST</LEDGERNAME>')
-        expect(h.toastSuccess).toHaveBeenCalledWith(expect.stringContaining('.xml'))
+        await openInvoice()
+        const supplier = (q('[data-testid="invoice-supplier"]')!.textContent || '')
+        expect(supplier).toContain('Address not recorded')
+        expect(supplier).not.toContain('12 Ring Road')
     })
 
-    it('keeps the Tally format disabled until a company name is entered and downloads the Busy CSV without one', async () => {
+    it('an invoice issued before the name was stored prints the current agency settings', async () => {
         await mountPage()
-        await click(trigger())
-        expect((q('[data-testid="invoices-export-tally"]') as HTMLButtonElement).disabled).toBe(true)
-        await click(q('[data-testid="invoices-export-busy"]') as HTMLButtonElement)
-        expect(downloads).toHaveLength(1)
-        expect(downloads[0].name).toMatch(/^busy-vouchers-2026-11-10-to-2026-11-10\.csv$/)
-        const busy = await readBlob(downloads[0].blob!)
-        expect(busy.split('\r\n')[0]).toBe('Date,Voucher Type,Voucher No,Ledger Name,Debit,Credit,Narration')
-        expect(busy).toContain('Sales')
+        await openInvoice()
+        const supplier = (q('[data-testid="invoice-supplier"]')!.textContent || '')
+        expect(supplier).toContain('Test Transport Pvt Ltd')
+        expect(supplier).toContain('12 Ring Road, Pune 411001')
     })
 
-    it('reports a failed export to the user and downloads nothing', async () => {
-        h.listInvoices.mockResolvedValue([invoice({ total_paise: 118001 })])
+    it('adds a print-only footer for the authorised signatory (Rule 46(q))', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ ...PRINTABLE, supplier_legal_name: 'Old Name Roadlines', supplier_address: null })])
         await mountPage()
-        await click(trigger())
-        await setValue(exportRoot()!.querySelector('input')!, 'Co')
-        await click(q('[data-testid="invoices-export-generic"]') as HTMLButtonElement)
-        expect(downloads).toHaveLength(0)
-        expect(h.toastError).toHaveBeenCalledWith(expect.stringContaining('do not add up'))
+        await openInvoice()
+        const footer = q('[data-testid="invoice-signatory"]') as HTMLElement | null
+        expect(footer).not.toBeNull()
+        expect(footer!.className).toContain('hidden')
+        expect(footer!.className).toContain('print:block')
+        expect(footer!.textContent).toContain('For Old Name Roadlines')
+        expect(footer!.textContent).toContain('Authorised signatory')
+    })
+
+    it('the signatory footer names the current agency for an invoice issued before the name was stored', async () => {
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-signatory"]')!.textContent).toContain('For Test Transport Pvt Ltd')
+    })
+
+    it('keeps internal receipts, receipt totals and the payment form off the printout', async () => {
+        h.getInvoiceDetail.mockResolvedValue({
+            ...DETAIL,
+            billTo: null,
+            payments: [{ id: 'p-1', invoice_id: 'i-1', amount_paise: 5000, tds_paise: 0, method: 'upi', reference: 'UTR', received_on: '2026-11-11', created_at: '2026-11-11T00:00:00Z' }],
+        })
+        await mountPage()
+        await openInvoice()
+        expect(q('[data-testid="invoice-payments-section"]')!.className).toContain('print:hidden')
+        expect(q('[data-testid="invoice-receipt-totals"]')!.className).toContain('print:hidden')
+        expect(q('[data-testid="payment-form"]')!.className).toContain('print:hidden')
+    })
+})
+
+describe('AgencyInvoicesPage accounting export (MONEY-7)', () => {
+    // One Tally export only: the dedicated page numbers vouchers by invoice number and books TDS. The invoices page
+    // links there instead of building a second, different set of vouchers.
+    it('has no second accounting export menu on the invoices page', async () => {
+        await mountPage()
+        expect(q('[data-testid="invoices-export"]')).toBeNull()
+        expect(button(/Export for accounting/)).toBeUndefined()
+    })
+
+    it('links to the Tally and Busy export page next to Export CSV', async () => {
+        await mountPage()
+        const link = q('[data-testid="invoices-tally-link"]') as HTMLAnchorElement | null
+        expect(link).not.toBeNull()
+        expect(link!.getAttribute('href')).toBe('/agency/tally-export')
+        expect(link!.textContent).toContain('Tally and Busy export')
     })
 })
 
@@ -841,5 +932,71 @@ describe('AgencyInvoicesPage GST treatment (issue #71)', () => {
         expect(preview).toContain('₹2,501.25')
         expect(preview).not.toContain('IGST')
     })
-})
 
+    describe('MONEY-2: state codes follow the GSTINs', () => {
+        const UNREGISTERED = { id: 'c-9', client_name: 'Walk-in Client', status: 'active', client_gstin: null }
+
+        it('fills and locks the supplier state from the agency GSTIN and the place of supply from the client GSTIN', async () => {
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-1')
+            const supplier = q('#inv-supplier') as HTMLInputElement
+            const place = q('#inv-place') as HTMLInputElement
+            expect(supplier.value).toBe('27')
+            expect(supplier.readOnly).toBe(true)
+            expect(place.value).toBe('07')
+            expect(place.readOnly).toBe(true)
+            expect(q('[data-testid="inv-supplier-from-gstin"]')?.textContent).toContain('GSTIN')
+            expect(q('[data-testid="inv-place-from-gstin"]')?.textContent).toContain('GSTIN')
+        })
+
+        it('issues with the GSTIN states even when nothing was typed', async () => {
+            h.issueInvoice.mockResolvedValue({ ok: true, invoiceId: 'i-1', invoiceNumber: 'INV/26-27/000001', replay: false })
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-1')
+            await setValue(q('#line-desc-0')!, 'Freight Pune to Delhi')
+            await setValue(q('#line-rate-0')!, '1,000')
+            expect(q('[data-testid="invoice-preview"]')!.textContent).toContain('IGST 18%')
+            await click(button(/^Issue invoice/)!)
+            expect(h.issueInvoice).toHaveBeenCalledTimes(1)
+            const arg = h.issueInvoice.mock.calls[0][0]
+            expect(arg.supplierState).toBe('27')
+            expect(arg.placeOfSupplyState).toBe('07')
+        })
+
+        it('keeps the place of supply typed for an unregistered client and checks its format', async () => {
+            h.listClients.mockResolvedValue([CLIENT, UNREGISTERED])
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-9')
+            await setValue(q('#line-desc-0')!, 'Freight Pune to Delhi')
+            await setValue(q('#line-rate-0')!, '1,000')
+            const place = q('#inv-place') as HTMLInputElement
+            expect(place.readOnly).toBe(false)
+            await setValue(place, '99')
+            expect(button(/^Issue invoice/)!.disabled).toBe(true)
+            expect(text()).toContain('state codes (01 to 38)')
+            await setValue(place, '29')
+            expect(button(/^Issue invoice/)!.disabled).toBe(false)
+        })
+
+        it('keeps the supplier state typed when the agency has no GSTIN', async () => {
+            h.getGstSettings.mockResolvedValue({ ...GST_CONFIRMED, gstin: null, treatment: 'rcm_5' })
+            await mountPage()
+            await click(button(/New invoice/)!)
+            await setValue(q('#inv-client')!, 'c-1')
+            const supplier = q('#inv-supplier') as HTMLInputElement
+            expect(supplier.readOnly).toBe(false)
+            expect(supplier.value).toBe('')
+        })
+
+        it('shows the server refusal for a state that differs from the GSTIN', async () => {
+            h.issueInvoice.mockResolvedValue({ ok: false, error: 'place_of_supply_mismatch', message: 'The place of supply must be 07, the state in the client GSTIN.', problems: [] })
+            await mountPage()
+            await fillValidForm()
+            await click(button(/^Issue invoice/)!)
+            expect(text()).toContain('the state in the client GSTIN')
+        })
+    })
+})
