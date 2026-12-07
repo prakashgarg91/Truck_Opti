@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
     countUnsubscribed: vi.fn(),
+    countPendingOrders: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -18,6 +19,7 @@ vi.mock('../services/adminSupabaseApi', () => ({
         getSettings: h.getSettings,
         updateSettings: h.updateSettings,
         countApprovedAgenciesWithoutLiveSubscription: h.countUnsubscribed,
+        countPendingOrders: h.countPendingOrders,
     },
 }))
 
@@ -91,6 +93,7 @@ beforeEach(() => {
     h.getSettings.mockResolvedValue(FILLED)
     h.updateSettings.mockResolvedValue(undefined)
     h.countUnsubscribed.mockResolvedValue(3)
+    h.countPendingOrders.mockResolvedValue({ pending: 0, affected: 0 })
 })
 
 afterEach(async () => {
@@ -415,5 +418,62 @@ describe('AdminBillingSettingsPage', () => {
         await mountPage()
         await click(q('button[aria-label="Back to admin dashboard"]') as HTMLElement)
         expect(text()).toContain('ADMIN-HOME')
+    })
+})
+
+describe('AdminBillingSettingsPage pending orders (MONEY-17)', () => {
+    it('shows how many subscription orders are in checkout', async () => {
+        h.countPendingOrders.mockResolvedValue({ pending: 2, affected: null })
+        await mountPage()
+        expect(h.countPendingOrders).toHaveBeenCalledWith()
+        expect(q('[data-testid="billing-pending-orders"]')?.textContent).toContain('2 subscription orders are in checkout')
+    })
+
+    it('asks before saving a state change that would refuse pending orders, and saves only on Save anyway', async () => {
+        await mountPage()
+        h.countPendingOrders.mockResolvedValue({ pending: 3, affected: 2 })
+        await click(input('billing-gst-registered'))
+        await setValue(input('billing-state'), '29')
+        await submit()
+        expect(h.countPendingOrders).toHaveBeenLastCalledWith('29', false)
+        expect(h.updateSettings).not.toHaveBeenCalled()
+        const confirm = q('[data-testid="billing-pending-confirm"]')
+        expect(confirm?.getAttribute('role')).toBe('alertdialog')
+        expect(confirm?.textContent).toContain('2 orders')
+        expect(confirm?.textContent).toContain('refund')
+        await click(button(/^Cancel$/))
+        expect(q('[data-testid="billing-pending-confirm"]')).toBeNull()
+        expect(h.updateSettings).not.toHaveBeenCalled()
+        await submit()
+        await click(button(/^Save anyway$/))
+        expect(h.updateSettings).toHaveBeenCalledTimes(1)
+        expect(h.updateSettings.mock.calls[0][0]).toMatchObject({ stateCode: '29', gstRegistered: false })
+    })
+
+    it('saves straight away when no pending order would be refused', async () => {
+        await mountPage()
+        h.countPendingOrders.mockResolvedValue({ pending: 1, affected: 0 })
+        await click(input('billing-gst-registered'))
+        await submit()
+        expect(q('[data-testid="billing-pending-confirm"]')).toBeNull()
+        expect(h.updateSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not check pending orders when the state and registration are unchanged', async () => {
+        await mountPage()
+        h.countPendingOrders.mockClear()
+        await setValue(input('billing-address'), '2 MG Road, Pune')
+        await submit()
+        expect(h.countPendingOrders).not.toHaveBeenCalled()
+        expect(h.updateSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks before saving when the pending-order check fails', async () => {
+        await mountPage()
+        h.countPendingOrders.mockRejectedValue(new UserFacingError('Unable to check pending orders right now.'))
+        await click(input('billing-gst-registered'))
+        await submit()
+        expect(h.updateSettings).not.toHaveBeenCalled()
+        expect(q('[data-testid="billing-pending-confirm"]')?.textContent).toContain('could not be checked')
     })
 })

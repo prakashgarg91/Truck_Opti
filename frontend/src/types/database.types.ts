@@ -3212,6 +3212,9 @@ isOneToOne: true
                            },
 "shipment_tracking_link":
 { Args: { "p_shipment_id": string }; Returns: Json
+                           },
+"admin_billing_pending_orders":
+{ Args: { "p_gst_registered"?: boolean,"p_state_code"?: string }; Returns: Json
                            }
           }
           Enums: {
