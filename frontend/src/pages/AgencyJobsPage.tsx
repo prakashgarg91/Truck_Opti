@@ -201,6 +201,8 @@ export default function AgencyJobsPage() {
   const gate = useBillingGate()
   const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
   const [createLimitInfo, setCreateLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
+  // OPS-12: a plan refusal on Accept or Confirm Delivery shows the plan prompt above the board.
+  const [actionLimitInfo, setActionLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
 
   // Suggest trucks for all — one-shot dispatch proposal (autoPlan) for every
   // accepted job that still has no driver. A suggestion is only ever applied
@@ -633,7 +635,9 @@ export default function AgencyJobsPage() {
       toast.success('Job accepted!')
     } catch (e) {
       logger.error('Accept error:', e)
-      toast.error('Failed to accept job')
+      const limit = subscriptionInfoFromError(e)
+      if (limit) setActionLimitInfo(limit)
+      else toast.error(toUserFacingErrorMessage(e, 'Failed to accept job'))
     } finally {
       setProcessingJobId(null)
     }
@@ -677,7 +681,9 @@ export default function AgencyJobsPage() {
       toast.success('Job marked as delivered')
     } catch (e) {
       logger.error('Delivery error:', e)
-      toast.error('Failed to confirm delivery')
+      const limit = subscriptionInfoFromError(e)
+      if (limit) setActionLimitInfo(limit)
+      else toast.error(toUserFacingErrorMessage(e, 'Failed to confirm delivery'))
     } finally {
       setProcessingJobId(null)
     }
@@ -792,6 +798,10 @@ export default function AgencyJobsPage() {
           </button>
         ))}
       </div>
+
+      {actionLimitInfo && (
+        <SubscriptionLimitPrompt info={actionLimitInfo} onDismiss={() => setActionLimitInfo(null)} />
+      )}
 
       {/* Customer Authorizations — consent-gated job creation (TO-143-D1) */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">

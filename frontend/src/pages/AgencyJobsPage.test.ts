@@ -105,6 +105,7 @@ import AgencyJobsPage from './AgencyJobsPage'
 import { withGate, gateFor, sbError, SB003_ERROR } from '../components/billing/testGate'
 import type { BillingGate } from '../components/billing/BillingGate'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from '../services/agencyJobAssignCopy'
+import { UserFacingError } from '../utils/userFacingError'
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -425,6 +426,42 @@ describe('AgencyJobsPage', () => {
         expect(buttons(/^Accept$/)).toHaveLength(1)
         const accept = buttons(/^Accept$/)[0] as HTMLButtonElement
         expect(accept.disabled).toBe(false)
+    })
+
+    it('a refused Accept shows the server reason, not a generic failure (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(new UserFacingError('This job cannot move to that status from its current one.'))
+        h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
+        await mountPage()
+        await click(buttons(/^Accept$/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('This job cannot move to that status from its current one.')
+        expect(h.toastError).not.toHaveBeenCalledWith('Failed to accept job')
+    })
+
+    it('SB003 on Accept shows the dispatch-locked prompt instead of a toast (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(sbError(SB003_ERROR))
+        h.list.mockResolvedValue([row({ id: 'job-p', status: 'pending' })])
+        await mountPage()
+        await click(buttons(/^Accept$/)[0])
+        expect(text()).toContain('Dispatch is locked')
+        expect(h.toastError).not.toHaveBeenCalled()
+    })
+
+    it('a refused Confirm Delivery shows the server reason (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(new UserFacingError('This job cannot move to that status from its current one.'))
+        h.list.mockResolvedValue([row({ id: 'job-t', status: 'in_transit', driver_id: 'driver-1' })])
+        await mountPage()
+        await click(buttons(/Confirm Delivery/)[0])
+        expect(h.toastError).toHaveBeenCalledWith('This job cannot move to that status from its current one.')
+        expect(buttons(/Confirm Delivery/)).toHaveLength(1)
+    })
+
+    it('SB003 on Confirm Delivery shows the dispatch-locked prompt instead of a toast (OPS-12)', async () => {
+        h.updateStatus.mockRejectedValueOnce(sbError(SB003_ERROR))
+        h.list.mockResolvedValue([row({ id: 'job-t', status: 'in_transit', driver_id: 'driver-1' })])
+        await mountPage()
+        await click(buttons(/Confirm Delivery/)[0])
+        expect(text()).toContain('Dispatch is locked')
+        expect(h.toastError).not.toHaveBeenCalled()
     })
 
     it('job cards show the truck type label and the assigned driver name from the directory', async () => {
