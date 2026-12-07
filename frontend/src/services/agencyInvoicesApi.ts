@@ -567,11 +567,12 @@ export const agencyInvoicesApi = {
     /**
      * Delivered or receipt-confirmed GRs and the client each one bills to (its order's
      * agreement). Two flat reads joined by id here; GRs whose order cannot be read are left out.
+     * Both reads are paged (MONEY-19), so the backend's per-response row cap cannot drop older GRs.
      */
     async listInvoiceableGrs(): Promise<InvoiceableGr[]> {
         const [grs, orders] = await Promise.all([
-            readOrdered<GrRow>('agency_consignments', GR_COLUMNS, 'Failed to load GRs', 'created_at', false),
-            readOrdered<GrOrderClient>('agency_orders', GR_ORDER_COLUMNS, 'Failed to load GRs', 'created_at', false),
+            readAllPages<GrRow>('agency_consignments', GR_COLUMNS, 'Failed to load GRs', 'created_at', false),
+            readAllPages<GrOrderClient>('agency_orders', GR_ORDER_COLUMNS, 'Failed to load GRs', 'created_at', false),
         ])
         const clientByOrder = new Map(orders.map((o) => [o.id, o.agreement_id]))
         const out: InvoiceableGr[] = []
