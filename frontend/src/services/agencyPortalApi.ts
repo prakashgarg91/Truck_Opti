@@ -3,6 +3,7 @@ import { UserFacingError, portalDenialFromStatus, portalDenialMessage, reportFun
 import { ProfileAlreadyExistsError, isDuplicateProfileDbError } from '../utils/profileAlreadyExists'
 import { throwIfSubscriptionError } from '../lib/subscriptionGuard'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from './agencyJobAssignCopy'
+import { agencyTrackingApi } from './agencyTrackingApi'
 
 // ============= TYPES =============
 export interface AgencyJob {
@@ -542,6 +543,14 @@ export const agencyDashboardApi = {
     },
 }
 
+/** OPS-8: the latest driver offer of one agency job. */
+export interface JobOfferState {
+    driverId: string | null
+    /** pending, accepted, declined, expired, cancelled, pickup_arrived, in_transit, delivery_arrived, delivered */
+    status: string
+    expiresAt: string | null
+}
+
 // ============= JOBS API =============
 export const agencyJobsApi = {
     async list(): Promise<AgencyJob[]> {
@@ -605,6 +614,47 @@ export const agencyJobsApi = {
         )
     },
 
+    /**
+     * OPS-8: the latest driver offer of each job (waiting, accepted, declined, expired, cancelled, on the road),
+     * read through agency_job_offer_states. Keyed by job id. No trip code is returned. A refusal keeps its
+     * controlled text; anything else reads 'Failed to load driver offers'.
+     */
+    async getOfferStates(): Promise<Record<string, JobOfferState>> {
+        try {
+            const client = supabase as unknown as {
+                rpc: (name: string) => Promise<{ data: unknown; error: { message?: unknown } | null }>
+            }
+            const { data, error } = await client.rpc('agency_job_offer_states')
+            if (error) {
+                const message = error.message
+                if (typeof message === 'string' && PORTAL_COMMAND_EXCEPTION_MESSAGES.has(message)) {
+                    throw new UserFacingError(message)
+                }
+                reportFunctionFailure('agency_job_offer_states', error)
+                throw new UserFacingError('Failed to load driver offers')
+            }
+            const envelope = (Array.isArray(data) ? data[0] : data) as { ok?: unknown; offers?: unknown } | null
+            if (!envelope || envelope.ok !== true || !Array.isArray(envelope.offers)) {
+                reportFunctionFailure('agency_job_offer_states', new Error('unexpected offer states envelope'))
+                throw new UserFacingError('Failed to load driver offers')
+            }
+            const states: Record<string, JobOfferState> = {}
+            for (const raw of envelope.offers as Array<Record<string, unknown>>) {
+                if (!raw || typeof raw.job_id !== 'string' || typeof raw.status !== 'string') continue
+                states[raw.job_id] = {
+                    driverId: typeof raw.driver_id === 'string' ? raw.driver_id : null,
+                    status: raw.status,
+                    expiresAt: typeof raw.expires_at === 'string' ? raw.expires_at : null,
+                }
+            }
+            return states
+        } catch (e) {
+            if (e instanceof UserFacingError) throw e
+            reportFunctionFailure('agency_job_offer_states', e)
+            throw new UserFacingError('Failed to load driver offers')
+        }
+    },
+
     async getAssignableDrivers(): Promise<AgencyDriverAssignmentRow[]> {
         try {
             // Read through the database (agency scoped, SECURITY DEFINER). The former
@@ -632,28 +682,26 @@ export const agencyJobsApi = {
         }
     },
 
+    /**
+     * OPS-4: the latest position the driver shared for this job, read from the tracking pings through
+     * agency_trip_live (the edge function's old 'latest-driver-location' action answers 410). Null while
+     * the driver has not shared a location yet; a refusal or failure throws a plain message.
+     */
     async getDriverLatestLocation(jobId: string): Promise<{ lat: number | null; lng: number | null; updated_at: string; speed_kmh: number | null } | null> {
+        let live: Awaited<ReturnType<typeof agencyTrackingApi.getTripLive>>
         try {
-            const { data, error } = await supabase.functions.invoke<{
-                location: { lat: number | null; lng: number | null; updated_at: string; speed_kmh: number | null } | null
-            }>('agency-portal-jobs', {
-                method: 'POST',
-                body: { action: 'latest-driver-location', jobId },
-            })
-
-            if (error) {
-                reportFunctionFailure('agency-portal-jobs', error)
-                throw new UserFacingError(resolveFunctionUserMessage(error, 'Failed to load driver location'))
-            }
-
-            return data?.location ?? null
+            live = await agencyTrackingApi.getTripLive(jobId)
         } catch (e) {
-            if (e instanceof UserFacingError) {
-                throw e
-            }
-
-            reportFunctionFailure('agency-portal-jobs', e)
+            reportFunctionFailure('agency_trip_live', e)
             throw new UserFacingError('Failed to load driver location')
+        }
+        if (!live.ok) throw new UserFacingError(live.message)
+        if (!live.lastPing) return null
+        return {
+            lat: live.lastPing.lat,
+            lng: live.lastPing.lng,
+            updated_at: live.lastPing.recordedAt,
+            speed_kmh: live.lastPing.speedKmph,
         }
     },
 }

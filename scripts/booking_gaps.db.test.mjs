@@ -624,6 +624,26 @@ async function main() {
     await expectRaises(asAnon(`SELECT * FROM public.agency_consented_shipments()`), 'permission denied')
   })
 
+  await testCase('A8. OPS-6: a shipment with this agency\'s job and the agency\'s own load-plan loads are not listed', async () => {
+    const jobbed = await seedShipment(customer, 'A8job')
+    const code = (await shareCode(alpha.ownerId)).code
+    await authByCode(customer, jobbed, code)
+    await authByCode(customer, jobbed, (await shareCode(beta.ownerId)).code)
+    expect((await consented(alpha.ownerId)).some((r) => r.shipment_id === jobbed), 'consent missing before the job')
+    await su(
+      `INSERT INTO public.agency_jobs (agency_id, shipment_id, fare, status) VALUES ($1, $2, 1500, 'pending')`,
+      [alpha.agencyId, jobbed]
+    )
+    expect(!(await consented(alpha.ownerId)).some((r) => r.shipment_id === jobbed), 'shipment with a job still listed')
+    expect((await consented(beta.ownerId)).some((r) => r.shipment_id === jobbed), 'another agency lost its open consent')
+    const own = await seedShipment(customer, 'A8own')
+    await su(
+      `INSERT INTO public.shipment_agency_consents (shipment_id, agency_id, granted_by, granted_via) VALUES ($1, $2, $3, 'agency_own_load')`,
+      [own, alpha.agencyId, alpha.ownerId]
+    )
+    expect(!(await consented(alpha.ownerId)).some((r) => r.shipment_id === own), 'own load-plan load listed')
+  })
+
   // @@MORE@@
 
   const passed = results.filter((r) => r.pass).length
