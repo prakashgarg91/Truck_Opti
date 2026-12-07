@@ -14,6 +14,7 @@ import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt, useBillingGate } from '../components/billing/BillingGate'
 import { agencyJobsApi } from '../services/agencyPortalApi'
+import type { JobOfferState } from '../services/agencyPortalApi'
 import { JOB_ALREADY_ASSIGNED_MESSAGE } from '../services/agencyJobAssignCopy'
 // TO-143-D1 alias trap: agencyJobsApi is exported by BOTH agencyPortalApi.ts
 // (Edge function client, above) and agencySupabaseApi.ts (direct RLS client).
@@ -158,6 +159,19 @@ interface SuggestAllData {
   readonly unassigned: readonly UnassignedJobRow[]
 }
 
+/** OPS-8: one plain line about the assigned driver's offer, or null when there is nothing to say. */
+function offerStatusLine(offer: JobOfferState | undefined, now: number): { text: string; tone: 'wait' | 'ok' | 'warn' } | null {
+  if (!offer) return null
+  if (offer.status === 'pending') {
+    const expires = offer.expiresAt ? Date.parse(offer.expiresAt) : Number.NaN
+    if (!Number.isNaN(expires) && expires <= now) return { text: 'The driver did not answer in time', tone: 'warn' }
+    return { text: 'Waiting for the driver to accept', tone: 'wait' }
+  }
+  if (offer.status === 'expired') return { text: 'The driver did not answer in time', tone: 'warn' }
+  if (offer.status === 'accepted') return { text: 'Driver accepted', tone: 'ok' }
+  return null
+}
+
 export default function AgencyJobsPage() {
   // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
   useTruckCatalog()
@@ -173,6 +187,9 @@ export default function AgencyJobsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [processingJobId, setProcessingJobId] = useState<string | null>(null)
+  // OPS-8: the latest driver offer of each job, and the job whose Cancel is waiting for a confirm.
+  const [offerStates, setOfferStates] = useState<Record<string, JobOfferState>>({})
+  const [cancelConfirmJobId, setCancelConfirmJobId] = useState<string | null>(null)
 
   // Assign Driver Modal State
   const [showAssignModal, setShowAssignModal] = useState(false)
@@ -183,6 +200,7 @@ export default function AgencyJobsPage() {
   const [driversError, setDriversError] = useState(false)
   const gate = useBillingGate()
   const [limitInfo, setLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
+  const [createLimitInfo, setCreateLimitInfo] = useState<SubscriptionErrorInfo | null>(null)
 
   // Suggest trucks for all — one-shot dispatch proposal (autoPlan) for every
   // accepted job that still has no driver. A suggestion is only ever applied
@@ -201,6 +219,7 @@ export default function AgencyJobsPage() {
   const [showTrackModal, setShowTrackModal] = useState(false)
   const [trackingJob, setTrackingJob] = useState<AgencyJob | null>(null)
   const [driverLocation, setDriverLocation] = useState<DriverLocation | null>(null)
+  const [locationError, setLocationError] = useState<string | null>(null)
   // Dialogs return focus to the control that opened them.
   const lastOutsideFocus = useRef<HTMLElement | null>(null)
   const assignDialogRef = useRef<HTMLDivElement | null>(null)
@@ -257,6 +276,7 @@ export default function AgencyJobsPage() {
     }
 
     setCreatingJobFor(authorization.shipment_id)
+    setCreateLimitInfo(null)
     try {
       const result = await agencyJobsDirectApi.createJob(authorization.shipment_id, fare)
       if (result.alreadyExists) {
@@ -266,14 +286,31 @@ export default function AgencyJobsPage() {
         fetchAgency()
       }
       setJobFares(prev => ({ ...prev, [authorization.shipment_id]: '' }))
+      // OPS-6: a shipment that has a job leaves the Authorized Shipments list.
+      void fetchAuthorizations()
     } catch (e) {
       logger.error('[AgencyJobsPage] createJob failed:', e)
-      const message = e instanceof Error && e.message ? e.message : 'Failed to create job'
-      toast.error(message)
+      const limit = subscriptionInfoFromError(e)
+      if (limit) {
+        setCreateLimitInfo(limit)
+      } else {
+        const message = e instanceof Error && e.message ? e.message : 'Failed to create job'
+        toast.error(message)
+      }
     } finally {
       setCreatingJobFor(null)
     }
   }
+
+  // OPS-8: the offer status is extra detail; a failed read leaves the cards as they were.
+  const loadOfferStates = useCallback(async () => {
+    try {
+      setOfferStates(await agencyJobsApi.getOfferStates())
+    } catch (e) {
+      logger.error('[AgencyJobsPage] loadOfferStates failed:', e)
+      setOfferStates({})
+    }
+  }, [])
 
   // Resolves with the mapped job board, or null when it could not be loaded.
   const fetchAgency = useCallback(async (): Promise<AgencyJob[] | null> => {
@@ -317,6 +354,7 @@ export default function AgencyJobsPage() {
         }
       })
       setJobs(mapped)
+      void loadOfferStates()
       return mapped
     } catch (e) {
       logger.error('[AgencyJobsPage] fetchAgency failed:', e)
@@ -326,7 +364,7 @@ export default function AgencyJobsPage() {
     } finally {
       setLoading(false)
     }
-  }, [user?.id])
+  }, [user?.id, loadOfferStates])
 
   useEffect(() => { fetchAgency() }, [fetchAgency])
 
@@ -615,6 +653,22 @@ export default function AgencyJobsPage() {
     }
   }
 
+  // OPS-8: cancel an accepted job after the dispatcher confirms; the server withdraws the driver's offer.
+  const handleCancelJob = async (job: AgencyJob) => {
+    setProcessingJobId(job.id)
+    try {
+      await agencyJobsApi.updateStatus(job.id, 'cancelled')
+      setCancelConfirmJobId(null)
+      toast.success('Job cancelled')
+      fetchAgency()
+    } catch (e) {
+      logger.error('Cancel job error:', e)
+      toast.error(toUserFacingErrorMessage(e, 'Failed to cancel job'))
+    } finally {
+      setProcessingJobId(null)
+    }
+  }
+
   const confirmDelivery = async (job: AgencyJob) => {
     setProcessingJobId(job.id)
     try {
@@ -629,19 +683,16 @@ export default function AgencyJobsPage() {
     }
   }
 
-  // Track Live functions
-  const openTrackModal = async (job: AgencyJob) => {
+  // Track Live functions. OPS-4: the polling effect below makes the first read, so opening the dialog does not
+  // fetch a second time; a failed read shows its reason in the dialog instead of an endless wait.
+  const openTrackModal = (job: AgencyJob) => {
+    setDriverLocation(null)
+    setLocationError(null)
     setTrackingJob(job)
     setShowTrackModal(true)
-
-    // Fetch initial location
-    if (job.driver_id) {
-      const loc = await agencyJobsApi.getDriverLatestLocation(job.id)
-      setDriverLocation(loc)
-    }
   }
 
-  // Poll trusted backend for driver location updates while the modal is open.
+  // Poll the latest tracking ping (agency_trip_live) while the modal is open.
   useEffect(() => {
     if (!showTrackModal || !trackingJob?.id) return
 
@@ -653,9 +704,11 @@ export default function AgencyJobsPage() {
 
         if (isActive) {
           setDriverLocation(nextLocation as DriverLocation | null)
+          setLocationError(null)
         }
       } catch (error) {
         logger.error('[AgencyJobsPage] loadLatestLocation', error)
+        if (isActive) setLocationError(toUserFacingErrorMessage(error, 'Failed to load driver location'))
       }
     }
 
@@ -746,6 +799,11 @@ export default function AgencyJobsPage() {
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Shipments the customer authorized you to dispatch. Set your fare and create the job.
         </p>
+        {createLimitInfo && (
+          <div className="mt-3">
+            <SubscriptionLimitPrompt info={createLimitInfo} onDismiss={() => setCreateLimitInfo(null)} />
+          </div>
+        )}
         {authorizationsFailed ? (
           <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-3">
             Failed to load authorizations. Refresh the page to retry.
@@ -912,6 +970,9 @@ export default function AgencyJobsPage() {
             )}
 
             {/* Accepted Actions - Assign Driver */}
+            {job.status === 'accepted' && !job.driver_id && offerStates[job.id]?.status === 'declined' && (
+              <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">The last driver declined. Assign another driver.</p>
+            )}
             {job.status === 'accepted' && !job.driver_id && (
               <button
                 onClick={() => openAssignModal(job)}
@@ -933,6 +994,65 @@ export default function AgencyJobsPage() {
                 </span>
               </div>
             )}
+
+            {/* OPS-8: whether the driver accepted, and Change driver / Cancel job */}
+            {job.status === 'accepted' && job.driver_id && (() => {
+              const offer = offerStates[job.id]
+              const own = offer && offer.driverId === job.driver_id ? offer : undefined
+              const line = offerStatusLine(own, Date.now())
+              const canChange = !own || own.status === 'pending' || own.status === 'expired'
+              return (
+                <>
+                  {line && (
+                    <p className={`mt-2 text-xs ${line.tone === 'ok' ? 'text-green-700 dark:text-green-400' : line.tone === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'}`}>
+                      {line.text}
+                    </p>
+                  )}
+                  {cancelConfirmJobId === job.id ? (
+                    <div className="mt-2 p-2 rounded-lg border border-red-200 dark:border-red-800 text-xs">
+                      <p className="text-slate-700 dark:text-slate-300">Cancel this job? The driver's trip offer is withdrawn.</p>
+                      <div className="flex gap-2 mt-2">
+                        <button
+                          onClick={() => handleCancelJob(job)}
+                          disabled={processingJobId === job.id || !gate.canDispatch}
+                          className={`flex-1 min-h-[44px] py-2 bg-red-600 text-white rounded-xl font-semibold disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          Yes, cancel job
+                        </button>
+                        <button
+                          onClick={() => setCancelConfirmJobId(null)}
+                          disabled={processingJobId === job.id}
+                          className={`flex-1 min-h-[44px] py-2 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl font-semibold disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          Keep job
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2 mt-2">
+                      {canChange && (
+                        <button
+                          onClick={() => openAssignModal(job)}
+                          disabled={!gate.canDispatch}
+                          title={gate.dispatchTitle}
+                          className={`flex-1 min-h-[44px] py-2 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          Change driver
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setCancelConfirmJobId(job.id)}
+                        disabled={!gate.canDispatch || processingJobId === job.id}
+                        title={gate.dispatchTitle}
+                        className={`flex-1 min-h-[44px] py-2 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                      >
+                        Cancel job
+                      </button>
+                    </div>
+                  )}
+                </>
+              )
+            })()}
 
             {/* In Transit Actions - Track Live + Confirm Delivery */}
             {job.status === 'in_transit' && (
@@ -1288,6 +1408,14 @@ export default function AgencyJobsPage() {
                   zoom={14}
                   height="100%"
                 />
+              ) : locationError ? (
+                <div className="h-full flex items-center justify-center">
+                  <div role="alert" className="text-center px-4">
+                    <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-2" aria-hidden="true" />
+                    <p className="text-sm text-slate-600 dark:text-slate-300">{locationError}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">We will try again in a few seconds.</p>
+                  </div>
+                </div>
               ) : (
                 <div className="h-full flex items-center justify-center">
                   <div className="text-center">
