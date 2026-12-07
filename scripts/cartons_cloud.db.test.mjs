@@ -126,10 +126,28 @@ const addCarton = (userId, name, weight = 8.5) =>
     [name, weight]
   )
 
+// A hosted DB may still carry the open policies from 20260212000000_production_setup.sql (or
+// others added by hand). They are created here right before the cartons migration runs, so the
+// battery proves that migration removes every older policy on public.cartons.
+const CARTONS_MIGRATION = '20261212010000_cartons_owner_rows.sql'
+const STALE_OPEN_POLICIES = `
+  DROP POLICY IF EXISTS "Public read access for cartons" ON public.cartons;
+  CREATE POLICY "Public read access for cartons" ON public.cartons FOR SELECT USING (true);
+  DROP POLICY IF EXISTS "Authenticated users can insert cartons" ON public.cartons;
+  CREATE POLICY "Authenticated users can insert cartons" ON public.cartons FOR INSERT TO authenticated WITH CHECK (true);
+  DROP POLICY IF EXISTS "Authenticated users can update cartons" ON public.cartons;
+  CREATE POLICY "Authenticated users can update cartons" ON public.cartons FOR UPDATE TO authenticated USING (true);
+  DROP POLICY IF EXISTS "Authenticated users can delete cartons" ON public.cartons;
+  CREATE POLICY "Authenticated users can delete cartons" ON public.cartons FOR DELETE TO authenticated USING (true);
+  CREATE POLICY "hand made open cartons policy" ON public.cartons FOR ALL TO authenticated USING (true) WITH CHECK (true);
+`
+const EXPECTED_POLICIES = ['cartons_delete_own', 'cartons_insert_own', 'cartons_read_reference_or_own', 'cartons_update_own']
+
 async function main() {
   await db.exec(BOOTSTRAP)
   const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
   for (const file of files) {
+    if (file === CARTONS_MIGRATION) await db.exec(STALE_OPEN_POLICIES)
     try {
       await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))
     } catch (error) {
@@ -208,6 +226,26 @@ async function main() {
       'cartons_positive_size_check'
     )
     await expectRaises(addCarton(customer, '   '), 'cartons_name_check')
+  })
+
+  await testCase('C6. older open policies on cartons are gone: only the owner policies remain', async () => {
+    const names = (
+      await su(`SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'cartons' ORDER BY policyname`)
+    ).rows.map((r) => r.policyname)
+    expect(JSON.stringify(names) === JSON.stringify(EXPECTED_POLICIES), `policies: ${names.join(', ')}`)
+    const id = (await addCarton(customer, 'C6 Box')).rows[0].id
+    const seen = await asUser(stranger, `SELECT id FROM public.cartons WHERE id = $1`, [id])
+    expect(seen.rows.length === 0, 'stranger reads it')
+    const upd = await asUser(stranger, `UPDATE public.cartons SET name = 'hacked' WHERE id = $1 RETURNING id`, [id])
+    expect(upd.rows.length === 0, 'stranger updated it')
+    const del = await asUser(stranger, `DELETE FROM public.cartons WHERE id = $1 RETURNING id`, [id])
+    expect(del.rows.length === 0, 'stranger deleted it')
+    await expectRaises(
+      asUser(stranger, `INSERT INTO public.cartons (name, length, width, height, weight, created_by) VALUES ('C6 forged', 1, 1, 1, 1, $1)`, [
+        customer,
+      ]),
+      'row-level security'
+    )
   })
 
   const failed = results.filter((r) => !r.pass)

@@ -4,6 +4,7 @@
 -- 20260307000000_fix_rls_ownership.sql), so the Carton Types page kept a user's own cartons in
 -- the browser only. This migration lets a signed-in user keep their own carton types here:
 --   * created_by: the owner; NULL marks a built-in reference carton. Existing rows stay NULL.
+--   * every older policy on cartons is dropped first (hosted DBs may still have open ones).
 --   * read: everyone reads the reference cartons; a signed-in user also reads their own.
 --   * write: a signed-in user inserts, updates and deletes only their own rows, and cannot
 --     create a reference row, hand a row to someone else, or touch a reference row.
@@ -29,25 +30,34 @@ END $$;
 
 ALTER TABLE public.cartons ENABLE ROW LEVEL SECURITY;
 
--- Replace the read-everything policy with: reference rows for everyone, own rows for the owner.
-DROP POLICY IF EXISTS "Anyone can read cartons" ON public.cartons;
-DROP POLICY IF EXISTS "cartons_read_reference_or_own" ON public.cartons;
+-- Drop every older policy on cartons. Besides "Anyone can read cartons", a hosted DB may still
+-- carry the open read/write policies from 20260212000000_production_setup.sql or ones added by
+-- hand; any of them would OR in and let users read or edit each other's rows.
+DO $$
+DECLARE
+  pol record;
+BEGIN
+  FOR pol IN
+    SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'cartons'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.cartons', pol.policyname);
+  END LOOP;
+END $$;
+
+-- Reference rows for everyone, own rows for the owner.
 CREATE POLICY "cartons_read_reference_or_own" ON public.cartons
   FOR SELECT TO anon, authenticated
   USING (created_by IS NULL OR created_by = auth.uid());
 
-DROP POLICY IF EXISTS "cartons_insert_own" ON public.cartons;
 CREATE POLICY "cartons_insert_own" ON public.cartons
   FOR INSERT TO authenticated
   WITH CHECK (created_by IS NOT NULL AND created_by = auth.uid());
 
-DROP POLICY IF EXISTS "cartons_update_own" ON public.cartons;
 CREATE POLICY "cartons_update_own" ON public.cartons
   FOR UPDATE TO authenticated
   USING (created_by IS NOT NULL AND created_by = auth.uid())
   WITH CHECK (created_by IS NOT NULL AND created_by = auth.uid());
 
-DROP POLICY IF EXISTS "cartons_delete_own" ON public.cartons;
 CREATE POLICY "cartons_delete_own" ON public.cartons
   FOR DELETE TO authenticated
   USING (created_by IS NOT NULL AND created_by = auth.uid());
