@@ -747,7 +747,7 @@ export const driverTripsApi = {
         id, shipment_id, status,
         photo_loading_url, photo_delivery_url,
         pickup_arrived_at, journey_started_at, delivery_arrived_at, delivered_at,
-        shipments(shipment_id, origin, destination, total_weight, estimated_cost, estimated_value, truck_id, customer_id)
+        shipments(shipment_id, origin, via_stops, destination, total_weight, estimated_cost, estimated_value, truck_id, customer_id)
       `)
             .eq('id', jobId)
             .eq('driver_id', driverId)

@@ -31,13 +31,14 @@ vi.mock('../services/agencyLoadPlansApi', () => ({
     agencyLoadPlansApi: { listTrucks: h.listTrucks },
 }))
 
+import { MemoryRouter } from 'react-router-dom'
 import RoutesPage from './RoutesPage'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const TRUCK_A = {
     id: 'truck-a',
-    vehicle_type: 'Tata 407',
+    vehicle_type: 'tata_407',
     rc_number: 'MH12AB1234',
     payload_kg: 3000,
     is_available: true,
@@ -76,7 +77,7 @@ async function mountPage(): Promise<HTMLElement> {
     document.body.appendChild(container)
     root = createRoot(container)
     await act(async () => {
-        root!.render(createElement(RoutesPage))
+        root!.render(createElement(MemoryRouter, null, createElement(RoutesPage)))
         await new Promise((r) => setTimeout(r, 0))
     })
     await flush()
@@ -171,7 +172,7 @@ describe('RoutesPage split across trucks', () => {
         await turnOnSplit(['2500', '1500'])
 
         expect(h.listTrucks).toHaveBeenCalledTimes(1)
-        expect(text()).toContain('MH12AB1234 (Tata 407)')
+        expect(text()).toContain('MH12AB1234 (tata_407)')
         // The truck with no payload is listed but not picked.
         expect(checkboxByLabel(/HR26EF9012/)?.checked).toBe(false)
         expect(checkboxByLabel(/MH12AB1234/)?.checked).toBe(true)
@@ -181,7 +182,7 @@ describe('RoutesPage split across trucks', () => {
 
         const blocks = truckBlocks()
         expect(blocks).toHaveLength(2)
-        expect(blocks[0].textContent).toContain('MH12AB1234 (Tata 407)')
+        expect(blocks[0].textContent).toContain('MH12AB1234 (tata_407)')
         expect(blocks[0].textContent).toContain('Load: 2,500 kg of 3,000 kg')
         expect(blocks[0].querySelector('ol')?.textContent).toBe('Pune')
         expect(blocks[1].textContent).toContain('DL01CD5678 (Eicher 14ft)')
@@ -194,15 +195,22 @@ describe('RoutesPage split across trucks', () => {
         expect(h.checkLimit).toHaveBeenCalledTimes(2)
         expect(h.create).toHaveBeenCalledTimes(2)
         const [first, second] = h.create.mock.calls.map((c) => c[0])
-        expect(first.name).toBe('Weekly run - MH12AB1234 (Tata 407)')
+        expect(first.name).toBe('Weekly run - MH12AB1234 (tata_407)')
         expect(first.destinations).toEqual(['Pune'])
         expect(first.start_location).toBe('Mumbai')
-        expect(first.fuel_cost).toBeCloseTo(first.total_distance * 12, 9)
-        expect(first.toll_cost).toBeCloseTo(first.total_distance * 1.5, 9)
-        expect(first.total_cost).toBeCloseTo(first.fuel_cost + first.toll_cost, 9)
+        // BOOK-28: priced from the rate card of the truck's type (Tata 407: Rs 18/km), tolls and fuel not split out.
+        expect(first.vehicle_type).toBe('tata_407')
+        expect(first.cost_rate_per_km).toBe(18)
+        expect(first.total_cost).toBe(Math.round(first.total_distance * 18))
+        expect(first.fuel_cost).toBeNull()
+        expect(first.toll_cost).toBeNull()
         expect(first.created_by).toBe('user-1')
         expect(second.name).toBe('Weekly run - DL01CD5678 (Eicher 14ft)')
         expect(second.destinations).toEqual(['Delhi'])
+        // A truck whose type is not a catalog code has no rate card: the route is saved unpriced, never at a made-up rate.
+        expect(second.total_cost).toBeNull()
+        expect(second.vehicle_type).toBeNull()
+        expect(second.cost_rate_per_km).toBeNull()
         // The modal closes after saving.
         expect(truckBlocks()).toHaveLength(0)
     })

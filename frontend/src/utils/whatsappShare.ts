@@ -48,6 +48,16 @@ View details: ${APP_URL}/packing`
   openWhatsApp(text)
 }
 
+/** Cost lines for a shared route. BOOK-28: a figure that was not estimated (null) is left out, never shown as 0. */
+function routeCostLines(route: Route): string {
+  const line = (label: string, value: number | string | null | undefined) => {
+    const n = Number(value)
+    return value === null || value === undefined || !Number.isFinite(n) ? [] : [`${label}: ₹${Math.round(n)}`]
+  }
+  const lines = [...line('💰 Est. Cost', route.total_cost), ...line('🛣️ Toll', route.toll_cost), ...line('⛽ Fuel', route.fuel_cost)]
+  return lines.length > 0 ? lines.join('\n') : '💰 Cost: not priced'
+}
+
 /**
  * Share route details via WhatsApp
  */
@@ -58,9 +68,7 @@ export function shareRouteDetails(route: Route): void {
 📍 ${route.start_location} → ${destinations}
 📏 Distance: ${Math.round(route.total_distance)} km
 ⏱️ Est. Time: ${Math.floor(route.total_time / 60)}h ${Math.round(route.total_time % 60)}m
-💰 Total Cost: ₹${Math.round(route.total_cost)}
-🛣️ Toll: ₹${Math.round(route.toll_cost)}
-⛽ Fuel: ₹${Math.round(route.fuel_cost)}
+${routeCostLines(route)}
 
 View on map: ${APP_URL}/routes`
 

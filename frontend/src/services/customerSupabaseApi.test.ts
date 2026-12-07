@@ -736,6 +736,15 @@ describe('customerSupabaseApi', () => {
         })
     })
 
+    describe('driverTripsApi.getTripByIdForDriver', () => {
+        it('reads the shipment stops on the way with the trip (BOOK-28)', async () => {
+            await driverTripsApi.getTripByIdForDriver('job_1', 'driver_1')
+            expect(fromMock).toHaveBeenCalledWith('job_offers')
+            const select = String(selectMock.mock.calls[0][0])
+            expect(select).toMatch(/shipments\([^)]*\bvia_stops\b[^)]*\)/)
+        })
+    })
+
     describe('driverTripsApi.getAll', () => {
         it('returns empty array when no trips exist', async () => {
             const result = await driverTripsApi.getAll('driver_1')

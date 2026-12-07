@@ -270,10 +270,16 @@ export interface Route {
   destinations: string[]
   total_distance: number
   total_time: number
-  total_cost: number
-  toll_cost: number
-  fuel_cost: number
+  /** BOOK-28: rate-card estimate in rupees; null when no rate applied. */
+  total_cost: number | null
+  /** Not estimated for routes priced from the rate card (null); older routes kept their figures. */
+  toll_cost: number | null
+  fuel_cost: number | null
   status: 'planned' | 'active' | 'completed'
+  /** Catalog truck code the route was priced for (20261212091000). */
+  vehicle_type?: string | null
+  /** Rate-card rupees per km the cost used. */
+  cost_rate_per_km?: number | null
   created_by?: string
   created_at?: string
   updated_at?: string

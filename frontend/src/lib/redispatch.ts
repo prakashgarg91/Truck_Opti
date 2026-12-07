@@ -3,8 +3,13 @@
  * outcome of a booking's dispatch honestly.
  */
 
+/** How far a dispatch round looked (20261212090000, gap audit BOOK-23): nearest drivers first, wider each round. */
+export type DispatchReach = '50km' | '150km' | 'state' | 'all'
+
+const REACHES: readonly DispatchReach[] = ['50km', '150km', 'state', 'all']
+
 export type RedispatchResult =
-  | { ok: true; notified: number }
+  | { ok: true; notified: number; reach?: DispatchReach }
   | { ok: false; error: 'too_soon'; retryAfterSeconds: number }
   | { ok: false; error: 'has_driver' | 'not_open' | 'no_vehicle_type' | 'too_many_rounds' | 'unavailable' }
 
@@ -15,7 +20,9 @@ export function parseRedispatchReply(data: unknown): RedispatchResult {
   if (!isObj(reply)) return { ok: false, error: 'unavailable' }
   if (reply.ok === true) {
     const n = reply.notified
-    return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? { ok: true, notified: n } : { ok: false, error: 'unavailable' }
+    if (!(typeof n === 'number' && Number.isInteger(n) && n >= 0)) return { ok: false, error: 'unavailable' }
+    const reach = REACHES.find((r) => r === reply.reach)
+    return reach ? { ok: true, notified: n, reach } : { ok: true, notified: n }
   }
   switch (reply.error) {
     case 'too_soon': {
@@ -34,10 +41,17 @@ export function parseRedispatchReply(data: unknown): RedispatchResult {
 
 const drivers = (n: number) => `${n} driver${n === 1 ? '' : 's'}`
 
+const REACH_TEXT: Record<DispatchReach, string> = {
+  '50km': ' within 50 km of the pickup',
+  '150km': ' within 150 km of the pickup',
+  state: " in the pickup's state",
+  all: '',
+}
+
 export function redispatchMessage(result: RedispatchResult): { tone: 'success' | 'error'; text: string } {
   if (result.ok) {
     return result.notified > 0
-      ? { tone: 'success', text: `Sent to ${drivers(result.notified)}.` }
+      ? { tone: 'success', text: `Sent to ${drivers(result.notified)}${result.reach ? REACH_TEXT[result.reach] : ''}.` }
       : { tone: 'error', text: 'No driver with this truck type is free right now. Try again in a few minutes.' }
   }
   switch (result.error) {

@@ -444,13 +444,13 @@ isOneToOne: false
                   ]
                 },"routes": {
                   Row: {
-                    "created_at": string | null,"created_by": string | null,"destinations": (string)[],"fuel_cost": number | null,"id": string,"name": string,"start_location": string,"status": string,"toll_cost": number | null,"total_cost": number | null,"total_distance": number | null,"total_time": number | null,"updated_at": string | null
+                    "cost_rate_per_km": number | null,"created_at": string | null,"created_by": string | null,"destinations": (string)[],"fuel_cost": number | null,"id": string,"name": string,"start_location": string,"status": string,"toll_cost": number | null,"total_cost": number | null,"total_distance": number | null,"total_time": number | null,"updated_at": string | null,"vehicle_type": string | null
                   }
                   Insert: {
-                    "created_at"?: string | null,"created_by"?: string | null,"destinations": (string)[],"fuel_cost"?: number | null,"id"?: string,"name": string,"start_location": string,"status"?: string,"toll_cost"?: number | null,"total_cost"?: number | null,"total_distance"?: number | null,"total_time"?: number | null,"updated_at"?: string | null
+                    "cost_rate_per_km"?: number | null,"created_at"?: string | null,"created_by"?: string | null,"destinations": (string)[],"fuel_cost"?: number | null,"id"?: string,"name": string,"start_location": string,"status"?: string,"toll_cost"?: number | null,"total_cost"?: number | null,"total_distance"?: number | null,"total_time"?: number | null,"updated_at"?: string | null,"vehicle_type"?: string | null
                   }
                   Update: {
-                    "created_at"?: string | null,"created_by"?: string | null,"destinations"?: (string)[],"fuel_cost"?: number | null,"id"?: string,"name"?: string,"start_location"?: string,"status"?: string,"toll_cost"?: number | null,"total_cost"?: number | null,"total_distance"?: number | null,"total_time"?: number | null,"updated_at"?: string | null
+                    "cost_rate_per_km"?: number | null,"created_at"?: string | null,"created_by"?: string | null,"destinations"?: (string)[],"fuel_cost"?: number | null,"id"?: string,"name"?: string,"start_location"?: string,"status"?: string,"toll_cost"?: number | null,"total_cost"?: number | null,"total_distance"?: number | null,"total_time"?: number | null,"updated_at"?: string | null,"vehicle_type"?: string | null
                   }
                   Relationships: [
                     
@@ -501,13 +501,13 @@ isOneToOne: false
                   ]
                 },"shipments": {
                   Row: {
-                    "created_at": string | null,"created_by": string | null,"customer_id": string | null,"destination": string,"driver_name": string | null,"driver_phone": string | null,"estimated_cost": number | null,"estimated_value": number | null,"eway_bill_data": Json | null,"goods_description": string | null,"id": string,"invoice_number": string | null,"latitude": number | null,"longitude": number | null,"lr_number": string | null,"origin": string,"pickup_date": string | null,"sale_order_id": string | null,"sale_order_partial": boolean,"shipment_id": string,"status": string,"total_volume": number | null,"total_weight": number | null,"truck_id": string | null,"updated_at": string | null,"vehicle_number": string | null,"vehicle_type": string | null
+                    "created_at": string | null,"created_by": string | null,"customer_id": string | null,"destination": string,"driver_name": string | null,"driver_phone": string | null,"estimated_cost": number | null,"estimated_value": number | null,"eway_bill_data": Json | null,"goods_description": string | null,"id": string,"invoice_number": string | null,"latitude": number | null,"longitude": number | null,"lr_number": string | null,"origin": string,"pickup_date": string | null,"route_id": string | null,"sale_order_id": string | null,"sale_order_partial": boolean,"shipment_id": string,"status": string,"total_volume": number | null,"total_weight": number | null,"truck_id": string | null,"updated_at": string | null,"vehicle_number": string | null,"vehicle_type": string | null,"via_stops": string[]
                   }
                   Insert: {
-                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination": string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin": string,"pickup_date"?: string | null,"sale_order_id"?: string | null,"sale_order_partial"?: boolean,"shipment_id": string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null
+                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination": string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin": string,"pickup_date"?: string | null,"route_id"?: string | null,"sale_order_id"?: string | null,"sale_order_partial"?: boolean,"shipment_id": string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null,"via_stops"?: string[]
                   }
                   Update: {
-                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination"?: string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin"?: string,"pickup_date"?: string | null,"sale_order_id"?: string | null,"sale_order_partial"?: boolean,"shipment_id"?: string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null
+                    "created_at"?: string | null,"created_by"?: string | null,"customer_id"?: string | null,"destination"?: string,"driver_name"?: string | null,"driver_phone"?: string | null,"estimated_cost"?: number | null,"estimated_value"?: number | null,"eway_bill_data"?: Json | null,"goods_description"?: string | null,"id"?: string,"invoice_number"?: string | null,"latitude"?: number | null,"longitude"?: number | null,"lr_number"?: string | null,"origin"?: string,"pickup_date"?: string | null,"route_id"?: string | null,"sale_order_id"?: string | null,"sale_order_partial"?: boolean,"shipment_id"?: string,"status"?: string,"total_volume"?: number | null,"total_weight"?: number | null,"truck_id"?: string | null,"updated_at"?: string | null,"vehicle_number"?: string | null,"vehicle_type"?: string | null,"via_stops"?: string[]
                   }
                   Relationships: [
                     {
@@ -2524,13 +2524,13 @@ isOneToOne: true
                   ]
                 },"shipment_dispatch_attempts": {
                   Row: {
-                    "created_at": string,"id": string,"is_redispatch": boolean,"notified": number,"requested_by": string | null,"shipment_id": string
+                    "created_at": string,"id": string,"is_redispatch": boolean,"notified": number,"reach": string | null,"requested_by": string | null,"shipment_id": string
                   }
                   Insert: {
-                    "created_at"?: string,"id"?: string,"is_redispatch"?: boolean,"notified"?: number,"requested_by"?: string | null,"shipment_id": string
+                    "created_at"?: string,"id"?: string,"is_redispatch"?: boolean,"notified"?: number,"reach"?: string | null,"requested_by"?: string | null,"shipment_id": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"is_redispatch"?: boolean,"notified"?: number,"requested_by"?: string | null,"shipment_id"?: string
+                    "created_at"?: string,"id"?: string,"is_redispatch"?: boolean,"notified"?: number,"reach"?: string | null,"requested_by"?: string | null,"shipment_id"?: string
                   }
                   Relationships: [
                     {
@@ -3215,6 +3215,16 @@ isOneToOne: true
                            },
 "admin_billing_pending_orders":
 { Args: { "p_gst_registered"?: boolean,"p_state_code"?: string }; Returns: Json
+                           },
+"dispatch_city_point":
+{ Args: { "p_place": string }; Returns: {
+              "city": string,"lat": number,"lng": number,"state_code": string
+            }[]
+                           },
+"dispatch_driver_bands":
+{ Args: { "p_pickup": string,"p_shipment_id": string,"p_vehicle_type": string }; Returns: {
+              "driver_id": string,"band": number
+            }[]
                            }
           }
           Enums: {

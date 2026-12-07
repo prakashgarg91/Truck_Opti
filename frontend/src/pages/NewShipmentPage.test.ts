@@ -266,4 +266,115 @@ describe('NewShipmentPage', () => {
             expect(payload.sale_order_partial).toBeUndefined()
         })
     })
+
+    describe('from a saved route (BOOK-28)', () => {
+        const fromRoute = {
+            routeId: 'route-1',
+            routeName: 'Weekly run',
+            origin: 'Delhi',
+            destination: 'Agra',
+            via: ['Jaipur'],
+            vehicleType: 'tata_407',
+            km: 512,
+        }
+        const renderFromRoute = (state: unknown = { fromRoute }) =>
+            render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/booking/new', state }] },
+                    createElement(NewShipmentPage),
+                ),
+            )
+
+        it('fills the pickup, drop and truck type, and shows the route with its rate-card estimate', () => {
+            renderFromRoute()
+            expect((document.getElementById('ship-pickup-city') as HTMLInputElement).value).toBe('Delhi')
+            expect((document.getElementById('ship-delivery-city') as HTMLInputElement).value).toBe('Agra')
+            expect((document.getElementById('ship-truck-type') as HTMLSelectElement).value).toBe('tata_407')
+            const panel = screen.getByTestId('ship-from-route').textContent ?? ''
+            expect(panel).toContain('Delhi → Jaipur → Agra')
+            expect(panel).toContain('₹9,216 at ₹18/km')
+        })
+
+        it('the estimate follows the truck type chosen on the form', () => {
+            renderFromRoute()
+            fireEvent.change(document.getElementById('ship-truck-type') as HTMLElement, { target: { value: 'eicher_14ft' } })
+            expect(screen.getByTestId('ship-from-route').textContent).toContain('₹11,264 at ₹22/km')
+        })
+
+        it('links the booking to the route, and the estimate is not saved as the fare', async () => {
+            renderFromRoute()
+            fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '1200' } })
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            const payload = api.createBooking.mock.calls[0][0]
+            expect(payload.route_id).toBe('route-1')
+            expect(payload.origin).toBe('Delhi')
+            expect(payload.destination).toBe('Agra')
+            expect(payload.vehicle_type).toBe('tata_407')
+            expect(payload.estimated_cost).toBeNull()
+        })
+
+        it('saves the stops on the way, in route order, with the route link', async () => {
+            renderFromRoute({ fromRoute: { ...fromRoute, via: ['Jaipur', 'Dausa'] } })
+            fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '1200' } })
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            const payload = api.createBooking.mock.calls[0][0]
+            expect(payload.route_id).toBe('route-1')
+            expect(payload.via_stops).toEqual(['Jaipur', 'Dausa'])
+        })
+
+        it('a different case or extra spaces in the pickup or drop still keeps the route', async () => {
+            renderFromRoute()
+            fireEvent.change(document.getElementById('ship-pickup-city') as HTMLElement, { target: { value: ' delhi ' } })
+            fireEvent.change(document.getElementById('ship-delivery-city') as HTMLElement, { target: { value: 'AGRA' } })
+            expect(screen.getByTestId('ship-from-route')).toBeTruthy()
+            fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '1200' } })
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            expect(api.createBooking.mock.calls[0][0].route_id).toBe('route-1')
+        })
+
+        it.each([
+            ['pickup', 'ship-pickup-city', 'Gurgaon'],
+            ['drop', 'ship-delivery-city', 'Mathura'],
+        ])('once the %s is changed, the route summary goes and the booking carries no route link or stops', async (_label, id, value) => {
+            renderFromRoute()
+            fireEvent.change(document.getElementById(id) as HTMLElement, { target: { value } })
+            expect(screen.queryByTestId('ship-from-route')).toBeNull()
+            fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '1200' } })
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            const payload = api.createBooking.mock.calls[0][0]
+            expect(payload.route_id).toBeUndefined()
+            expect(payload.via_stops).toBeUndefined()
+        })
+
+        it('changing only the truck type keeps the route link', async () => {
+            renderFromRoute()
+            fireEvent.change(document.getElementById('ship-truck-type') as HTMLElement, { target: { value: 'eicher_14ft' } })
+            fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '1200' } })
+            fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            const payload = api.createBooking.mock.calls[0][0]
+            expect(payload.route_id).toBe('route-1')
+            expect(payload.via_stops).toEqual(['Jaipur'])
+        })
+
+        it('a booking not started from a route carries no route link', async () => {
+            renderPage()
+            fillRequiredFields()
+            fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+            expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+            expect(api.createBooking.mock.calls[0][0].route_id).toBeUndefined()
+            expect(api.createBooking.mock.calls[0][0].via_stops).toBeUndefined()
+            expect(screen.queryByTestId('ship-from-route')).toBeNull()
+        })
+    })
 })
