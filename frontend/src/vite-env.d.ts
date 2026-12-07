@@ -13,6 +13,7 @@ interface ImportMetaEnv {
   readonly VITE_SYNC_URL?: string
   readonly VITE_GOOGLE_CLIENT_ID?: string
   readonly VITE_ROUTING_BASE_URL?: string
+  readonly VITE_WEBHOOK_DISPATCH_ENABLED?: string
 }
 
 interface ImportMeta {

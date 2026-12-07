@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronLeft, FileText, RefreshCw, ShieldAlert } from 'lu
 import toast from 'react-hot-toast'
 import {
   adminBillingSettingsApi,
+  type PendingOrdersCount,
   type PlatformBillingSettings,
 } from '../services/adminSupabaseApi'
 import { logger } from '../utils/logger'
@@ -84,6 +85,10 @@ export default function AdminBillingSettingsPage() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [unsubscribed, setUnsubscribed] = useState<number | null | 'loading'>('loading')
+  // MONEY-17: orders in checkout, and the confirm step when a save would refuse some of them at activation.
+  const [pendingOrders, setPendingOrders] = useState<PendingOrdersCount | null | 'loading'>('loading')
+  // affected null = the check failed, so the admin is asked anyway.
+  const [confirmPending, setConfirmPending] = useState<{ affected: number | null } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -107,6 +112,13 @@ export default function AdminBillingSettingsPage() {
       logger.error('[AdminBillingSettings] agency count:', error)
       setUnsubscribed(null)
     }
+    setPendingOrders('loading')
+    try {
+      setPendingOrders(await adminBillingSettingsApi.countPendingOrders())
+    } catch (error) {
+      logger.error('[AdminBillingSettings] pending orders:', error)
+      setPendingOrders(null)
+    }
   }, [])
 
   useEffect(() => {
@@ -116,6 +128,7 @@ export default function AdminBillingSettingsPage() {
   const update = (patch: Partial<FormState>) => {
     setSaved(false)
     setSaveError(null)
+    setConfirmPending(null)
     setForm((prev) => ({ ...prev, ...patch }))
   }
 
@@ -138,7 +151,32 @@ export default function AdminBillingSettingsPage() {
     setShowErrors(true)
     setSaved(false)
     setSaveError(null)
+    setConfirmPending(null)
     if (Object.keys(errors).length > 0) return
+    // MONEY-17: a new state code or registration refuses activation of orders priced under the old values, even
+    // after the buyer paid. Ask first when any order in checkout would be refused, or when the check fails.
+    if (settings && (form.stateCode !== settings.stateCode || form.gstRegistered !== settings.gstRegistered)) {
+      setSaving(true)
+      try {
+        const count = await adminBillingSettingsApi.countPendingOrders(form.stateCode, form.gstRegistered)
+        setPendingOrders({ pending: count.pending, affected: null })
+        if ((count.affected ?? 0) > 0) {
+          setConfirmPending({ affected: count.affected })
+          setSaving(false)
+          return
+        }
+      } catch (error) {
+        logger.error('[AdminBillingSettings] pending orders check:', error)
+        setConfirmPending({ affected: null })
+        setSaving(false)
+        return
+      }
+    }
+    await save()
+  }
+
+  const save = async () => {
+    setConfirmPending(null)
     setSaving(true)
     try {
       await adminBillingSettingsApi.updateSettings({
@@ -330,6 +368,46 @@ export default function AdminBillingSettingsPage() {
                 )}
               </div>
             </div>
+
+            <p data-testid="billing-pending-orders" className="text-sm text-slate-600 dark:text-slate-300">
+              {pendingOrders === 'loading'
+                ? 'Checking subscription orders in checkout…'
+                : pendingOrders === null
+                  ? 'The number of subscription orders in checkout is unavailable right now.'
+                  : `${pendingOrders.pending} subscription ${pendingOrders.pending === 1 ? 'order is' : 'orders are'} in checkout (started in the last 24 hours). A new state code or GST registration refuses activation of orders priced before the change.`}
+            </p>
+
+            {confirmPending && (
+              <div
+                role="alertdialog"
+                aria-labelledby="billing-pending-confirm-title"
+                data-testid="billing-pending-confirm"
+                className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4 space-y-3 text-sm text-amber-900 dark:text-amber-100"
+              >
+                <p id="billing-pending-confirm-title" className="font-semibold">
+                  {confirmPending.affected === null
+                    ? 'Orders in checkout could not be checked.'
+                    : `${confirmPending.affected} ${confirmPending.affected === 1 ? 'order' : 'orders'} in checkout will be refused.`}
+                </p>
+                <p>
+                  {confirmPending.affected === null
+                    ? 'If an agency is paying right now under the current state code or GST registration, its payment will not activate a plan and must be refunded by hand.'
+                    : 'These agencies were quoted under the current state code or GST registration. If they pay after you save, the payment does not activate a plan and must be refunded by hand.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void save()} disabled={saving} className={`${BUTTON} bg-amber-700 text-white disabled:opacity-60`}>
+                    Save anyway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmPending(null)}
+                    className={`${BUTTON} bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100`}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
             {saveError && <p role="alert" data-testid="billing-save-error" className="text-sm text-red-600">{saveError}</p>}
             {saved && <p role="status" data-testid="billing-saved" className="text-sm text-green-700 dark:text-green-400">Billing settings saved.</p>}

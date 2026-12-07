@@ -82,8 +82,10 @@ describe('agencyInvoicesApi', () => {
                 ],
             }
             fromMock.mockImplementation((table: string) => {
-                const order = vi.fn().mockResolvedValue({ data: tables[table] ?? [], error: null })
-                return { select: vi.fn().mockReturnValue({ order }) }
+                const chain: Record<string, unknown> = {}
+                chain.order = vi.fn().mockReturnValue(chain)
+                chain.range = vi.fn().mockResolvedValue({ data: tables[table] ?? [], error: null })
+                return { select: vi.fn().mockReturnValue(chain) }
             })
             expect(await agencyInvoicesApi.listInvoiceableGrs()).toEqual([
                 { consignmentId: 'g-1', grNumber: 'AGY/1', status: 'delivered', clientId: 'ag-1' },
@@ -91,9 +93,54 @@ describe('agencyInvoicesApi', () => {
             ])
         })
 
+        it('MONEY-19: reads every page of GRs and orders, so an older delivered GR past the first 1000 rows still shows', async () => {
+            const newerGrs = Array.from({ length: 1000 }, (_, i) => ({
+                id: `g-new-${i}`, order_id: `o-new-${i}`, gr_number: `AGY/N${i}`, status: 'in_transit',
+            }))
+            const newerOrders = Array.from({ length: 1000 }, (_, i) => ({ id: `o-new-${i}`, agreement_id: 'ag-1' }))
+            const pages: Record<string, unknown[][]> = {
+                agency_consignments: [newerGrs, [{ id: 'g-old', order_id: 'o-old', gr_number: 'AGY/OLD', status: 'delivered' }]],
+                agency_orders: [newerOrders, [{ id: 'o-old', agreement_id: 'ag-9' }]],
+            }
+            const ranges: Record<string, ReturnType<typeof vi.fn>> = {}
+            fromMock.mockImplementation((table: string) => {
+                const chain: Record<string, unknown> = {}
+                chain.order = vi.fn().mockReturnValue(chain)
+                if (!ranges[table]) {
+                    const range = vi.fn()
+                    for (const page of pages[table] ?? [[]]) range.mockResolvedValueOnce({ data: page, error: null })
+                    ranges[table] = range
+                }
+                chain.range = ranges[table]
+                return { select: vi.fn().mockReturnValue(chain) }
+            })
+            expect(await agencyInvoicesApi.listInvoiceableGrs()).toEqual([
+                { consignmentId: 'g-old', grNumber: 'AGY/OLD', status: 'delivered', clientId: 'ag-9' },
+            ])
+            expect(ranges.agency_consignments).toHaveBeenNthCalledWith(2, 1000, 1999)
+            expect(ranges.agency_orders).toHaveBeenNthCalledWith(2, 1000, 1999)
+        })
+
         it('throws the fallback when a read fails', async () => {
-            mockOrdered([], { message: 'raw detail' })
+            mockPaged([[]], { message: 'raw detail' })
             await expect(agencyInvoicesApi.listInvoiceableGrs()).rejects.toThrow('Failed to load GRs')
+        })
+    })
+
+    describe('listCodCollections (MONEY-14)', () => {
+        it('reads the COD receipts of one consignment, oldest first', async () => {
+            const rows = [{ id: 'k-1', amount_paise: 50000, mode: 'cash', collected_on: '2026-11-12', deposit_id: null }]
+            const { select, eq, order } = mockOrdered(rows)
+            expect(await agencyInvoicesApi.listCodCollections('g-9')).toEqual(rows)
+            expect(fromMock).toHaveBeenCalledWith('agency_consignment_collections')
+            expect(select).toHaveBeenCalledWith('id,amount_paise,mode,collected_on,deposit_id')
+            expect(eq).toHaveBeenCalledWith('consignment_id', 'g-9')
+            expect(order).toHaveBeenCalledWith('collected_on', { ascending: true })
+        })
+
+        it('throws the fallback when the read fails', async () => {
+            mockOrdered([], { message: 'raw' })
+            await expect(agencyInvoicesApi.listCodCollections('g-9')).rejects.toThrow('Failed to load COD collections')
         })
     })
 

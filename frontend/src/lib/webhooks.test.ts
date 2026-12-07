@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
+  webhookDispatchEnabled,
   describeDeliveryError,
   describeEvents,
   eventLabel,
@@ -196,5 +197,15 @@ describe('sender helpers', () => {
   it('names the address errors in plain words', () => {
     expect(describeDeliveryError('private_address', null)).toBe('The address points to a private network')
     expect(describeDeliveryError('dns_failed', null)).toBe('The host name could not be found')
+  })
+})
+
+describe('webhookDispatchEnabled (MONEY-20)', () => {
+  it('is on only when the platform flag is exactly "true"', () => {
+    expect(webhookDispatchEnabled('true')).toBe(true)
+    expect(webhookDispatchEnabled(undefined)).toBe(false)
+    expect(webhookDispatchEnabled('')).toBe(false)
+    expect(webhookDispatchEnabled('false')).toBe(false)
+    expect(webhookDispatchEnabled('TRUE ')).toBe(false)
   })
 })

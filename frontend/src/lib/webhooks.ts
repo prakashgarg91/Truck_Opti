@@ -17,6 +17,15 @@ export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number]['type']
 
 export const WEBHOOK_EVENT_TYPES: readonly WebhookEventType[] = WEBHOOK_EVENTS.map((e) => e.type)
 
+/**
+ * MONEY-20: the webhook-dispatch function stays undeployed for the pilot (USER-REQUIREMENTS ruling), so queued
+ * deliveries are not sent yet. The build-time platform flag VITE_WEBHOOK_DISPATCH_ENABLED turns sending on in the
+ * screen's copy; anything but exactly "true" means off (fail closed).
+ */
+export function webhookDispatchEnabled(flag: string | undefined): boolean {
+  return flag === 'true'
+}
+
 export const MAX_LIVE_ENDPOINTS = 5
 export const MAX_ATTEMPTS = 8
 

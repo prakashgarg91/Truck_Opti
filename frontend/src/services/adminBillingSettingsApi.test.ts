@@ -146,4 +146,31 @@ describe('adminBillingSettingsApi', () => {
         })
         expect(await adminBillingSettingsApi.countApprovedAgenciesWithoutLiveSubscription()).toBe(2)
     })
+
+    describe('countPendingOrders (MONEY-17)', () => {
+        it('asks the admin-only reader how many pending orders the proposed state and registration would refuse', async () => {
+            h.rpc.mockResolvedValue({ data: { ok: true, pending: 5, affected: 2 }, error: null })
+            expect(await adminBillingSettingsApi.countPendingOrders('29', false)).toEqual({ pending: 5, affected: 2 })
+            expect(h.rpc).toHaveBeenCalledWith('admin_billing_pending_orders', { p_state_code: '29', p_gst_registered: false })
+        })
+
+        it('with no proposal sends no arguments and returns affected null', async () => {
+            h.rpc.mockResolvedValue({ data: { ok: true, pending: 1, affected: null }, error: null })
+            expect(await adminBillingSettingsApi.countPendingOrders()).toEqual({ pending: 1, affected: null })
+            expect(h.rpc).toHaveBeenCalledWith('admin_billing_pending_orders', {})
+        })
+
+        it('throws a plain message on a refusal, an error or a malformed reply', async () => {
+            for (const reply of [
+                { data: { ok: false, error: 'forbidden' }, error: null },
+                { data: null, error: { message: 'permission denied for function x' } },
+                { data: { ok: true, pending: 'many' }, error: null },
+            ]) {
+                h.rpc.mockResolvedValueOnce(reply)
+                const err = await adminBillingSettingsApi.countPendingOrders('27', true).catch((e) => e)
+                expect(err).toBeInstanceOf(UserFacingError)
+                expect(err.message).toBe('Unable to check pending orders right now.')
+            }
+        })
+    })
 })

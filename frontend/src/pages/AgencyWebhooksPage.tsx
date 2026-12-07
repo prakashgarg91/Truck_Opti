@@ -17,6 +17,7 @@ import {
   describeDeliveryError,
   describeEvents,
   eventLabel,
+  webhookDispatchEnabled,
   webhookUrlProblem,
   type WebhookEventType,
 } from '../lib/webhooks'
@@ -148,6 +149,7 @@ function EventChecks({
 }
 
 export default function AgencyWebhooksPage() {
+  const dispatchOn = webhookDispatchEnabled(import.meta.env.VITE_WEBHOOK_DISPATCH_ENABLED)
   useEffect(() => {
     document.title = 'Webhooks - TruckOpti'
   }, [])
@@ -367,7 +369,8 @@ export default function AgencyWebhooksPage() {
     try {
       const result = await agencyWebhooksApi.sendTest(endpoint.id)
       if (result.ok) {
-        toast.success(result.replay ? 'A test event is already waiting to be sent' : 'Test event queued')
+        if (!dispatchOn) toast.success('Test event saved. Sending starts after launch.')
+        else toast.success(result.replay ? 'A test event is already waiting to be sent' : 'Test event queued')
         if (deliveriesFor === endpoint.id) await fetchDeliveries(endpoint.id)
       } else {
         setRowMessage({ id: endpoint.id, text: result.message })
@@ -445,6 +448,20 @@ export default function AgencyWebhooksPage() {
           check it came from you.
         </p>
       </div>
+
+      {!dispatchOn && (
+        <div
+          role="status"
+          data-testid="webhooks-dispatch-off"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <p className="font-semibold">Sending starts after launch</p>
+          <p className="mt-1">
+            You can add endpoints and send test events now. They are saved and show as Waiting, but nothing is sent to your
+            address until sending is switched on at launch.
+          </p>
+        </div>
+      )}
 
       {limitInfo && <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />}
 

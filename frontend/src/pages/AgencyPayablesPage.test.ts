@@ -288,3 +288,16 @@ describe('AgencyPayablesPage reversals (MONEY-4)', () => {
     expect(h.toastSuccess).not.toHaveBeenCalled()
   })
 })
+
+describe('AgencyPayablesPage advances and payroll (MONEY-15)', () => {
+  it('warns on the advance form that payroll does not deduct these advances and an advance belongs in one place', async () => {
+    seedHappyPath()
+    h.listEmployedDrivers.mockResolvedValue([{ driverId: 'd-1', fullName: 'Asha Verma' }])
+    await mount()
+    await click((container as HTMLElement).querySelectorAll('[role="tab"]')[2])
+    const note = q('[data-testid="advance-payroll-note"]')!.textContent!
+    expect(note).toContain('not deducted at payroll close')
+    expect(note).toContain('Advance (already given)')
+    expect(note).toContain('recovered twice')
+  })
+})

@@ -456,6 +456,11 @@ async function readBillingSettings(): Promise<PlatformBillingSettings | null> {
     }
 }
 
+export interface PendingOrdersCount {
+    pending: number
+    affected: number | null
+}
+
 export const adminBillingSettingsApi = {
     getSettings: readBillingSettings,
 
@@ -476,6 +481,28 @@ export const adminBillingSettingsApi = {
             reportFunctionFailure('platform_billing_settings_update', error)
             throw new UserFacingError(billingSettingsErrorMessage(error))
         }
+    },
+
+    /**
+     * MONEY-17: agency subscription orders still pending from the last 24 hours, and how many of them activation would
+     * refuse (billing_settings_changed) if the settings held this state code and registration. Admin-only reader
+     * (20261212070000_admin_billing_pending_orders.sql); with no proposal, affected is null.
+     */
+    async countPendingOrders(stateCode?: string, gstRegistered?: boolean): Promise<PendingOrdersCount> {
+        const fallback = 'Unable to check pending orders right now.'
+        const args = stateCode !== undefined && gstRegistered !== undefined
+            ? { p_state_code: stateCode, p_gst_registered: gstRegistered }
+            : {}
+        const { data, error } = await supabase.rpc('admin_billing_pending_orders', args)
+        if (error) {
+            reportFunctionFailure('admin_billing_pending_orders', error)
+            throw new UserFacingError(fallback)
+        }
+        const r = (data ?? null) as { ok?: unknown; pending?: unknown; affected?: unknown } | null
+        if (!r || r.ok !== true || typeof r.pending !== 'number' || (r.affected !== null && typeof r.affected !== 'number')) {
+            throw new UserFacingError(fallback)
+        }
+        return { pending: r.pending, affected: r.affected as number | null }
     },
 
     /** Approved agencies with no trial, active, past-due or grace subscription (read-only; null when unknown). */
