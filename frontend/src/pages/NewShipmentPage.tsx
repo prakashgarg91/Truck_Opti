@@ -13,6 +13,8 @@ import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
 import { bookingDispatchMessage, type BookingDispatch } from '../lib/redispatch'
 import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
 import { readPackingDraft } from '../lib/packingBooking'
+import { readRouteDraft, routeBookingSummary } from '../lib/routeBooking'
+import { useTruckCatalog } from '../lib/truckCatalog'
 
 interface FormData {
   origin_city: string
@@ -34,6 +36,9 @@ export default function NewShipmentPage() {
   const location = useLocation()
   // BOOK-9: a booking started from the Packing page arrives with the packed load.
   const [fromPacking] = useState(() => readPackingDraft(location.state))
+  // BOOK-28: a booking started from a saved route arrives with its pickup, drop, truck type and distance.
+  const [fromRoute] = useState(() => (fromPacking ? null : readRouteDraft(location.state)))
+  const truckCatalog = useTruckCatalog()
   const { user } = useAuthStore()
   const { isExpired } = useSubscription()
   const isAdmin = user?.role === 'admin'
@@ -53,9 +58,9 @@ export default function NewShipmentPage() {
 
 
   const [formData, setFormData] = useState<FormData>(() => ({
-    origin_city: fromPacking?.origin ?? '',
-    destination_city: fromPacking?.destination ?? '',
-    vehicle_type: fromPacking?.vehicleType ?? 'eicher_14ft',
+    origin_city: fromPacking?.origin ?? fromRoute?.origin ?? '',
+    destination_city: fromPacking?.destination ?? fromRoute?.destination ?? '',
+    vehicle_type: fromPacking?.vehicleType ?? fromRoute?.vehicleType ?? 'eicher_14ft',
     weight_kg: fromPacking ? Math.ceil(fromPacking.weightKg) : 0,
     pickup_date: '',
     goods_description: fromPacking?.goodsDescription ?? '',
@@ -105,6 +110,8 @@ export default function NewShipmentPage() {
         // BOOK-9: the packed volume, when the booking came from the packing plan.
         ...(fromPacking && fromPacking.volumeM3 > 0 ? { total_volume: fromPacking.volumeM3 } : {}),
         ...(fromPacking?.saleOrderId ? { sale_order_id: fromPacking.saleOrderId } : {}),
+        // BOOK-28: the planned route this booking came from (20261212091000). The route estimate is not the fare.
+        ...(fromRoute ? { route_id: fromRoute.routeId } : {}),
         // Items did not fit, so this truck carries only part of the sale order: its delivery must not deliver the order.
         ...(fromPacking?.saleOrderId && fromPacking.unfitCount > 0 ? { sale_order_partial: true } : {}),
       })
@@ -360,6 +367,16 @@ export default function NewShipmentPage() {
               )}
             </div>
           )}
+
+          {fromRoute && (() => {
+            const summary = routeBookingSummary(fromRoute, formData.vehicle_type, truckCatalog)
+            return (
+              <div data-testid="ship-from-route" className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
+                <p>{summary.route}</p>
+                {summary.estimate && <p className="mt-1">{summary.estimate}</p>}
+              </div>
+            )
+          })()}
 
           {/* Origin City */}
           <div>

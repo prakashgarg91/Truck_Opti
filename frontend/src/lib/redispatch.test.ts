@@ -57,3 +57,21 @@ describe('bookingDispatchMessage', () => {
     )
   })
 })
+
+// BOOK-23: offers reach drivers near the pickup first; the reply says how far this round looked.
+describe('redispatch reach', () => {
+    it('keeps a known reach and drops anything else', () => {
+        expect(parseRedispatchReply({ ok: true, notified: 2, reach: '150km' })).toEqual({ ok: true, notified: 2, reach: '150km' })
+        expect(parseRedispatchReply({ ok: true, notified: 2, reach: 'state' })).toEqual({ ok: true, notified: 2, reach: 'state' })
+        const odd = parseRedispatchReply({ ok: true, notified: 2, reach: 'mars' })
+        expect(odd).toEqual({ ok: true, notified: 2 })
+        expect('reach' in odd).toBe(false)
+    })
+
+    it('says how far the search reached', () => {
+        expect(redispatchMessage({ ok: true, notified: 1, reach: '50km' }).text).toBe('Sent to 1 driver within 50 km of the pickup.')
+        expect(redispatchMessage({ ok: true, notified: 3, reach: '150km' }).text).toBe('Sent to 3 drivers within 150 km of the pickup.')
+        expect(redispatchMessage({ ok: true, notified: 2, reach: 'state' }).text).toBe("Sent to 2 drivers in the pickup's state.")
+        expect(redispatchMessage({ ok: true, notified: 5, reach: 'all' }).text).toBe('Sent to 5 drivers.')
+    })
+})

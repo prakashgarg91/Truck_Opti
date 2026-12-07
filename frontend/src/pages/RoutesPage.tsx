@@ -1,7 +1,8 @@
 ﻿import { useState, useEffect, useMemo, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useLanguageStore } from '../stores/languageStore'
 import { useAuthStore } from '../stores/authStore'
-import { MapPin, Navigation, Clock, IndianRupee, Plus, X, Search, ChevronRight, Map as MapIcon, TrendingUp, Zap, Eye } from 'lucide-react'
+import { MapPin, Navigation, Clock, IndianRupee, Plus, X, Search, ChevronRight, Map as MapIcon, TrendingUp, Zap, Eye, Truck } from 'lucide-react'
 import { routesSupabaseApi } from '../services/supabaseApi'
 import { logger } from '../utils/logger'
 import toast from 'react-hot-toast'
@@ -14,9 +15,32 @@ import { locateStops, orderStops, type OrderStopsResult } from '../lib/routeOpti
 import { roadProviderFromEnv } from '../lib/routeOptimizer/roadProvider'
 import { splitLoads, type SplitLoadsResult } from '../lib/routeOptimizer/splitLoads'
 import { agencyLoadPlansApi, type TruckRow } from '../services/agencyLoadPlansApi'
+import { useTruckCatalog } from '../lib/truckCatalog'
+import { useVehicleTypes } from '../lib/vehicleLabels'
+import { routeBookingDraft, routeCost, type RouteCost } from '../lib/routeBooking'
 
 /** Shown beside every km and time figure so the estimate is never mistaken for a live road route. */
 const ROUTE_ESTIMATE_NOTE = 'Estimated road distance (straight line x 1.3); live traffic and exact roads are not used'
+
+/** BOOK-28: what a route cost is, shown wherever one is. */
+const ROUTE_COST_NOTE = 'Estimate at the rate-card rate per km for the truck type. Tolls are not included. The booking price is confirmed later.'
+
+/** The route's estimated cost, or a plain "not priced" when no rate-card rate applied. */
+function costText(amount: number | string | null | undefined): string {
+  const n = typeof amount === 'string' ? Number(amount) : amount
+  return typeof n === 'number' && Number.isFinite(n) ? formatCurrency(n) : 'Not priced'
+}
+
+/** The saved fields for a route cost. Tolls and fuel are not estimated separately. */
+function costFields(cost: RouteCost) {
+  return {
+    total_cost: cost.amount,
+    toll_cost: null,
+    fuel_cost: null,
+    vehicle_type: cost.vehicleType,
+    cost_rate_per_km: cost.amount === null ? null : cost.ratePerKm,
+  }
+}
 
 /** Shown when the distances came from the owner's routing server (see docs/ROAD-ROUTING.md). */
 const ROUTE_ROAD_NOTE = 'Road distance from your routing server. Live traffic is not used.'
@@ -79,16 +103,25 @@ interface RouteType {
   destinations: string[]
   total_distance: number
   total_time: number
-  total_cost: number
-  toll_cost: number
-  fuel_cost: number
+  total_cost: number | null
+  toll_cost: number | null
+  fuel_cost: number | null
   status: string
+  vehicle_type?: string | null
+  cost_rate_per_km?: number | null
   waypoints?: unknown[]
 }
 
 export default function RoutesPage() {
   const { language } = useLanguageStore()
   const { user } = useAuthStore()
+  const navigate = useNavigate()
+  const truckCatalog = useTruckCatalog()
+  const vehicleTypes = useVehicleTypes()
+  // BOOK-28: the truck type a single route is priced for (rate card). Split routes use each truck's own type.
+  const [routeVehicleType, setRouteVehicleType] = useState('eicher_14ft')
+  // Booking goes through the customer booking form, which agency accounts do not use.
+  const canBook = user?.role === 'user' || user?.role === 'admin'
   const { checkLimit, showUpgradePrompt } = useSubscription()
   const [routes, setRoutes] = useState<RouteType[]>([])
   const [loading, setLoading] = useState(true)
@@ -336,8 +369,8 @@ export default function RoutesPage() {
     ]
     const distance = result.optimisedKm
     const time = result.estimatedHours
-    const fuelCost = distance * 12 // ₹12/km diesel cost
-    const tollCost = distance * 1.5 // ₹1.5/km avg toll
+    // BOOK-28: priced from the rate card of the chosen truck type, not a fixed per-km constant.
+    const cost = routeCost(distance, routeVehicleType, truckCatalog)
 
     try {
       setOptimizing(true)
@@ -347,9 +380,7 @@ export default function RoutesPage() {
         destinations,
         total_distance: distance,
         total_time: time,
-        total_cost: fuelCost + tollCost,
-        toll_cost: tollCost,
-        fuel_cost: fuelCost,
+        ...costFields(cost),
         status: 'planned',
         created_by: user?.id  // Required for RLS policy
       })
@@ -386,17 +417,16 @@ export default function RoutesPage() {
       for (const route of pending) {
         const destinations = [...route.stops, ...(roundTrip ? [start] : [])]
         const distance = route.km
-        const fuelCost = distance * 12 // ₹12/km diesel cost
-        const tollCost = distance * 1.5 // ₹1.5/km avg toll
+        // BOOK-28: each truck's route is priced from the rate card of that truck's type.
+        const truck = fleet.trucks.find((t) => t.id === route.truckId)
+        const cost = routeCost(distance, truck?.vehicle_type, truckCatalog)
         await routesSupabaseApi.create({
           name: `${formData.name.trim() || 'Route'} - ${truckLabels[route.truckId] ?? route.truckId}`,
           start_location: start,
           destinations,
           total_distance: distance,
           total_time: route.estimatedHours,
-          total_cost: fuelCost + tollCost,
-          toll_cost: tollCost,
-          fuel_cost: fuelCost,
+          ...costFields(cost),
           status: 'planned',
           created_by: user?.id  // Required for RLS policy
         })
@@ -557,7 +587,7 @@ export default function RoutesPage() {
             </div>
             <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 rounded-lg text-xs">
               <IndianRupee className="w-3 h-3 text-slate-400" />
-              <span className="text-slate-600 dark:text-slate-300">Cost: {formatCurrency(selectedRoute.total_cost)}</span>
+              <span className="text-slate-600 dark:text-slate-300">Cost: {costText(selectedRoute.total_cost)}</span>
             </div>
           </div>
         </div>
@@ -635,9 +665,27 @@ export default function RoutesPage() {
                     <p className="text-[10px] uppercase text-slate-600 dark:text-slate-400 font-bold flex items-center gap-1">
                       <IndianRupee className="w-3 h-3" /> Est. Cost
                     </p>
-                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{formatCurrency(route.total_cost)}</p>
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200" title={ROUTE_COST_NOTE}>{costText(route.total_cost)}</p>
+                    {route.cost_rate_per_km != null && Number(route.cost_rate_per_km) > 0 && (
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">at {formatCurrency(Number(route.cost_rate_per_km))}/km rate card</p>
+                    )}
                   </div>
                 </div>
+                {canBook && routeBookingDraft(route) && (
+                  <div className="pt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fromRoute = routeBookingDraft(route)
+                        if (fromRoute) navigate('/booking/new', { state: { fromRoute } })
+                      }}
+                      className="min-h-[44px] px-4 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2"
+                    >
+                      <Truck className="w-4 h-4" />
+                      Book this route
+                    </button>
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -702,6 +750,28 @@ export default function RoutesPage() {
                 />
                 Return to starting point
               </label>
+
+              {!splitMode && (
+                <div>
+                  <label htmlFor="route-vehicle-type" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
+                    Truck type
+                  </label>
+                  <select
+                    id="route-vehicle-type"
+                    value={routeVehicleType}
+                    onChange={(e) => setRouteVehicleType(e.target.value)}
+                    aria-describedby="route-vehicle-type-help"
+                    className="w-full min-h-[44px] px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-2 focus:ring-primary-500 outline-none text-sm"
+                  >
+                    {vehicleTypes.map((v) => (
+                      <option key={v.code} value={v.code}>{v.label}</option>
+                    ))}
+                  </select>
+                  <p id="route-vehicle-type-help" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    The cost uses this truck type's rate card per km. Tolls are not included.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="flex items-center gap-2 min-h-[44px] text-sm text-slate-700 dark:text-slate-300">
@@ -888,6 +958,10 @@ export default function RoutesPage() {
                       <Clock className="w-4 h-4 text-slate-400" />
                       Estimated time: {formatDuration(preview.result.estimatedHours)}
                     </p>
+                    <p className="text-sm text-slate-700 dark:text-slate-200 flex items-center gap-2" title={ROUTE_COST_NOTE}>
+                      <IndianRupee className="w-4 h-4 text-slate-400" />
+                      Estimated cost: {costText(routeCost(preview.result.optimisedKm, routeVehicleType, truckCatalog).amount)}
+                    </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {preview.source === 'road' ? ROUTE_ROAD_NOTE : ROUTE_ESTIMATE_NOTE}
                     </p>
@@ -953,6 +1027,12 @@ export default function RoutesPage() {
                             <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900">
                               <dt className="text-slate-500 dark:text-slate-400">Estimated time</dt>
                               <dd className="font-bold text-slate-700 dark:text-slate-200">{formatDuration(route.estimatedHours)}</dd>
+                            </div>
+                            <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900 col-span-2" title={ROUTE_COST_NOTE}>
+                              <dt className="text-slate-500 dark:text-slate-400">Estimated cost (rate card)</dt>
+                              <dd className="font-bold text-slate-700 dark:text-slate-200">
+                                {costText(routeCost(route.km, fleet.trucks.find((t) => t.id === route.truckId)?.vehicle_type, truckCatalog).amount)}
+                              </dd>
                             </div>
                           </dl>
                           <p className="text-xs text-slate-500 dark:text-slate-400">{ROUTE_ESTIMATE_NOTE}</p>

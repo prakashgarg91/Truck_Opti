@@ -27,6 +27,7 @@ vi.mock('../services/supabaseApi', () => ({
     routesSupabaseApi: { getAll: h.getAll, create: h.create },
 }))
 
+import { MemoryRouter } from 'react-router-dom'
 import RoutesPage from './RoutesPage'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -45,7 +46,7 @@ async function mountPage(): Promise<HTMLElement> {
     document.body.appendChild(container)
     root = createRoot(container)
     await act(async () => {
-        root!.render(createElement(RoutesPage))
+        root!.render(createElement(MemoryRouter, null, createElement(RoutesPage)))
         await new Promise((r) => setTimeout(r, 0))
     })
     await flush()

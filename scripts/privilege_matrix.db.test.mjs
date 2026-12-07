@@ -148,6 +148,7 @@ const SERVICE_ONLY_FN = [
   'subscription_verify_webhook_signature', 'subscription_webhook_process', 'agency_caller_email',
   'consume_login_resolver_quota', 'agency_load_plan_release_jobs', 'agency_licence_mask', 'agency_messaging_phone_e164',
   'agency_load_plan_load_freight', // OPS-7 server-side load freight (20261211032000)
+  'dispatch_city_point', 'dispatch_driver_bands', // BOOK-23 dispatch by distance, called inside dispatch_job_to_drivers (20261212090000)
 ]
 
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is
@@ -176,6 +177,7 @@ const TRIGGER_FN = [
   'propagate_trip_delivery_status', // trip step -> shipment / agency job status and driver fields (20261210042000)
   'close_offers_on_shipment_cancel', // shipment cancel closes its offers, refuses a started trip (20261210041000)
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
+  'shipments_guard_route_owner', // shipment may link only its owner's planned route (BOOK-28, 20261212091000)
   'guard_shipment_status_writes', // a client may only cancel; in_transit / delivered come from the OTP trip flow (BOOK-7, 20261211020000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
   'agency_load_plan_job_fill_fare', // OPS-7 plan job gets the load's freight (20261211032000)
