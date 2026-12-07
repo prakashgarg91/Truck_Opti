@@ -91,6 +91,16 @@ describe('CartonsPage', () => {
         expect(screen.getByRole('button', { name: 'Delete Fan carton' })).toBeTruthy()
     })
 
+    it('shows the carton volume in cubic metres as m³, not a garbled byte (BOOK-26)', async () => {
+        api.getAll.mockResolvedValue([
+            { id: 'own-1', name: 'Fan carton', length: 60, width: 60, height: 20, weight: 7, fragile: false, stackable: true, created_by: 'user-1' },
+        ])
+        renderPage()
+
+        expect(await screen.findByText('0.072 m³')).toBeTruthy()
+        expect(document.body.textContent).not.toContain('\uFFFD')
+    })
+
     it('offers to copy cartons saved on this device to the account and copies them on click', async () => {
         env.cloud = true
         api.getAll.mockResolvedValue([])
