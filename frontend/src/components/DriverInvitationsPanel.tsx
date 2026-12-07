@@ -162,7 +162,7 @@ export default function DriverInvitationsPanel() {
         <div>
           <h2 id="driver-invites-heading" className="text-base font-bold text-slate-800 dark:text-slate-100">Driver invitations</h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            The driver signs in with the invited phone number and finishes driver registration before appearing in your roster.
+            The driver signs in, finishes driver registration and opens the link. It works only when their driver profile uses the invited mobile number.
           </p>
         </div>
         <button
@@ -189,7 +189,7 @@ export default function DriverInvitationsPanel() {
               <Copy size={16} aria-hidden="true" /> Copy link
             </button>
             <a
-              href={`https://wa.me/${code.phone.replace('+', '')}?text=${encodeURIComponent(`You are invited to drive for our agency on TruckOpti. Sign in with this phone number and open this link: ${buildInviteLink(code.token)}`)}`}
+              href={`https://wa.me/${code.phone.replace('+', '')}?text=${encodeURIComponent(`You are invited to drive for our agency on TruckOpti. Sign in, register as a driver with this mobile number, then open this link: ${buildInviteLink(code.token)}`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className={`flex items-center gap-2 min-h-[44px] rounded-xl border border-indigo-300 bg-white px-4 text-sm font-semibold text-indigo-900 ${FOCUS_RING}`}

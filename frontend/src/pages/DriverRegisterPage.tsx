@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   User, Truck, CreditCard, CheckCircle2,
-  ChevronRight, ChevronLeft, FileText, ArrowLeft, Upload, X
+  ChevronRight, ChevronLeft, FileText, ArrowLeft, Upload, X, Loader2
 } from 'lucide-react'
 import { driverSupabaseApi } from '../services/supabaseApi'
 import { uploadDocument } from '../services/driverKycApi'
@@ -82,7 +82,28 @@ export default function DriverRegisterPage() {
   // AUTH-3: one driver profile per account. A synchronous guard stops a double tap before
   // React re-renders the disabled button; the database refuses any second row anyway.
   const submittingRef = useRef(false)
-  const [alreadyRegistered, setAlreadyRegistered] = useState(user?.role === 'driver')
+  // Whether this account already has a drivers row. users.role alone is not proof: an account can carry the
+  // driver role with no driver profile (and the reverse), so the profile row itself is checked.
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false)
+  const [profileChecked, setProfileChecked] = useState(false)
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    setProfileChecked(false)
+    driverSupabaseApi.getByUserId(userId)
+      .then((profile) => {
+        if (active && profile) setAlreadyRegistered(true)
+      })
+      .catch((err: unknown) => {
+        // The form stays available: the database refuses a second driver profile on submit.
+        logger.error('[DriverRegisterPage] driver profile check failed', err)
+      })
+      .finally(() => {
+        if (active) setProfileChecked(true)
+      })
+    return () => { active = false }
+  }, [userId])
   // Files are only held locally until the driver row exists; they upload on submit.
   const [selectedDocs, setSelectedDocs] = useState<Record<DocField, File | null>>({ licence: null, rc: null })
   const [docResult, setDocResult] = useState<{ uploaded: DocField[]; failed: DocField[] }>({ uploaded: [], failed: [] })
@@ -224,6 +245,26 @@ export default function DriverRegisterPage() {
           >
             {t('Continue To Driver Login', 'ड्राइवर लॉग इन पर जाएं')}
           </button>
+          {/* AUTH-9: a new driver creates a login first and comes back here to register. */}
+          <button
+            onClick={() => {
+              navigate('/signup', { state: REGISTER_RETURN_STATE })
+            }}
+            className="mt-3 w-full py-3 border border-primary-200 text-primary-700 dark:text-primary-300 rounded-2xl font-semibold hover:bg-primary-50 dark:hover:bg-slate-700 transition-colors"
+          >
+            {t('New here? Create a new login', 'नए हैं? नया लॉग इन बनाएं')}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (!profileChecked && !alreadyRegistered && step !== 4) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-primary-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 flex items-center justify-center p-4">
+        <div role="status" className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+          {t('Checking your driver profile...', 'आपकी ड्राइवर प्रोफ़ाइल देखी जा रही है...')}
         </div>
       </div>
     )

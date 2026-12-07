@@ -45,7 +45,7 @@ When all four are uploaded, tap **Submit for verification**. Jobs unlock only wh
 
 1. Open the invite link from your agency and sign in if asked.
 2. If it says **Driver profile needed**, register as a driver first, using the mobile number the agency invited. Then open the link again.
-3. If it says **Different account**, sign in with the email or phone number the invite was sent to.
+3. If it says **Different account**, the mobile number on your driver profile is not the one the agency invited. Ask the agency to invite the number on your profile.
 4. When it says **You have joined the agency**, tap **Go to my driver dashboard**.
 
 ---

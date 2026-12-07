@@ -105,6 +105,8 @@ export default function NewShipmentPage() {
         // BOOK-9: the packed volume, when the booking came from the packing plan.
         ...(fromPacking && fromPacking.volumeM3 > 0 ? { total_volume: fromPacking.volumeM3 } : {}),
         ...(fromPacking?.saleOrderId ? { sale_order_id: fromPacking.saleOrderId } : {}),
+        // Items did not fit, so this truck carries only part of the sale order: its delivery must not deliver the order.
+        ...(fromPacking?.saleOrderId && fromPacking.unfitCount > 0 ? { sale_order_partial: true } : {}),
       })
 
       // The sale order the packing plan came from is now being shipped (was done by the old Packing booking).

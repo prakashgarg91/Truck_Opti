@@ -5,6 +5,7 @@ import { agencyProfileLocalApi } from '../services/localApi'
 import { useAuthStore } from '../stores/authStore'
 import { getDefaultHomePathForRole } from '../components/ProtectedRoute'
 import { logger } from '../utils/logger'
+import { normaliseIndianPhone } from '../lib/whatsappLink'
 
 // First-run device setup for offline-first (local) mode. Creates the
 // device-held agency profile and signs in locally. Supabase flows untouched.
@@ -29,6 +30,11 @@ export default function LocalSetupPage() {
       toast.error('Please enter your company name')
       return
     }
+    // AUTH-12: the phone is optional, but when given it must be an Indian mobile number.
+    if (contactPhone.trim() && !normaliseIndianPhone(contactPhone)?.startsWith('+91')) {
+      toast.error('Enter a valid 10-digit mobile number')
+      return
+    }
     setBusy(true)
     try {
       const profile = await agencyProfileLocalApi.save({
@@ -49,17 +55,22 @@ export default function LocalSetupPage() {
   }
 
   const continueExisting = async () => {
-    const p = await agencyProfileLocalApi.current()
-    if (!p) return
-    loginLocal(p)
-    navigate(getDefaultHomePathForRole(p.role), { replace: true })
+    try {
+      const p = await agencyProfileLocalApi.current()
+      if (!p) return
+      loginLocal(p)
+      navigate(getDefaultHomePathForRole(p.role), { replace: true })
+    } catch (e) {
+      logger.error('[LocalSetup] continue error:', e)
+      toast.error('Could not open the workspace on this device. Please try again.')
+    }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
-        <h1 className="text-2xl font-bold text-slate-900">Set up this device</h1>
-        <p className="mt-2 text-sm text-slate-600">
+    <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-900">
+      <div className="w-full max-w-md bg-white dark:bg-slate-800 rounded-2xl shadow-lg p-8">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Set up this device</h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           Your data stays on this device and in your own backup.
           No account or internet needed to start.
         </p>
@@ -75,31 +86,34 @@ export default function LocalSetupPage() {
 
         <div className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">Company name *</label>
+            <label htmlFor="local-company-name" className="block text-sm font-medium text-slate-700 dark:text-slate-200">Company name *</label>
             <input
+              id="local-company-name"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder="Sharma Transport"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3"
+              className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-4 py-3"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700">Your name</label>
+            <label htmlFor="local-contact-name" className="block text-sm font-medium text-slate-700 dark:text-slate-200">Your name</label>
             <input
+              id="local-contact-name"
               value={contactName}
               onChange={(e) => setContactName(e.target.value)}
               placeholder="Ravi Sharma"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3"
+              className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-4 py-3"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700">Phone</label>
+            <label htmlFor="local-contact-phone" className="block text-sm font-medium text-slate-700 dark:text-slate-200">Phone</label>
             <input
+              id="local-contact-phone"
               value={contactPhone}
               onChange={(e) => setContactPhone(e.target.value)}
               placeholder="98765 00000"
               inputMode="tel"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3"
+              className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-4 py-3"
             />
           </div>
           <button
@@ -109,7 +123,7 @@ export default function LocalSetupPage() {
           >
             {busy ? 'Saving…' : existingName ? 'Switch to these details' : 'Start using TruckOpti'}
           </button>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Data is stored only on this device until you connect a backup.
           </p>
         </div>

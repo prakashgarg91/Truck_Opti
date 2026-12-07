@@ -2,11 +2,10 @@ import { useState, useEffect } from 'react'
 import { Package, Plus, Edit2, Trash2, ChevronLeft, Search, X, Save, AlertTriangle, Layers, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { cartonsApi } from '../services/cartonsApi'
+import { cartonsApi, usesCloudCartons } from '../services/cartonsApi'
 import { cartonsLocalApi } from '../services/localApi'
 import { isBuiltInCarton } from '../lib/cartonTypes'
 import { copyDeviceCartons, findDeviceCartonsToCopy } from '../lib/deviceCartonImport'
-import { isSupabaseConfigured } from '../lib/supabase'
 import { useAuthStore } from '../stores/authStore'
 import { useLanguageStore } from '../stores/languageStore'
 import { itemSchema, validateWithZod } from '../utils/validators'
@@ -49,24 +48,26 @@ export default function CartonsPage() {
     document.title = 'Carton Types - TruckOpti'
   }, [language])
 
-  // React Query: Fetch cartons data
+  // React Query: Fetch cartons data. The cache is keyed by the signed-in user, so a user who signs in after
+  // another on the same app never sees the previous user's cartons.
+  const userId = user?.id ?? null
+  const cartonsKey = ['cartons', userId]
   const {
     data: cartons = [],
     isLoading: loading,
     isError: loadError
   } = useQuery({
-    queryKey: ['cartons'],
+    queryKey: cartonsKey,
     queryFn: cartonsApi.getAll,
   })
 
   // Cartons saved only on this device before cloud saving: offered once for copying to the account.
-  const userId = user?.id ?? null
   const deviceOfferKey = ['deviceCartonsToCopy', userId, cartons.map((c: CartonType) => c.id).join(',')]
   const { data: deviceCartons = [] } = useQuery({
     queryKey: deviceOfferKey,
     queryFn: () =>
       findDeviceCartonsToCopy({ userId: userId as string, cloud: cartons, loadDevice: () => cartonsLocalApi.getAll() }),
-    enabled: isSupabaseConfigured && !!userId && !loading && !loadError,
+    enabled: usesCloudCartons() && !!userId && !loading && !loadError,
     staleTime: Infinity,
     retry: false,
   })
@@ -75,14 +76,14 @@ export default function CartonsPage() {
     mutationFn: () => copyDeviceCartons(deviceCartons, cartonsApi.create, userId as string),
     onSuccess: (count: number) => {
       localClient.setQueryData(deviceOfferKey, [])
-      localClient.invalidateQueries({ queryKey: ['cartons'] })
-      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      localClient.invalidateQueries({ queryKey: cartonsKey })
+      queryClient.invalidateQueries({ queryKey: cartonsKey })
       toast.success(`Copied ${count} carton ${count === 1 ? 'type' : 'types'} to your account`)
     },
     onError: (error: Error) => {
       void error
-      localClient.invalidateQueries({ queryKey: ['cartons'] })
-      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      localClient.invalidateQueries({ queryKey: cartonsKey })
+      queryClient.invalidateQueries({ queryKey: cartonsKey })
       toast.error('Failed to copy cartons. Please try again.')
     },
   })
@@ -91,7 +92,7 @@ export default function CartonsPage() {
   const createMutation = useMutation({
     mutationFn: cartonsApi.create,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      queryClient.invalidateQueries({ queryKey: cartonsKey })
       toast.success('Carton type added')
       setIsModalOpen(false)
       resetForm()
@@ -107,7 +108,7 @@ export default function CartonsPage() {
     mutationFn: ({ id, data }: { id: string; data: Partial<CartonType> }) =>
       cartonsApi.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      queryClient.invalidateQueries({ queryKey: cartonsKey })
       toast.success('Carton type updated')
       setIsModalOpen(false)
       resetForm()
@@ -122,7 +123,7 @@ export default function CartonsPage() {
   const deleteMutation = useMutation({
     mutationFn: cartonsApi.delete,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cartons'] })
+      queryClient.invalidateQueries({ queryKey: cartonsKey })
       toast.success('Carton type deleted')
     },
     onError: (error: Error) => {
