@@ -103,7 +103,7 @@ Words used below:
 - **Subscription invoices (the platform's bills to the agency):** numbers look like `TO/26-27/000001`. Credit notes look like `CN/26-27/000001`. The financial year starts 1 April (Asia/Kolkata). (`docs/TO-152-rulings.md`, section 5.)
   - `docs/PRODUCTION-CUTOVER.md` (step 12) writes the credit note pattern as `CN/yy-yy/nnnnnn`. The two notes are not the same text. Owner to confirm the exact format on the real invoice.
 - **Freight invoices (the agency's bills to its clients):** the agency guide does not give the number format. **Not decided yet.** Do not promise a format to the agency.
-- **Rules:** an invoice cannot be cancelled once a payment is recorded. The reply to the agency: "This invoice has recorded payments, so it cannot be cancelled." (`docs/USER-GUIDE-AGENCY.md`, section 10 and 17.)
+- **Rules:** an invoice cannot be cancelled while a payment on it is not reversed. The message the agency sees: "This invoice has payments that are not reversed, so it cannot be cancelled." A wrong payment can be reversed with **Reverse** (owner or finance), then the invoice can be cancelled. (`docs/USER-GUIDE-AGENCY.md`, section 10 and 17.)
 - **GST:** the seller is not GST-registered today. Invoices say so. GST reports are at 5% of the fare, and the agency must confirm with its accountant. A full GSTR-1 export is not built yet. (`docs/USER-GUIDE-AGENCY.md`, section 11.)
 - **Source:** `docs/TO-152-rulings.md` section 5; `docs/USER-GUIDE-AGENCY.md` sections 10 and 11.
 

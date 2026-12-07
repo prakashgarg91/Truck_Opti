@@ -1,6 +1,6 @@
 ﻿import { useState, useEffect, useCallback, useRef } from 'react'
 import { Wallet, TrendingUp, Calendar, CheckCircle2, RefreshCw, IndianRupee, X, AlertCircle, AlertTriangle, Download } from 'lucide-react'
-import { driverEarningsApi, driverTripsApi } from '../services/supabaseApi'
+import { driverEarningsApi, driverTripsApi, type WithdrawBasis } from '../services/supabaseApi'
 import { useAuthStore } from '../stores/authStore'
 import { formatCurrency } from '../utils/formatters'
 import { formatFreight, freightAmount, shipmentFreight } from '../lib/freight'
@@ -9,6 +9,7 @@ import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
 import { driverPayrollApi, type DriverPayLine } from '../services/driverPayrollApi'
 import { formatPaise } from '../lib/rupees'
+import { toUserFacingErrorMessage } from '../utils/userFacingError'
 
 interface EarningSummary {
   date: string
@@ -35,15 +36,6 @@ interface TripEarningRow {
   earning: number | null
 }
 
-function calculateAvailableBalance(totalEarned: number, payouts: { amount: number; status: string }[]) {
-  const reservedStatuses = new Set(['pending', 'approved', 'paid'])
-  const reservedAmount = payouts.reduce((sum, payout) => {
-    return reservedStatuses.has(payout.status) ? sum + (payout.amount ?? 0) : sum
-  }, 0)
-
-  return Math.max(0, totalEarned - reservedAmount)
-}
-
 /** A deduction is shown with a leading minus only when it is actually non-zero: "-₹0.00" is never printed. */
 function formatDeduction(paise: number): string {
   return paise > 0 ? `-${formatPaise(paise)}` : formatPaise(0)
@@ -62,7 +54,9 @@ export default function DriverEarningsPage() {
   }, [])
   const { user, isLoading: authLoading } = useAuthStore()
   const [driverId, setDriverId] = useState<string | null>(null)
+  // What may be withdrawn now, from the server (driver_withdrawable, OPS-10). The database refuses more.
   const [availableBalance, setAvailableBalance] = useState<number>(0)
+  const [withdrawBasis, setWithdrawBasis] = useState<WithdrawBasis>('trips')
   const [payoutPaid, setPayoutPaid] = useState<number>(0)
   const [payoutApproved, setPayoutApproved] = useState<number>(0)
   const [payoutPending, setPayoutPending] = useState<number>(0)
@@ -125,7 +119,8 @@ export default function DriverEarningsPage() {
   const loadData = useCallback(async (drId: string) => {
     try {
       const snapshot = await driverEarningsApi.getBalanceSnapshot(drId)
-      setAvailableBalance(calculateAvailableBalance(snapshot.totalDelivered, snapshot.payouts))
+      setAvailableBalance(snapshot.available)
+      setWithdrawBasis(snapshot.basis)
       setPayoutPaid(snapshot.paid)
       setPayoutApproved(snapshot.approved)
       setPayoutPending(snapshot.pending)
@@ -209,8 +204,8 @@ export default function DriverEarningsPage() {
         loadData(driverId),
         fetchJobs(driverId),
       ])
-    } catch (_err) {
-      toast.error('Failed to submit request')
+    } catch (err) {
+      toast.error(toUserFacingErrorMessage(err, 'Failed to submit request'))
     } finally {
       setWithdrawLoading(false)
     }
@@ -342,9 +337,15 @@ export default function DriverEarningsPage() {
             <div className="col-span-2 bg-gradient-to-r from-green-500 to-green-600 rounded-2xl p-5 shadow-lg">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-green-100 text-sm font-medium">{'Available to withdraw (estimate)'}</p>
+                  <p className="text-green-100 text-sm font-medium">
+                    {withdrawBasis === 'payroll' ? 'Available to withdraw' : 'Available to withdraw (estimate)'}
+                  </p>
                   <p className="text-3xl font-bold text-white mt-1">{formatCurrency(availableBalance)}</p>
-                  <p className="text-green-100 text-xs mt-1">Based on customer quotes for your delivered trips. Your agency sets your actual pay.</p>
+                  <p className="text-green-100 text-xs mt-1">
+                    {withdrawBasis === 'payroll'
+                      ? 'From your closed pay periods, less payouts already asked for or paid.'
+                      : 'Based on customer quotes for your delivered trips. Your agency sets your actual pay.'}
+                  </p>
                   {payoutPending > 0 && (
                     <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-400/20 rounded-lg">
                       <span className="text-amber-100 text-xs font-medium">{'Pending'}: {formatCurrency(payoutPending)}</span>

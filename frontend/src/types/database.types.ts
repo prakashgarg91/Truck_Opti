@@ -1233,13 +1233,13 @@ isOneToOne: false
                   ]
                 },"agency_invoice_payments": {
                   Row: {
-                    "agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference": string | null,"tds_paise": number
+                    "agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference": string | null,"reversal_reason": string | null,"reverses_payment_id": string | null,"tds_paise": number
                   }
                   Insert: {
-                    "agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference"?: string | null,"tds_paise"?: number
+                    "agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"invoice_id": string,"method": string,"received_on": string,"reference"?: string | null,"reversal_reason"?: string | null,"reverses_payment_id"?: string | null,"tds_paise"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"invoice_id"?: string,"method"?: string,"received_on"?: string,"reference"?: string | null,"tds_paise"?: number
+                    "agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"invoice_id"?: string,"method"?: string,"received_on"?: string,"reference"?: string | null,"reversal_reason"?: string | null,"reverses_payment_id"?: string | null,"tds_paise"?: number
                   }
                   Relationships: [
                     {
@@ -1254,6 +1254,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "agency_invoices"
       referencedColumns: ["id", "agency_id"]
+    },{
+      foreignKeyName: "agency_invoice_payments_reverses_payment_id_fkey"
+      columns: ["reverses_payment_id"]
+isOneToOne: false
+      referencedRelation: "agency_invoice_payments"
+      referencedColumns: ["id"]
     }
                   ]
                 },"agency_invoice_sequences": {
@@ -2287,13 +2293,13 @@ isOneToOne: false
                   ]
                 },"agency_driver_advance_recoveries": {
                   Row: {
-                    "advance_id": string,"agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"note": string | null,"recovered_on": string
+                    "advance_id": string,"agency_id": string,"amount_paise": number,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"note": string | null,"recovered_on": string,"reversal_reason": string | null,"reverses_recovery_id": string | null
                   }
                   Insert: {
-                    "advance_id": string,"agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"note"?: string | null,"recovered_on": string
+                    "advance_id": string,"agency_id": string,"amount_paise": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"note"?: string | null,"recovered_on": string,"reversal_reason"?: string | null,"reverses_recovery_id"?: string | null
                   }
                   Update: {
-                    "advance_id"?: string,"agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"note"?: string | null,"recovered_on"?: string
+                    "advance_id"?: string,"agency_id"?: string,"amount_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"note"?: string | null,"recovered_on"?: string,"reversal_reason"?: string | null,"reverses_recovery_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2307,6 +2313,12 @@ isOneToOne: false
       columns: ["agency_id"]
 isOneToOne: false
       referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_driver_advance_recoveries_reverses_recovery_id_fkey"
+      columns: ["reverses_recovery_id"]
+isOneToOne: false
+      referencedRelation: "agency_driver_advance_recoveries"
       referencedColumns: ["id"]
     }
                   ]
@@ -2368,13 +2380,13 @@ isOneToOne: false
                   ]
                 },"agency_vendor_payments": {
                   Row: {
-                    "agency_id": string,"amount_paise": number,"bill_id": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"mode": string,"paid_on": string,"reference": string | null
+                    "agency_id": string,"amount_paise": number,"bill_id": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"mode": string,"paid_on": string,"reference": string | null,"reversal_reason": string | null,"reverses_payment_id": string | null
                   }
                   Insert: {
-                    "agency_id": string,"amount_paise": number,"bill_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"mode": string,"paid_on": string,"reference"?: string | null
+                    "agency_id": string,"amount_paise": number,"bill_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"mode": string,"paid_on": string,"reference"?: string | null,"reversal_reason"?: string | null,"reverses_payment_id"?: string | null
                   }
                   Update: {
-                    "agency_id"?: string,"amount_paise"?: number,"bill_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"mode"?: string,"paid_on"?: string,"reference"?: string | null
+                    "agency_id"?: string,"amount_paise"?: number,"bill_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"mode"?: string,"paid_on"?: string,"reference"?: string | null,"reversal_reason"?: string | null,"reverses_payment_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2389,6 +2401,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "agency_vendor_bills"
       referencedColumns: ["id", "agency_id"]
+    },{
+      foreignKeyName: "agency_vendor_payments_reverses_payment_id_fkey"
+      columns: ["reverses_payment_id"]
+isOneToOne: false
+      referencedRelation: "agency_vendor_payments"
+      referencedColumns: ["id"]
     }
                   ]
                 },"agency_vendors": {
@@ -3150,6 +3168,18 @@ isOneToOne: true
                            },
 "cancel_shipment":
 { Args: { "p_shipment_id": string }; Returns: Json
+                           },
+"driver_withdrawable":
+{ Args: { "p_driver_id": string }; Returns: Json
+                           },
+"agency_driver_advance_recovery_reverse":
+{ Args: { "p_idempotency_key": string,"p_reason": string,"p_recovery_id": string }; Returns: Json
+                           },
+"agency_invoice_payment_reverse":
+{ Args: { "p_expected_version": number,"p_idempotency_key": string,"p_payment_id": string,"p_reason": string }; Returns: Json
+                           },
+"agency_vendor_payment_reverse":
+{ Args: { "p_idempotency_key": string,"p_payment_id": string,"p_reason": string }; Returns: Json
                            },
 "agency_consignment_gr_print":
 { Args: { "p_consignment_id": string }; Returns: Json

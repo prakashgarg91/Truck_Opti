@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     issueInvoice: vi.fn(),
     recordPayment: vi.fn(),
     cancelInvoice: vi.fn(),
+    reversePayment: vi.fn(),
     getGstSettings: vi.fn(),
     confirmGstTreatment: vi.fn(),
     listConsignmentNumbers: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('../services/agencyInvoicesApi', () => ({
         issueInvoice: h.issueInvoice,
         recordPayment: h.recordPayment,
         cancelInvoice: h.cancelInvoice,
+        reversePayment: h.reversePayment,
         getGstSettings: h.getGstSettings,
         confirmGstTreatment: h.confirmGstTreatment,
         listConsignmentNumbers: h.listConsignmentNumbers,
@@ -998,5 +1000,58 @@ describe('AgencyInvoicesPage GST treatment (issue #71)', () => {
             await click(button(/^Issue invoice/)!)
             expect(text()).toContain('the state in the client GSTIN')
         })
+    })
+})
+
+describe('AgencyInvoicesPage reverse a receipt (MONEY-4)', () => {
+    const PAID = { id: 'p-1', invoice_id: 'i-1', amount_paise: 50000, tds_paise: 0, method: 'upi', reference: 'UTR9', received_on: '2026-11-11', created_at: '2026-11-11T00:00:00Z', reverses_payment_id: null, reversal_reason: null }
+
+    it('reverses a receipt with a reason, sends the invoice version and refetches', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ status: 'partly_paid', paid_paise: 50000, version: 2 })])
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [PAID] })
+        h.reversePayment.mockResolvedValue({ ok: true, paidPaise: 0, status: 'issued', version: 3, replay: false })
+        await mountPage()
+        await openInvoice()
+        const before = h.getInvoiceDetail.mock.calls.length
+        await click(button(/Reverse payment of ₹500.00/)!)
+        await click(button(/Confirm reverse/)!)
+        expect(h.reversePayment).not.toHaveBeenCalled()
+        await setValue(q('#reverse-reason-p-1')!, 'Entered twice')
+        await click(button(/Confirm reverse/)!)
+        expect(h.reversePayment).toHaveBeenCalledWith({ paymentId: 'p-1', expectedVersion: 2, reason: 'Entered twice', idempotencyKey: expect.any(String) })
+        expect(h.toastSuccess).toHaveBeenCalledWith('Payment reversed')
+        expect(h.getInvoiceDetail.mock.calls.length).toBe(before + 1)
+    })
+
+    it('shows a refusal in place', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ status: 'partly_paid', paid_paise: 50000 })])
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [PAID] })
+        h.reversePayment.mockResolvedValue({ ok: false, error: 'already_reversed', message: 'This payment is already reversed.' })
+        await mountPage()
+        await openInvoice()
+        await click(button(/Reverse payment of ₹500.00/)!)
+        await setValue(q('#reverse-reason-p-1')!, 'Wrong')
+        await click(button(/Confirm reverse/)!)
+        expect(q('[data-testid="invoice-payments"] [role="alert"]')?.textContent).toContain('already reversed')
+    })
+
+    it('marks a reversed receipt and its reversal row, and offers Reverse on neither', async () => {
+        const CONTRA = { ...PAID, id: 'p-2', amount_paise: -50000, reverses_payment_id: 'p-1', reversal_reason: 'Entered twice', created_at: '2026-11-12T00:00:00Z' }
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [PAID, CONTRA] })
+        await mountPage()
+        await openInvoice()
+        const list = q('[data-testid="invoice-payments"]')?.textContent ?? ''
+        expect(list).toContain('Reversed')
+        expect(list).toContain('Reversal: Entered twice')
+        expect(list).toContain('-₹500.00')
+        expect(button(/^Reverse$/)).toBeUndefined()
+    })
+
+    it('offers no Reverse on a cancelled invoice', async () => {
+        h.listInvoices.mockResolvedValue([invoice({ status: 'cancelled' })])
+        h.getInvoiceDetail.mockResolvedValue({ ...DETAIL, payments: [PAID] })
+        await mountPage()
+        await openInvoice()
+        expect(button(/^Reverse$/)).toBeUndefined()
     })
 })

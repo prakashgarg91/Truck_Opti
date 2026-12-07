@@ -98,11 +98,11 @@ Location is shared **only when you tap Allow, and only for the trip you are on**
 
 On the **Earnings** tab, choose **This Week**, **This Month** or **All Time**.
 
-- **Estimate:** amounts are based on the customer's quote for delivered trips. Your agency sets your actual pay.
-- **Available to withdraw (estimate):** the amount you can request now.
+- **Estimate:** trip amounts are based on the customer's quote for delivered trips. Your agency sets your actual pay.
+- **Available to withdraw:** the amount you can request now. If you drive for an agency, it is the **Net** of your closed pay periods (see **My pay**), less payouts already asked for or paid. Trip quotes do not count. If you do not drive for an agency, it is an estimate from the customer quotes of your delivered trips, less payouts.
 - **Export:** tap **CSV**, **JSON** or **XLSX** to download trips.
 
-**Request a payout:** tap **Withdraw**, enter an amount up to your balance, then tap **Submit Request**. It usually settles in 1 to 2 business days. Status: **Pending**, **Approved**, **Paid** or **Rejected**.
+**Request a payout:** tap **Withdraw**, enter an amount up to the amount available, then tap **Submit Request**. A larger amount is refused. It usually settles in 1 to 2 business days. Status: **Pending**, **Approved**, **Paid** or **Rejected**.
 
 ### My pay
 

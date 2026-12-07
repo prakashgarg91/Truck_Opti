@@ -17,6 +17,7 @@ import {
 } from '../services/agencyPayablesApi'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 import { SubscriptionLimitPrompt } from '../components/billing/BillingGate'
+import { ReverseEntryControl } from '../components/ledger/ReverseEntryControl'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import { formatPaise, rupeesToPaise } from '../lib/rupees'
@@ -200,11 +201,24 @@ export default function AgencyPayablesPage() {
   const advanceTotals = useMemo(() => driverAdvanceSummary(data.advances), [data.advances])
   const payableBills = useMemo(() => data.bills.filter((b) => b.status === 'open' || b.status === 'part_paid'), [data.bills])
   const openAdvances = useMemo(() => data.advances.filter((a) => a.status === 'open'), [data.advances])
+  // MONEY-4: a reversed entry and its reversal row cancel out. Only payments that still count block a bill cancel.
+  const reversedPaymentIds = useMemo(
+    () => new Set(data.payments.flatMap((p) => (p.reverses_payment_id ? [p.reverses_payment_id] : []))),
+    [data.payments]
+  )
+  const reversedRecoveryIds = useMemo(
+    () => new Set(data.recoveries.flatMap((r) => (r.reverses_recovery_id ? [r.reverses_recovery_id] : []))),
+    [data.recoveries]
+  )
+  const advanceById = useMemo(() => new Map(data.advances.map((a) => [a.id, a])), [data.advances])
   const paymentsByBill = useMemo(() => {
     const m = new Map<string, number>()
-    for (const p of data.payments) m.set(p.bill_id, (m.get(p.bill_id) ?? 0) + 1)
+    for (const p of data.payments) {
+      if (p.reverses_payment_id || reversedPaymentIds.has(p.id)) continue
+      m.set(p.bill_id, (m.get(p.bill_id) ?? 0) + 1)
+    }
     return m
-  }, [data.payments])
+  }, [data.payments, reversedPaymentIds])
 
   const resetVendorForm = () => {
     setEditingVendor(null)
@@ -430,6 +444,36 @@ export default function AgencyPayablesPage() {
       if (message) toast.error(message)
     } finally {
       setBusyAction(null)
+    }
+  }
+
+  // MONEY-4: reverse a wrongly recorded payment or recovery. Null means done (or the subscription prompt is shown);
+  // a string is the plain refusal to show next to the entry.
+  const reversePayment = async (paymentId: string, reason: string, idempotencyKey: string): Promise<string | null> => {
+    setLimitInfo(null)
+    try {
+      const result = await agencyPayablesApi.reversePayment({ paymentId, reason, idempotencyKey })
+      if (!result.ok) return result.message
+      toast.success(result.replay ? 'Payment already reversed' : 'Payment reversed')
+      await load()
+      return null
+    } catch (e) {
+      logger.error('[AgencyPayablesPage] payment reversal failed:', e)
+      return commandFailed(e, 'Failed to reverse payment')
+    }
+  }
+
+  const reverseRecovery = async (recoveryId: string, reason: string, idempotencyKey: string): Promise<string | null> => {
+    setLimitInfo(null)
+    try {
+      const result = await agencyPayablesApi.reverseRecovery({ recoveryId, reason, idempotencyKey })
+      if (!result.ok) return result.message
+      toast.success(result.replay ? 'Recovery already reversed' : 'Recovery reversed')
+      await load()
+      return null
+    } catch (e) {
+      logger.error('[AgencyPayablesPage] recovery reversal failed:', e)
+      return commandFailed(e, 'Failed to reverse recovery')
     }
   }
 
@@ -801,20 +845,36 @@ export default function AgencyPayablesPage() {
                       <th scope="col" className="py-2 pr-3">Vendor</th>
                       <th scope="col" className="py-2 pr-3">Mode</th>
                       <th scope="col" className="py-2 pr-3">Reference</th>
-                      <th scope="col" className="py-2 text-right">Amount</th>
+                      <th scope="col" className="py-2 pr-3 text-right">Amount</th>
+                      <th scope="col" className="py-2"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.payments.map((p) => {
                       const bill = billById.get(p.bill_id)
+                      const isReversal = p.reverses_payment_id !== null
+                      const isReversed = reversedPaymentIds.has(p.id)
                       return (
-                        <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800">
+                        <tr key={p.id} className="border-b border-slate-100 align-top dark:border-slate-800">
                           <td className="py-2 pr-3">{p.paid_on}</td>
                           <td className="py-2 pr-3">{bill?.bill_no ?? '—'}</td>
                           <td className="py-2 pr-3">{bill ? vendorName.get(bill.vendor_id) ?? 'Unknown vendor' : '—'}</td>
                           <td className="py-2 pr-3">{MODE_LABEL[p.mode]}</td>
-                          <td className="py-2 pr-3">{p.reference ?? '—'}</td>
-                          <td className="py-2 text-right font-medium">{formatPaise(p.amount_paise)}</td>
+                          <td className="py-2 pr-3">
+                            {p.reference ?? '—'}
+                            {isReversal && <span className="block text-xs text-slate-700 dark:text-slate-300">Reversal: {p.reversal_reason}</span>}
+                          </td>
+                          <td className={`py-2 pr-3 text-right font-medium ${isReversed ? 'text-slate-500 line-through' : ''}`}>{formatPaise(p.amount_paise)}</td>
+                          <td className="py-2">
+                            {isReversed && <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Reversed</span>}
+                            {!isReversal && !isReversed && (
+                              <ReverseEntryControl
+                                entryLabel={`payment of ${formatPaise(p.amount_paise)} on ${p.paid_on}`}
+                                idPrefix={p.id}
+                                onReverse={(reason, key) => reversePayment(p.id, reason, key)}
+                              />
+                            )}
+                          </td>
                         </tr>
                       )
                     })}
@@ -959,6 +1019,42 @@ export default function AgencyPayablesPage() {
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Largest outstanding balance: {driverName.get(advanceTotals.byDriver[0].driverId) ?? 'Former driver'} ({formatPaise(advanceTotals.byDriver[0].outstandingPaise)}).
               </p>
+            )}
+          </section>
+
+          <section aria-labelledby="recoveries-title" className={CARD}>
+            <h2 id="recoveries-title" className="text-base font-bold text-slate-900 dark:text-slate-100">Recoveries</h2>
+            {data.recoveries.length === 0 ? (
+              <p className="text-sm text-slate-600 dark:text-slate-400">No recoveries recorded yet.</p>
+            ) : (
+              <ul className="divide-y divide-slate-200 dark:divide-slate-700" aria-label="Advance recoveries">
+                {data.recoveries.map((r) => {
+                  const advance = advanceById.get(r.advance_id)
+                  const isReversal = r.reverses_recovery_id !== null
+                  const isReversed = reversedRecoveryIds.has(r.id)
+                  return (
+                    <li key={r.id} className="flex flex-col gap-2 py-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+                      <div>
+                        <p className={`font-medium ${isReversed ? 'text-slate-500 line-through' : 'text-slate-900 dark:text-slate-100'}`}>
+                          {formatPaise(r.amount_paise)} · {advance ? driverName.get(advance.driver_id) ?? 'Former driver' : 'Unknown advance'}
+                        </p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                          Recovered {r.recovered_on}{advance ? ` · advance given ${advance.given_on}` : ''}{r.note ? ` · ${r.note}` : ''}
+                        </p>
+                        {isReversal && <p className="text-xs text-slate-700 dark:text-slate-300">Reversal: {r.reversal_reason}</p>}
+                      </div>
+                      {isReversed && <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Reversed</span>}
+                      {!isReversal && !isReversed && (
+                        <ReverseEntryControl
+                          entryLabel={`recovery of ${formatPaise(r.amount_paise)} on ${r.recovered_on}`}
+                          idPrefix={r.id}
+                          onReverse={(reason, key) => reverseRecovery(r.id, reason, key)}
+                        />
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </section>
         </div>

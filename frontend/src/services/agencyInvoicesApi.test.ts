@@ -17,7 +17,13 @@ vi.mock('../lib/supabase', () => {
     return { supabase: client }
 })
 
-import { agencyInvoicesApi, CANCEL_ERROR_MESSAGES, ISSUE_ERROR_MESSAGES, PAYMENT_ERROR_MESSAGES } from './agencyInvoicesApi'
+import {
+    agencyInvoicesApi,
+    CANCEL_ERROR_MESSAGES,
+    ISSUE_ERROR_MESSAGES,
+    PAYMENT_ERROR_MESSAGES,
+    REVERSE_ERROR_MESSAGES,
+} from './agencyInvoicesApi'
 import { UserFacingError } from '../utils/userFacingError'
 
 const issueInput = {
@@ -447,5 +453,50 @@ describe('agencyInvoicesApi consignment link', () => {
         const { select } = mockPaged([[]])
         await agencyInvoicesApi.listInvoices()
         expect(String(select.mock.calls[0][0])).toContain('consignment_id')
+    })
+})
+
+describe('agencyInvoicesApi reverse a receipt (MONEY-4)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    const reverseInput = { paymentId: 'p-1', expectedVersion: 3, reason: '  Entered twice  ', idempotencyKey: 'k-r' }
+
+    it('sends the exact RPC arguments with a trimmed reason and returns the new invoice state', async () => {
+        rpcMock.mockResolvedValueOnce({ data: { ok: true, paid_paise: 0, status: 'issued', version: 4, replay: false }, error: null })
+        expect(await agencyInvoicesApi.reversePayment(reverseInput)).toEqual({ ok: true, paidPaise: 0, status: 'issued', version: 4, replay: false })
+        expect(rpcMock).toHaveBeenCalledWith('agency_invoice_payment_reverse', {
+            p_payment_id: 'p-1',
+            p_expected_version: 3,
+            p_reason: 'Entered twice',
+            p_idempotency_key: 'k-r',
+        })
+    })
+
+    it.each(Object.keys(REVERSE_ERROR_MESSAGES))('maps %s to a plain message', async (code) => {
+        rpcMock.mockResolvedValue({ data: { ok: false, error: code, current_version: 7 }, error: null })
+        const result = await agencyInvoicesApi.reversePayment(reverseInput)
+        expect(result).toMatchObject({ ok: false, error: code, currentVersion: 7 })
+        expect(result.ok === false && result.message).toBe(REVERSE_ERROR_MESSAGES[code as keyof typeof REVERSE_ERROR_MESSAGES])
+    })
+
+    it('maps unknown to the fallback, redacts raw database text and rejects a malformed success', async () => {
+        rpcMock.mockResolvedValueOnce({ data: { ok: false, error: 'mystery' }, error: null })
+        expect(await agencyInvoicesApi.reversePayment(reverseInput)).toEqual({ ok: false, error: 'unknown', message: 'Failed to reverse payment' })
+        rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'Your access scope does not allow this action.' } })
+        await expect(agencyInvoicesApi.reversePayment(reverseInput)).rejects.toThrow(new UserFacingError('Your access scope does not allow this action.'))
+        rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'new row violates check constraint "x"' } })
+        await expect(agencyInvoicesApi.reversePayment(reverseInput)).rejects.toThrow(new UserFacingError('Failed to reverse payment'))
+        rpcMock.mockResolvedValueOnce({ data: { ok: true, paid_paise: 0, status: 'bogus', version: 4 }, error: null })
+        await expect(agencyInvoicesApi.reversePayment(reverseInput)).rejects.toThrow('Failed to reverse payment')
+    })
+
+    it('reads the reversal link and reason with the payment rows', async () => {
+        const { select } = mockOrdered([])
+        await agencyInvoicesApi.getInvoiceDetail('i-1')
+        const cols = String(select.mock.calls.at(-1)?.[0])
+        expect(cols).toContain('reverses_payment_id')
+        expect(cols).toContain('reversal_reason')
     })
 })

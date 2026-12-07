@@ -276,6 +276,28 @@ async function freshDriverAt(agencyId, tag, { status = 'approved', licenceExpiry
   return { userId, driverId, employmentId }
 }
 
+let closedPayPeriods = 0
+/**
+ * OPS-10 (20261212020000): an employed driver may withdraw only closed payroll net less payouts. Gives the driver one
+ * closed pay period worth `netPaise` (superuser fixture: open the period, write the line, close it).
+ */
+async function seedClosedPay(agencyId, driverId, netPaise) {
+  const periodId = uid()
+  const day = String(1 + (closedPayPeriods++ % 28)).padStart(2, '0')
+  await db.query(
+    `INSERT INTO public.agency_payroll_periods (id, agency_id, period_start, period_end, idempotency_key)
+     VALUES ($1, $2, $3, $3, $4)`,
+    [periodId, agencyId, `2024-${String(1 + Math.floor(closedPayPeriods / 28)).padStart(2, '0')}-${day}`, `pay-${periodId}`]
+  )
+  await db.query(
+    `INSERT INTO public.agency_payroll_lines
+       (period_id, agency_id, driver_id, base_paise, trips_paise, advances_paise, deductions_paise, net_paise, shortfall_paise, trip_count)
+     VALUES ($1, $2, $3, $4, 0, 0, 0, $4, 0, 0)`,
+    [periodId, agencyId, driverId, netPaise]
+  )
+  await db.query(`UPDATE public.agency_payroll_periods SET status = 'closed', closed_at = now() WHERE id = $1`, [periodId])
+}
+
 /** Approved driver with NO employment record anywhere. */
 async function approvedDriverWithoutEmployment(tag) {
   const userId = await createUser(`${tag}-drv`)
@@ -848,6 +870,7 @@ async function main() {
 
   await testCase('D3. driver own withdrawal INSERT still works (regression guard)', async () => {
     const d = await freshDriverAt(agencyA, 'd3')
+    await seedClosedPay(agencyA, d.driverId, 6000)
     const note = `D3-${seq}`
     await asActor(d.userId, () =>
       db.query(
@@ -893,6 +916,7 @@ async function main() {
 
   await testCase('H1. driver inserts a plain own withdrawal (pending, no agency, key, requester or processed date) and it succeeds', async () => {
     const d = await freshDriverAt(agencyA, 'h1')
+    await seedClosedPay(agencyA, d.driverId, 6000)
     const note = `H1-${seq}`
     await driverInsertPayout(d.userId, d.driverId, { amount: '60.00', status: 'pending', type: 'withdrawal', note })
     expect((await countByNote(note)) === 1, 'plain driver withdrawal was not written')

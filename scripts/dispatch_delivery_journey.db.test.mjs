@@ -1102,6 +1102,23 @@ async function main() {
 
   {
     // Payouts: requests only, no money movement at the DB layer.
+    // OPS-10 (20261212020000): driver1 is employed by agency A, so what driver1 may withdraw is closed payroll net,
+    // never the trip freight. Give driver1 one closed pay period worth Rs 5000 first (superuser fixture).
+    await actAsService()
+    {
+      const period = await rows(
+        `INSERT INTO public.agency_payroll_periods (agency_id, period_start, period_end, idempotency_key)
+         VALUES ($1, '2025-01-01', '2025-01-31', 'journey-payroll') RETURNING id`,
+        [agencyA]
+      )
+      await rows(
+        `INSERT INTO public.agency_payroll_lines
+           (period_id, agency_id, driver_id, base_paise, trips_paise, advances_paise, deductions_paise, net_paise, shortfall_paise, trip_count)
+         VALUES ($1, $2, $3, 500000, 0, 0, 0, 500000, 0, 0)`,
+        [period[0].id, agencyA, driver1]
+      )
+      await rows(`UPDATE public.agency_payroll_periods SET status = 'closed', closed_at = now() WHERE id = $1`, [period[0].id])
+    }
     await actAs(driver1User)
     await rows(`INSERT INTO public.driver_payouts (driver_id, amount, status, requested_at, note) VALUES ($1, 5000, 'pending', now(), 'weekly withdrawal')`, [driver1])
     const own = await rows(`SELECT amount, status, type FROM public.driver_payouts`)

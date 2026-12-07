@@ -53,6 +53,10 @@ export interface PaymentRow {
   mode: PaymentMode
   reference: string | null
   created_at: string
+  /** Set on a reversal row (MONEY-4): the payment this row cancels out. Its amount is negative. */
+  reverses_payment_id: string | null
+  /** Why the payment was reversed. Set only on a reversal row. */
+  reversal_reason: string | null
 }
 
 export interface AdvanceRow {
@@ -73,6 +77,10 @@ export interface RecoveryRow {
   recovered_on: string
   note: string | null
   created_at: string
+  /** Set on a reversal row (MONEY-4): the recovery this row cancels out. Its amount is negative. */
+  reverses_recovery_id: string | null
+  /** Why the recovery was reversed. Set only on a reversal row. */
+  reversal_reason: string | null
 }
 
 export interface EmployedDriverName {
@@ -112,6 +120,11 @@ export type PayablesErrorCode =
   | 'note_too_long'
   | 'over_recovery'
   | 'advance_has_recoveries'
+  | 'reason_required'
+  | 'already_reversed'
+  | 'cannot_reverse_reversal'
+  | 'payment_not_found'
+  | 'recovery_not_found'
   | 'unknown'
 
 export type Refusal = {
@@ -133,6 +146,12 @@ export type RecoverAdvanceResult =
   | { ok: true; recoveryId: string; advanceStatus: AdvanceStatus; outstandingPaise: number; replay: boolean }
   | Refusal
 export type CancelAdvanceResult = { ok: true; advanceId: string; replay: boolean } | Refusal
+export type ReversePaymentResult =
+  | { ok: true; paymentId: string; billStatus: BillStatus; balancePaise: number; replay: boolean }
+  | Refusal
+export type ReverseRecoveryResult =
+  | { ok: true; recoveryId: string; advanceStatus: AdvanceStatus; outstandingPaise: number; replay: boolean }
+  | Refusal
 
 const STATIC_MESSAGES: Readonly<Record<Exclude<PayablesErrorCode, 'unknown'>, string>> = Object.freeze({
   forbidden_scope: 'Only finance staff and the owner can change payables. You can view them.',
@@ -155,7 +174,7 @@ const STATIC_MESSAGES: Readonly<Record<Exclude<PayablesErrorCode, 'unknown'>, st
   job_not_found: 'That job was not found for this agency.',
   bill_not_found: 'That bill was not found. Reload and try again.',
   bill_cancelled: 'This bill is cancelled, so no payment can be recorded.',
-  bill_has_payments: 'This bill has payments, so it cannot be cancelled.',
+  bill_has_payments: 'This bill has payments that are not reversed, so it cannot be cancelled.',
   invalid_mode: 'Choose cash, bank or UPI.',
   reference_too_long: 'The reference is too long. Keep it within 100 characters.',
   overpayment: 'This payment is more than the balance due.',
@@ -165,7 +184,12 @@ const STATIC_MESSAGES: Readonly<Record<Exclude<PayablesErrorCode, 'unknown'>, st
   advance_cancelled: 'This advance is cancelled, so nothing can be recovered.',
   note_too_long: 'The note is too long. Keep it within 300 characters.',
   over_recovery: 'This recovery is more than the amount still outstanding.',
-  advance_has_recoveries: 'This advance has recoveries, so it cannot be cancelled.',
+  advance_has_recoveries: 'This advance has recoveries that are not reversed, so it cannot be cancelled.',
+  reason_required: 'Enter a reason for the reversal.',
+  already_reversed: 'This entry is already reversed.',
+  cannot_reverse_reversal: 'A reversal cannot be reversed. Record the entry again instead.',
+  payment_not_found: 'That payment was not found. Reload and try again.',
+  recovery_not_found: 'That recovery was not found. Reload and try again.',
 })
 
 /** Controlled RAISE EXCEPTION texts; anything else is redacted to the fallback. */
@@ -187,7 +211,7 @@ type RpcClient = {
   rpc: (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: unknown } | null }>
 }
 
-/** The seven commands guarded by agency_subscription_assert (20261208010000). Other commands never map SB00x. */
+/** The commands guarded by agency_subscription_assert (20261208010000, and the MONEY-4 reversals in 20261212021000). Other commands never map SB00x. */
 const SUBSCRIPTION_GUARDED: ReadonlySet<string> = new Set([
   'agency_vendor_save',
   'agency_vendor_bill_create',
@@ -196,6 +220,8 @@ const SUBSCRIPTION_GUARDED: ReadonlySet<string> = new Set([
   'agency_driver_advance_give',
   'agency_driver_advance_recover',
   'agency_driver_advance_cancel',
+  'agency_vendor_payment_reverse',
+  'agency_driver_advance_recovery_reverse',
 ])
 
 async function callRpc(name: string, args: Record<string, unknown>, fallback: string): Promise<Envelope> {
@@ -281,7 +307,7 @@ export const agencyPayablesApi = {
   listPayments: () =>
     readAll<PaymentRow>(
       'agency_vendor_payments',
-      'id,bill_id,amount_paise,paid_on,mode,reference,created_at',
+      'id,bill_id,amount_paise,paid_on,mode,reference,created_at,reverses_payment_id,reversal_reason',
       'Failed to load payments',
       'paid_on',
       false
@@ -299,7 +325,7 @@ export const agencyPayablesApi = {
   listRecoveries: () =>
     readAll<RecoveryRow>(
       'agency_driver_advance_recoveries',
-      'id,advance_id,amount_paise,recovered_on,note,created_at',
+      'id,advance_id,amount_paise,recovered_on,note,created_at,reverses_recovery_id,reversal_reason',
       'Failed to load advance recoveries',
       'recovered_on',
       false
@@ -487,6 +513,54 @@ export const agencyPayablesApi = {
     const envelope = await callRpc('agency_driver_advance_cancel', { p_advance_id: advanceId }, fallback)
     if (envelope.ok === true) {
       if (typeof envelope.advance_id === 'string') return { ok: true, advanceId: envelope.advance_id, replay: envelope.replay === true }
+      throw new UserFacingError(fallback)
+    }
+    return refusal(envelope, fallback)
+  },
+
+  /** Reverses a wrongly recorded vendor payment (MONEY-4): a contra row with the reason; the original stays. */
+  async reversePayment(input: { paymentId: string; reason: string; idempotencyKey: string }): Promise<ReversePaymentResult> {
+    const fallback = 'Failed to reverse payment'
+    const envelope = await callRpc(
+      'agency_vendor_payment_reverse',
+      { p_payment_id: input.paymentId, p_reason: input.reason.trim(), p_idempotency_key: input.idempotencyKey },
+      fallback
+    )
+    if (envelope.ok === true) {
+      const status = envelope.bill_status
+      if (typeof envelope.payment_id === 'string' && (status === 'open' || status === 'part_paid' || status === 'paid') && num(envelope.balance_paise) !== undefined) {
+        return {
+          ok: true,
+          paymentId: envelope.payment_id,
+          billStatus: status,
+          balancePaise: num(envelope.balance_paise) as number,
+          replay: envelope.replay === true,
+        }
+      }
+      throw new UserFacingError(fallback)
+    }
+    return refusal(envelope, fallback)
+  },
+
+  /** Reverses a wrongly recorded advance recovery (MONEY-4): a contra row with the reason; the original stays. */
+  async reverseRecovery(input: { recoveryId: string; reason: string; idempotencyKey: string }): Promise<ReverseRecoveryResult> {
+    const fallback = 'Failed to reverse recovery'
+    const envelope = await callRpc(
+      'agency_driver_advance_recovery_reverse',
+      { p_recovery_id: input.recoveryId, p_reason: input.reason.trim(), p_idempotency_key: input.idempotencyKey },
+      fallback
+    )
+    if (envelope.ok === true) {
+      const status = envelope.advance_status
+      if (typeof envelope.recovery_id === 'string' && (status === 'open' || status === 'recovered') && num(envelope.outstanding_paise) !== undefined) {
+        return {
+          ok: true,
+          recoveryId: envelope.recovery_id,
+          advanceStatus: status,
+          outstandingPaise: num(envelope.outstanding_paise) as number,
+          replay: envelope.replay === true,
+        }
+      }
       throw new UserFacingError(fallback)
     }
     return refusal(envelope, fallback)

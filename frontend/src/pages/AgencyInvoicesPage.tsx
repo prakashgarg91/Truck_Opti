@@ -35,6 +35,7 @@ import {
 import GstTreatmentDialog from '../components/invoices/GstTreatmentDialog'
 import { STATE_CODE_PATTERN, formatInr, gstinStateCode, parseQuantity, rupeesToPaise } from '../lib/invoiceMoney'
 import { csvCell, paiseToPlain } from '../lib/payrollCsv'
+import { ReverseEntryControl } from '../components/ledger/ReverseEntryControl'
 import { indiaCalendarDate } from '../lib/indiaDate'
 import { placeOfSupplyLabel } from '../lib/gstr1Export'
 
@@ -610,6 +611,23 @@ export default function AgencyInvoicesPage() {
     }
   }
 
+  // MONEY-4: reverse a wrongly recorded receipt. Returns null on success or the plain refusal to show in place.
+  const handleReversePayment = async (paymentId: string, reason: string, idempotencyKey: string): Promise<string | null> => {
+    if (!selected) return null
+    try {
+      const result = await agencyInvoicesApi.reversePayment({ paymentId, expectedVersion: selected.version, reason, idempotencyKey })
+      await Promise.all([fetchInvoices(), fetchDetail(selected.id)])
+      if (result.ok) {
+        toast.success(result.replay ? 'Payment already reversed' : 'Payment reversed')
+        return null
+      }
+      return result.message
+    } catch (e) {
+      logger.error('[AgencyInvoicesPage] reverse failed:', e)
+      return toUserFacingErrorMessage(e, 'Failed to reverse payment')
+    }
+  }
+
   // ---- UPI pay link (optional, never persisted) ---------------------------
   const upi = useMemo(() => {
     if (!selected || selectedOutstanding <= 0 || vpa.trim() === '') return { link: null as string | null, problem: null as string | null }
@@ -1180,14 +1198,27 @@ export default function AgencyInvoicesPage() {
                     <p data-testid="invoice-no-payments" className="mt-1 text-sm text-slate-700">No payments recorded yet.</p>
                   ) : (
                     <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Recorded payments" data-testid="invoice-payments">
-                      {detail.payments.map((p) => (
-                        <li key={p.id} className="flex flex-col gap-1 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                          <span className="text-slate-900">
-                            {formatInr(p.amount_paise)}{p.tds_paise > 0 ? ` + TDS ${formatInr(p.tds_paise)}` : ''} · {METHOD_LABELS[p.method]}{p.reference ? ` · ${p.reference}` : ''}
-                          </span>
-                          <span className="text-slate-600">Received {p.received_on}</span>
-                        </li>
-                      ))}
+                      {detail.payments.map((p) => {
+                        const isReversal = p.reverses_payment_id !== null
+                        const isReversed = detail.payments.some((other) => other.reverses_payment_id === p.id)
+                        return (
+                          <li key={p.id} className="flex flex-col gap-2 px-3 py-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                            <span className={isReversed ? 'text-slate-500 line-through' : 'text-slate-900'}>
+                              {formatInr(p.amount_paise)}{p.tds_paise ? ` + TDS ${formatInr(p.tds_paise)}` : ''} · {METHOD_LABELS[p.method]}{p.reference ? ` · ${p.reference}` : ''}
+                            </span>
+                            <span className="text-slate-600">Received {p.received_on}</span>
+                            {isReversal && <span className="w-full text-xs text-slate-700">Reversal: {p.reversal_reason}</span>}
+                            {isReversed && <span className="text-xs font-semibold text-slate-700">Reversed</span>}
+                            {!isReversal && !isReversed && selected.status !== 'cancelled' && (
+                              <ReverseEntryControl
+                                entryLabel={`payment of ${formatInr(p.amount_paise)}`}
+                                idPrefix={p.id}
+                                onReverse={(reason, key) => handleReversePayment(p.id, reason, key)}
+                              />
+                            )}
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </div>
@@ -1310,11 +1341,11 @@ export default function AgencyInvoicesPage() {
                   Cancel invoice
                 </button>
               )}
-              <p className="text-xs text-slate-600">An invoice can be cancelled only while no payment is recorded.</p>
+              <p className="text-xs text-slate-600">An invoice can be cancelled only when every payment on it is reversed.</p>
             </div>
           )}
           {selected.status === 'partly_paid' && (
-            <p className="text-xs text-slate-600">This invoice has recorded payments, so it cannot be cancelled.</p>
+            <p className="text-xs text-slate-600">This invoice has payments, so it cannot be cancelled. Reverse a wrong payment first.</p>
           )}
         </section>
       )}

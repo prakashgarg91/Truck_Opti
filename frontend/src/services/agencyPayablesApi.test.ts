@@ -19,6 +19,7 @@ vi.mock('../lib/supabase', () => {
 
 import { agencyPayablesApi } from './agencyPayablesApi'
 import { UserFacingError } from '../utils/userFacingError'
+import { SubscriptionLimitError } from '../lib/subscriptionGuard'
 
 /** A select chain: order(...) repeats, range(from, to) resolves one page. */
 function pagedTable(pages: unknown[][]) {
@@ -160,5 +161,72 @@ describe('agencyPayablesApi commands', () => {
     await expect(
       agencyPayablesApi.recoverAdvance({ advanceId: 'a-1', amountPaise: 20000, recoveredOn: '2026-11-11', note: '', idempotencyKey: 'k2' })
     ).resolves.toEqual({ ok: true, recoveryId: 'r-1', advanceStatus: 'recovered', outstandingPaise: 0, replay: false })
+  })
+})
+
+describe('agencyPayablesApi reversals (MONEY-4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('reverses a vendor payment with a trimmed reason and returns the bill state', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: { ok: true, payment_id: 'c-1', bill_id: 'b-1', bill_status: 'open', balance_paise: 150000, replay: false },
+      error: null,
+    })
+    await expect(agencyPayablesApi.reversePayment({ paymentId: 'p-1', reason: ' Wrong bill ', idempotencyKey: 'k' })).resolves.toEqual({
+      ok: true,
+      paymentId: 'c-1',
+      billStatus: 'open',
+      balancePaise: 150000,
+      replay: false,
+    })
+    expect(rpcMock).toHaveBeenCalledWith('agency_vendor_payment_reverse', { p_payment_id: 'p-1', p_reason: 'Wrong bill', p_idempotency_key: 'k' })
+  })
+
+  it('reverses a recovery and returns the advance state', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: { ok: true, recovery_id: 'c-2', advance_id: 'a-1', advance_status: 'open', outstanding_paise: 20000, replay: true },
+      error: null,
+    })
+    await expect(agencyPayablesApi.reverseRecovery({ recoveryId: 'r-1', reason: 'Typed twice', idempotencyKey: 'k2' })).resolves.toEqual({
+      ok: true,
+      recoveryId: 'c-2',
+      advanceStatus: 'open',
+      outstandingPaise: 20000,
+      replay: true,
+    })
+    expect(rpcMock).toHaveBeenCalledWith('agency_driver_advance_recovery_reverse', { p_recovery_id: 'r-1', p_reason: 'Typed twice', p_idempotency_key: 'k2' })
+  })
+
+  it.each([
+    ['reason_required', 'Enter a reason for the reversal.'],
+    ['already_reversed', 'This entry is already reversed.'],
+    ['cannot_reverse_reversal', 'A reversal cannot be reversed. Record the entry again instead.'],
+    ['payment_not_found', 'That payment was not found. Reload and try again.'],
+    ['recovery_not_found', 'That recovery was not found. Reload and try again.'],
+  ])('maps %s to a plain message', async (code, message) => {
+    rpcMock.mockResolvedValueOnce({ data: { ok: false, error: code }, error: null })
+    await expect(agencyPayablesApi.reversePayment({ paymentId: 'p', reason: 'x', idempotencyKey: 'k' })).resolves.toEqual({ ok: false, error: code, message })
+  })
+
+  it('maps a read-only subscription to the subscription prompt and a malformed success to the fallback', async () => {
+    rpcMock.mockResolvedValueOnce({ data: { ok: true, recovery_id: 'c', advance_status: 'bogus', outstanding_paise: 0 }, error: null })
+    await expect(agencyPayablesApi.reverseRecovery({ recoveryId: 'r', reason: 'x', idempotencyKey: 'k' })).rejects.toThrow(
+      new UserFacingError('Failed to reverse recovery')
+    )
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: 'SB002', message: 'SB002: read only', details: '{"status":"expired"}' } })
+    await expect(agencyPayablesApi.reversePayment({ paymentId: 'p', reason: 'x', idempotencyKey: 'k' })).rejects.toBeInstanceOf(
+      SubscriptionLimitError
+    )
+  })
+
+  it('reads the reversal link and reason with the payment and recovery rows', async () => {
+    const select = vi.fn().mockReturnValue({ order: () => ({ order: () => ({ range: async () => ({ data: [], error: null }) }) }) })
+    fromMock.mockReturnValue({ select })
+    await agencyPayablesApi.listPayments()
+    expect(String(select.mock.calls.at(-1)?.[0])).toContain('reverses_payment_id,reversal_reason')
+    await agencyPayablesApi.listRecoveries()
+    expect(String(select.mock.calls.at(-1)?.[0])).toContain('reverses_recovery_id,reversal_reason')
   })
 })
