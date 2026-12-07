@@ -116,6 +116,32 @@ describe('planGstr1', () => {
         ])
     })
 
+    it('gives each invoice number series its own documents row when old and new formats share a period (PR #105)', () => {
+        // MONEY-1 shortened the number from INV/2026-27/000003 to INV/26-27/000004 mid-period. One range across both
+        // formats came out reversed (from INV/26-27/... to INV/2026-27/...) because 26 < 2026 numerically.
+        const plan = planGstr1([
+            inv({ invoiceNumber: 'INV/26-27/000004', issuedOn: '2026-11-20' }),
+            inv({ invoiceNumber: 'INV/2026-27/000002', issuedOn: '2026-11-03' }),
+            inv({ invoiceNumber: 'INV/26-27/000010', issuedOn: '2026-11-28', status: 'cancelled' }),
+            inv({ invoiceNumber: 'INV/2026-27/000003', issuedOn: '2026-11-05' }),
+            inv({ invoiceNumber: 'INV/26-27/000005', issuedOn: '2026-11-21' }),
+        ])
+        expect(plan.docs).toEqual([
+            { nature: 'Invoices for outward supply', from: 'INV/2026-27/000002', to: 'INV/2026-27/000003', total: 2, cancelled: 0 },
+            { nature: 'Invoices for outward supply', from: 'INV/26-27/000004', to: 'INV/26-27/000010', total: 3, cancelled: 1 },
+        ])
+    })
+
+    it('sorts a series by its serial number, not by text: 000099 comes before 000100', () => {
+        const plan = planGstr1([
+            inv({ invoiceNumber: 'INV/26-27/000100' }),
+            inv({ invoiceNumber: 'INV/26-27/000099' }),
+        ])
+        expect(plan.docs).toEqual([
+            { nature: 'Invoices for outward supply', from: 'INV/26-27/000099', to: 'INV/26-27/000100', total: 2, cancelled: 0 },
+        ])
+    })
+
     it('splits HSN tax into central and state tax for an intra-state forward-charge invoice', () => {
         const plan = planGstr1([
             inv({ placeOfSupplyStateCode: '27', recipientGstin: '27AAACB1234C1Z5', reverseCharge: false, gstRatePct: 18, cgstPaise: 90000, sgstPaise: 90000, totalPaise: 1180000 }),

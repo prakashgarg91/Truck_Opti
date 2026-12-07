@@ -44,6 +44,15 @@ export function parseQuantity(text: string): number | null {
 
 export const STATE_CODE_PATTERN = /^(0[1-9]|[12][0-9]|3[0-8])$/
 
+/**
+ * MONEY-2: the state code in a GSTIN is its first two digits. Returns null with no GSTIN or a prefix that is not a
+ * state code (01 to 38), so the caller falls back to a typed code.
+ */
+export function gstinStateCode(gstin: string | null | undefined): string | null {
+  const code = (gstin ?? '').trim().slice(0, 2)
+  return STATE_CODE_PATTERN.test(code) ? code : null
+}
+
 const WORD_UNITS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 const WORD_TEENS = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
 const WORD_TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']

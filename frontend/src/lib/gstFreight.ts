@@ -132,3 +132,21 @@ export function invoiceRecipientGstin(
   if (invoice.recipient_gstin_recorded === true) return stored
   return stored || client?.client_gstin?.trim() || null
 }
+
+/**
+ * The supplier name and address to print on an issued freight invoice (MONEY-5 review). agency_invoice_issue stores
+ * the agency's legal name and address on the invoice at issue (20261211045000), so a later rename or move does not
+ * rewrite a reprint:
+ *   - stored (supplier_legal_name set): print the stored name and address; a null address means none was recorded;
+ *   - not stored (issued before that migration, no backfill): fall back to the agency's current settings.
+ * Null when neither is available (the settings could not be read).
+ */
+export function invoiceSupplier(
+  invoice: { supplier_legal_name?: string | null; supplier_address?: string | null },
+  current: { legalName: string; address: string | null } | null | undefined
+): { name: string; address: string | null } | null {
+  const storedName = invoice.supplier_legal_name?.trim() || null
+  if (storedName) return { name: storedName, address: invoice.supplier_address?.trim() || null }
+  if (!current) return null
+  return { name: current.legalName, address: current.address }
+}

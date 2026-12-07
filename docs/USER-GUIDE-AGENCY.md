@@ -112,7 +112,7 @@ Saving records your confirmation with your name and the time. You can prepare an
 
 ## 11. Earnings and GST reports
 
-Earnings shows totals and GST Due (5%). GST reports for the last three months export as CSV, Excel or JSON, at 5% of the fare. Confirm with your accountant before filing. A full GSTR-1 export is **not built yet**.
+Earnings shows the value of delivered jobs (work done, not money received), the value still in progress, and the cash recorded against your freight invoices. It works out no GST: the GSTR-1 export, built from the invoices you issued, is on the **Tally export** page. Confirm with your accountant before filing.
 
 ## 12. Expenses, fuel and maintenance
 

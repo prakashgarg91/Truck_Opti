@@ -213,6 +213,50 @@ function hsnRows(invoices: Gstr1Invoice[]): Gstr1HsnRow[] {
         }))
 }
 
+/** Splits an invoice number into its series (everything before the trailing digits) and its serial digits. */
+function numberSeries(invoiceNumber: string): { series: string; serial: string } {
+    const m = /^(.*?)(\d*)$/.exec(invoiceNumber)
+    return { series: m ? m[1] : invoiceNumber, serial: m ? m[2] : '' }
+}
+
+/** Serial digits compared as whole numbers of any length (leading zeros ignored), then the full number as text. */
+function compareSerial(a: Gstr1Invoice, b: Gstr1Invoice): number {
+    const sa = numberSeries(a.invoiceNumber).serial.replace(/^0+(?=\d)/, '')
+    const sb = numberSeries(b.invoiceNumber).serial.replace(/^0+(?=\d)/, '')
+    if (sa.length !== sb.length) return sa.length - sb.length
+    if (sa !== sb) return sa < sb ? -1 : 1
+    return a.invoiceNumber < b.invoiceNumber ? -1 : a.invoiceNumber > b.invoiceNumber ? 1 : 0
+}
+
+/**
+ * Table 13: one row per invoice number series (the number without its trailing digits), each with its own
+ * from/to range, total and cancelled count. A period can hold two series, e.g. INV/2026-27/000003 and, after the
+ * 16-character change (MONEY-1), INV/26-27/000004; one range across both would be meaningless or reversed.
+ * Series are listed in the order their first invoice was issued.
+ */
+function documentRows(invoices: Gstr1Invoice[]): Gstr1DocRow[] {
+    const bySeries = new Map<string, Gstr1Invoice[]>()
+    for (const inv of invoices) {
+        const { series } = numberSeries(inv.invoiceNumber)
+        const list = bySeries.get(series)
+        if (list) list.push(inv)
+        else bySeries.set(series, [inv])
+    }
+    const groups = [...bySeries.entries()].map(([series, list]) => {
+        const ordered = [...list].sort(compareSerial)
+        const firstIssued = list.reduce((min, i) => (i.issuedOn < min ? i.issuedOn : min), list[0].issuedOn)
+        return { series, ordered, firstIssued }
+    })
+    groups.sort((a, b) => (a.firstIssued < b.firstIssued ? -1 : a.firstIssued > b.firstIssued ? 1 : a.series < b.series ? -1 : a.series > b.series ? 1 : 0))
+    return groups.map(({ ordered }) => ({
+        nature: 'Invoices for outward supply' as const,
+        from: ordered[0].invoiceNumber,
+        to: ordered[ordered.length - 1].invoiceNumber,
+        total: ordered.length,
+        cancelled: ordered.filter((i) => i.status === 'cancelled').length,
+    }))
+}
+
 export function planGstr1(invoices: Gstr1Invoice[]): Gstr1Plan {
     const sorted = [...invoices].sort((a, b) => naturalCompare(a.invoiceNumber, b.invoiceNumber))
     const live = sorted.filter((i) => i.status !== 'cancelled')
@@ -301,18 +345,7 @@ export function planGstr1(invoices: Gstr1Invoice[]): Gstr1Plan {
         ? EXEMPT_DESCRIPTIONS.map((description, idx) => ({ description, exempted: rupees(exemptPaise[idx]) }))
         : []
 
-    const docs: Gstr1DocRow[] =
-        sorted.length === 0
-            ? []
-            : [
-                  {
-                      nature: 'Invoices for outward supply',
-                      from: sorted[0].invoiceNumber,
-                      to: sorted[sorted.length - 1].invoiceNumber,
-                      total: sorted.length,
-                      cancelled: sorted.length - live.length,
-                  },
-              ]
+    const docs = documentRows(invoices)
 
     gstr3b.taxable = { taxableValue: rupees(t3b.taxable), igst: rupees(t3b.igst), cgst: rupees(t3b.cgst), sgst: rupees(t3b.sgst) }
     gstr3b.nilExempt = rupees(t3b.exempt)

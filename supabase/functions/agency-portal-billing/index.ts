@@ -22,6 +22,16 @@ function parseRequestBody(body: unknown): BillingRequest {
   throw new RequestError('Unsupported action.')
 }
 
+// The first instant of the current calendar month in India (Asia/Kolkata, UTC+05:30, no DST), as an ISO string.
+// The function runs in UTC, so new Date(y, m, 1) would start the month 5.5 hours late.
+function indiaMonthStartIso(now: Date = new Date()): string {
+  const IST_OFFSET_MS = 330 * 60_000
+  const ist = new Date(now.getTime() + IST_OFFSET_MS)
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_OFFSET_MS).toISOString()
+}
+
+const PAGE_SIZE = 1000
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -36,7 +46,7 @@ serve(async (req) => {
     const body = req.method === 'GET' ? { action: 'list' as const } : parseRequestBody(await req.json())
 
     if (body.action === 'list') {
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
+      const monthStart = indiaMonthStartIso()
 
       const [monthRes, pendingRes, paidRes, deliveredRes] = await Promise.all([
         serviceClient
@@ -69,12 +79,33 @@ serve(async (req) => {
         throw new RequestError('Unable to fetch billing data.', 500, false)
       }
 
+      // Money actually received: the invoice receipts the agency recorded (cash, in paise). A reversed receipt is a
+      // negative row in the same ledger, so it nets out. Read every page: PostgREST caps one read at 1000 rows.
+      let receivedPaise = 0
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const page = await serviceClient
+          .from('agency_invoice_payments')
+          .select('amount_paise')
+          .eq('agency_id', agencyId)
+          .order('id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1)
+        if (page.error) {
+          console.error('Failed to fetch invoice receipts', page.error)
+          throw new RequestError('Unable to fetch billing data.', 500, false)
+        }
+        const rows = (page.data ?? []) as { amount_paise: number | string | null }[]
+        receivedPaise += rows.reduce((a, r) => a + Number(r.amount_paise ?? 0), 0)
+        if (rows.length < PAGE_SIZE) break
+      }
+
       const sum = (rows: { fare: number | null }[] | null) =>
         (rows ?? []).reduce((a, r) => a + (r.fare ?? 0), 0)
 
       const thisMonth = sum(monthRes.data)
       const pending = sum(pendingRes.data)
-      const totalPaid = sum(paidRes.data)
+      // The fare of every delivered job: work done, not money received. totalPaid is kept for older clients only.
+      const deliveredValue = sum(paidRes.data)
+      const totalPaid = deliveredValue
       // The platform seller is not GST-registered and freight GST is the agency's own business,
       // so TruckOpti never invents a figure here. gstDue stays 0; the key is kept for the frontend.
       const gstDue = 0
@@ -96,6 +127,8 @@ serve(async (req) => {
           thisMonth,
           pending,
           totalPaid,
+          deliveredValue,
+          receivedPaise,
           gstDue,
         },
         jobs,
