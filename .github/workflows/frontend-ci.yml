@@ -199,3 +199,47 @@ jobs:
       - name: Run bounded apps/web auth unit test
         working-directory: apps/web
         run: python -m pytest tests/unit/test_authentication_middleware.py -q -o addopts=
+
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Install embedded PostgreSQL and pg (outside the repo)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pgrace"
+          npm i --prefix "$RUNNER_TEMP/pgrace" --no-audit --no-fund embedded-postgres@19.0.0-beta.20 pg@8.23.1
+
+      - name: Browser journey (embedded Postgres + shim + Vite + Chromium)
+        env:
+          RACE_MODULES: ${{ runner.temp }}/pgrace
+        run: npm run test:journey
+
+      - name: Upload journey evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-evidence
+          path: evidence/journey
+          if-no-files-found: warn

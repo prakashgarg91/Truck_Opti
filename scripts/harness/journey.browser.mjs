@@ -219,6 +219,15 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     return { status: r.status, body: await r.json().catch(() => null) }
   }
 
+  const restInsertAs = async (token, table, row) => {
+    const r = await fetch(`${shim.url}/rest/v1/${table}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: shim.anonKey, authorization: `Bearer ${token}`, prefer: 'return=minimal' },
+      body: JSON.stringify(row),
+    })
+    return { status: r.status, body: await r.json().catch(() => null) }
+  }
+
   // 8: staff invitation, real happy path -----------------------------------------------------------------
   // The seed has exactly 1 active staff (dispatcher); the trial plan allows 3 seats (active members + pending invitations; Starter was 2 until 2026-11-29).
   let inviteLink = ''
@@ -403,7 +412,6 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
   for (const [label, button, chip, status] of [
     ['13b', 'Mark picked up', 'Picked up', 'pickup_scanned'],
     ['13c', 'Start transit', 'In transit', 'transit_started'],
-    ['13d', 'Mark delivered', 'Delivered', 'delivery_scanned'],
   ]) {
     await step(`${label} consignment event ${status}: "${button}" -> chip "${chip}"`, dispatcher, async () => {
       await grLi(dp).getByRole('button', { name: button, exact: true }).click()
@@ -411,6 +419,18 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
       return `chip "${chip}"`
     })
   }
+  // Delivery is recorded through the "Record delivery" form (#70: who received it, the condition, optional code).
+  await step('13d consignment event delivery_scanned: "Record delivery" (received by, condition good) -> chip "Delivered"', dispatcher, async () => {
+    await grLi(dp).locator('button[id^="delivery-trigger-"]').click()
+    const form = grLi(dp).locator('form[data-testid$="-form"][aria-label^="Record delivery for "]')
+    await see(form, TIMEOUT)
+    await form.getByLabel('Received by').fill('Journey Receiver')
+    await form.getByRole('button', { name: 'Record delivery', exact: true }).click()
+    await see(grLi(dp).getByText('Delivered', { exact: true }), TIMEOUT)
+    const r = await scalar(`SELECT status FROM public.agency_consignments WHERE agency_id = $1 AND gr_number = $2`, [seed.agencyId, (await grLi(dp).locator('p.font-semibold').first().innerText()).trim()])
+    if (r?.status !== 'delivered') throw new Error(`database says ${JSON.stringify(r)}`)
+    return 'chip "Delivered", stored status delivered'
+  })
 
   // 14 tracking -----------------------------------------------------------------------------------------
   // A driver ping cannot come from the agency UI (the driver app sends it). agency_jobs rows normally come from the
@@ -435,7 +455,16 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
       `INSERT INTO public.agency_jobs (id, agency_id, shipment_id, fare, status, driver_id, truck_id) VALUES ($1, $2, $3, 15000, 'accepted', $4, $5) ON CONFLICT DO NOTHING`,
       [jobId, seed.agencyId, shipmentId, seed.driverId, seed.truckIds[0]]
     )
+    // Location sharing is opt-in per trip (#53): the driver's accepted offer for this shipment is a SQL fixture like the
+    // job; the driver's Allow is stored through the shim with the DRIVER's token, as the driver app does (RLS applies).
+    const offerId = '7a000000-0000-4000-8000-000000009004'
+    await pg.admin.query(
+      `INSERT INTO public.job_offers (id, shipment_id, driver_id, expires_at, responded_at, status) VALUES ($1, $2, $3, now() + interval '1 hour', now(), 'accepted') ON CONFLICT DO NOTHING`,
+      [offerId, shipmentId, seed.driverId]
+    )
     const token = await tokenOf(seed.users.driver)
+    const allow = await restInsertAs(token, 'driver_trip_location_consents', { job_id: offerId, driver_id: seed.driverId })
+    if (allow.status !== 201) throw new Error(`driver location consent refused: HTTP ${allow.status} ${JSON.stringify(allow.body)}`)
     const ping = await rpcAs(token, 'tracking_ping_record', { p_job_id: jobId, p_lat: 18.52, p_lng: 73.8567, p_speed_kmph: 42, p_recorded_at: new Date().toISOString() })
     if (ping.status !== 200 || ping.body?.ok !== true) throw new Error(`driver ping refused: HTTP ${ping.status} ${JSON.stringify(ping.body)}`)
     await go(op, '/agency/tracking')
@@ -462,9 +491,24 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     await line.getByLabel('Description').fill(description)
     await line.getByLabel('Quantity').fill('1')
     await line.getByLabel(/Rate/).fill(String(rate))
-    await page.locator('#inv-gst').selectOption('18')
-    await page.locator('#inv-supplier').fill('27')
-    await page.locator('#inv-place').fill('27')
+    // GST 18% is the agency's one-time GST treatment (#71), confirmed in its dialog the first time (forward charge, with ITC).
+    const panel = page.getByTestId('invoice-gst-panel')
+    await see(panel.getByRole('button', { name: /^(Confirm|Change) GST treatment$/ }), TIMEOUT)
+    if (!(await panel.getByTestId('invoice-gst-summary').count())) {
+      await panel.getByRole('button', { name: 'Confirm GST treatment' }).click()
+      const dialog = page.getByTestId('gst-treatment-dialog')
+      await see(dialog, TIMEOUT)
+      await dialog.getByRole('radio', { name: /^18% charged by you, with input tax credit/ }).check()
+      await dialog.getByRole('button', { name: 'Confirm GST treatment' }).click()
+      await see(panel.getByTestId('invoice-gst-summary'), TIMEOUT)
+    }
+    const gstSummary = (await panel.getByTestId('invoice-gst-summary').innerText()).trim()
+    if (!/^18% charged by you, with input tax credit/.test(gstSummary)) throw new Error(`GST treatment is not 18% forward charge: "${gstSummary}"`)
+    // Supplier and place-of-supply state codes now come from the agency and client GSTINs (both 27, same state).
+    for (const id of ['#inv-supplier', '#inv-place']) {
+      const v = await page.locator(id).inputValue()
+      if (v !== '27') throw new Error(`${id} is "${v}", expected 27 from the GSTIN`)
+    }
     await page.getByRole('button', { name: 'Issue invoice' }).click()
     await see(page.getByTestId('invoice-issued'), TIMEOUT)
     const number = (await page.getByTestId('invoice-issued').locator('strong').innerText()).trim()
