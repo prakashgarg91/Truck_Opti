@@ -22,6 +22,16 @@ describe('rcNumberProblem', () => {
         expect(rcNumberProblem('21BH0001A')).toBeNull()
     })
 
+    it('accepts the pre-1989 three-letter format still carried by older vehicles', () => {
+        for (const rc of ['DLC1234', 'MRT1', 'UPK123', 'WBA4521']) {
+            expect(rcNumberProblem(rc), rc).toBeNull()
+        }
+    })
+
+    it('refuses a four-letter series, which no state issues', () => {
+        expect(rcNumberProblem('MH12JRNY0003')).toBe('Enter a valid vehicle number, like MH12AB1234')
+    })
+
     it('normalises before checking', () => {
         expect(rcNumberProblem('dl 01 ab 1234')).toBeNull()
     })

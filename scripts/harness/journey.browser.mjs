@@ -163,7 +163,7 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     await go(op, '/agency/fleet')
     await see(op.getByRole('heading', { name: 'Fleet Management' }), TIMEOUT)
     await op.getByRole('button', { name: 'Add vehicle' }).first().click()
-    await op.locator('#fleet-rc-number').fill('MH12JRNY0003')
+    await op.locator('#fleet-rc-number').fill('MH12JRN0003')
     await op.getByRole('button', { name: 'Add vehicle' }).last().click()
     await see(op.getByRole('alert').filter({ hasText: 'Your account is read-only' }))
     const n = await scalar('SELECT count(*)::int AS n FROM public.agency_trucks WHERE agency_id = $1', [seed.agencyId])
@@ -192,12 +192,12 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
 
   await step('7 add a truck on the Fleet page', owner, async () => {
     await op.getByRole('button', { name: 'Add vehicle' }).first().click()
-    await op.locator('#fleet-rc-number').fill('MH12JRNY0003')
+    await op.locator('#fleet-rc-number').fill('MH12JRN0003')
     await op.getByRole('button', { name: 'Add vehicle' }).last().click()
-    await see(op.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRNY0003' }))
+    await see(op.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRN0003' }))
     const n = await scalar('SELECT count(*)::int AS n FROM public.agency_trucks WHERE agency_id = $1', [seed.agencyId])
     if (n.n !== 3) throw new Error(`expected 3 trucks in the database, found ${n.n}`)
-    return 'MH12JRNY0003 listed; 3 trucks stored'
+    return 'MH12JRN0003 listed; 3 trucks stored'
   })
 
   // helpers for the second half -----------------------------------------------------------------------------
@@ -305,7 +305,7 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     if (!/^\/agency\/fleet/.test(path) || (await dp.getByRole('heading', { name: 'Fleet Management' }).count()) === 0) {
       throw new Error(`staff member with an active membership cannot reach the agency area: after sign-in the app sent them to "${landed}", /agency/fleet ended at "${path}"`)
     }
-    await see(dp.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRNY0003' }), TIMEOUT)
+    await see(dp.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRN0003' }), TIMEOUT)
     return 'dispatcher sees the truck the owner added (staff scope resolved)'
   })
 
@@ -739,9 +739,9 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     await see(op.getByRole('heading', { name: 'Fleet Management' }), TIMEOUT)
     if (await banner(op).count()) throw new Error(`a billing banner is still shown: "${(await banner(op).innerText()).slice(0, 120)}"`)
     await op.getByRole('button', { name: 'Add vehicle' }).first().click()
-    await op.locator('#fleet-rc-number').fill('MH12JRNY0004')
+    await op.locator('#fleet-rc-number').fill('MH12JRN0004')
     await op.getByRole('button', { name: 'Add vehicle' }).last().click()
-    await see(op.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRNY0004' }), TIMEOUT)
+    await see(op.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRN0004' }), TIMEOUT)
     await go(op, '/agency/orders/plan')
     const approve = op.getByRole('button', { name: /^Approve Journey plan B version \d+$/ })
     await see(approve, TIMEOUT)
@@ -766,7 +766,7 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
   await go(op, '/agency/fleet')
   await see(op.getByTestId('fleet-vehicle-card').first(), TIMEOUT)
   await op.getByRole('button', { name: 'Add vehicle' }).first().click()
-  await op.locator('#fleet-rc-number').fill('MH12JRNY0005')
+  await op.locator('#fleet-rc-number').fill('MH12JRN0005')
   await step('22 state change: paid period ends (sweep): status grace; the stale Add Truck form is refused with SB002', owner, async () => {
     const before = await sub()
     const r = await sweep(new Date(new Date(before.current_period_end).getTime() + 3600_000).toISOString())
@@ -815,10 +815,10 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     await see(op.getByRole('heading', { name: 'Fleet Management' }), TIMEOUT)
     if (await banner(op).count()) throw new Error(`banner still shown: "${(await banner(op).innerText()).slice(0, 120)}"`)
     await op.getByRole('button', { name: 'Add vehicle' }).first().click()
-    await op.locator('#fleet-rc-number').fill('MH12JRNY0005')
+    await op.locator('#fleet-rc-number').fill('MH12JRN0005')
     await op.getByRole('button', { name: 'Add vehicle' }).last().click()
-    await see(op.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRNY0005' }), TIMEOUT)
-    return 'status active; no banner; truck MH12JRNY0005 added'
+    await see(op.getByTestId('fleet-vehicle-card').filter({ hasText: 'MH12JRN0005' }), TIMEOUT)
+    return 'status active; no banner; truck MH12JRN0005 added'
   })
 
   // ===== mobile pass 375x812 =============================================================================
