@@ -3181,6 +3181,15 @@ isOneToOne: true
 "agency_vendor_payment_reverse":
 { Args: { "p_idempotency_key": string,"p_payment_id": string,"p_reason": string }; Returns: Json
                            },
+"agency_job_create":
+{ Args: { "p_fare": number,"p_shipment_id": string }; Returns: Json
+                           },
+"agency_job_offer_states":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"agency_load_plan_load_freight":
+{ Args: { "p_as_of": string,"p_load_id": string }; Returns: number
+                           },
 "agency_consented_shipments":
 { Args: Record<PropertyKey, never>; Returns: {
               "shipment_id": string,"reference": string,"origin": string,"destination": string,"total_weight": number,"vehicle_type": string,"pickup_date": string,"status": string,"granted_at": string

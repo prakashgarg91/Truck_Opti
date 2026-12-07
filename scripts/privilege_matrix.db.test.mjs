@@ -75,6 +75,8 @@ const AUTHENTICATED_RPC = [
   'agency_truck_unassign_driver', 'agency_vehicle_create', 'agency_vehicle_update', 'release_fleet_assignment',
   'agency_vehicle_set_payload', // owner, dispatcher or fleet manager: correct one truck's payload (OPS-1, 20261210050000)
   'agency_job_trip_otps', // owner or dispatcher: the driver offer's pickup / delivery OTPs of an own-load job, never the driver (OPS-2, 20261210051000)
+  'agency_job_create', // owner or dispatcher: create the job for an authorised shipment (OPS-5, 20261211031000)
+  'agency_job_offer_states', // any staff scope: latest driver offer per job, no trip codes (OPS-8, 20261211033000)
   'reserve_fleet_assignment', 'tracking_ping_record', 'platform_billing_settings_update', 'platform_gst_registered', 'driver_trip_agency_job',
   // driver app: caller-bound offer response (the driver comes from auth.uid(), never from an argument)
   'respond_to_job_offer',
@@ -143,6 +145,7 @@ const SERVICE_ONLY_FN = [
   'subscription_support_reopen', 'subscription_tax_checked', 'subscription_tax_split',
   'subscription_verify_webhook_signature', 'subscription_webhook_process', 'agency_caller_email',
   'consume_login_resolver_quota', 'agency_load_plan_release_jobs', 'agency_licence_mask', 'agency_messaging_phone_e164',
+  'agency_load_plan_load_freight', // OPS-7 server-side load freight (20261211032000)
 ]
 
 /** Trigger functions. They are invoker-rights and only run when a trigger fires. Anon/PUBLIC EXECUTE on them is
@@ -173,6 +176,7 @@ const TRIGGER_FN = [
   'shipments_guard_sale_order_owner', // shipment may link only its owner's sale order (20261210010000)
   'guard_shipment_status_writes', // a client may only cancel; in_transit / delivered come from the OTP trip flow (BOOK-7, 20261211020000)
   'agency_invoice_number_rule46b', // MONEY-1 invoice number Rule 46(b) insert guard (20261210030000)
+  'agency_load_plan_job_fill_fare', // OPS-7 plan job gets the load's freight (20261211032000)
   'guard_one_agency_per_user', 'guard_one_driver_per_user', // AUTH-3 one profile per account (20261211010000)
   'driver_payouts_withdrawal_cap', // OPS-10 driver withdrawal cap, invoker rights (20261212020000)
 ]
