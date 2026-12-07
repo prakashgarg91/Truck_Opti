@@ -9,18 +9,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ getAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }))
 
+const env = vi.hoisted(() => ({ cloud: false }))
+const session = vi.hoisted(() => ({ userId: 'user-1', authMode: 'supabase' as 'supabase' | 'local' }))
 vi.mock('../services/cartonsApi', () => ({
     cartonsApi: { getAll: api.getAll, create: api.create, update: api.update, delete: api.delete },
+    usesCloudCartons: () => env.cloud && session.authMode !== 'local',
 }))
 vi.mock('../stores/languageStore', () => ({
     useLanguageStore: () => ({ language: 'en' }),
 }))
-const env = vi.hoisted(() => ({ cloud: false }))
 vi.mock('../lib/supabase', () => ({
     get isSupabaseConfigured() { return env.cloud },
 }))
 vi.mock('../stores/authStore', () => ({
-    useAuthStore: () => ({ user: { id: 'user-1' } }),
+    useAuthStore: () => ({ user: { id: session.userId }, authMode: session.authMode }),
 }))
 const device = vi.hoisted(() => ({ find: vi.fn(), copy: vi.fn() }))
 vi.mock('../lib/deviceCartonImport', () => ({
@@ -31,8 +33,7 @@ vi.mock('../services/localApi', () => ({ cartonsLocalApi: { getAll: vi.fn() } })
 
 import CartonsPage from './CartonsPage'
 
-function renderPage() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
     return render(
         createElement(
             QueryClientProvider,
@@ -45,6 +46,8 @@ function renderPage() {
 afterEach(() => {
     cleanup()
     env.cloud = false
+    session.userId = 'user-1'
+    session.authMode = 'supabase'
     device.find.mockReset()
     device.copy.mockReset()
 })
@@ -125,6 +128,34 @@ describe('CartonsPage', () => {
 
         env.cloud = false
         device.find.mockClear()
+        renderPage()
+        expect(await screen.findByText('No carton types found')).toBeTruthy()
+        expect(device.find).not.toHaveBeenCalled()
+    })
+
+    it("never shows one user's cached cartons to the next user signed in on the same app (cache keyed by user)", async () => {
+        env.cloud = true
+        device.find.mockResolvedValue([])
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        api.getAll.mockResolvedValue([
+            { id: 'own-a', name: 'User A carton', length: 60, width: 60, height: 20, weight: 7, fragile: false, stackable: true, created_by: 'user-1' },
+        ])
+        renderPage(client)
+        expect(await screen.findByText('User A carton')).toBeTruthy()
+        cleanup()
+
+        session.userId = 'user-2'
+        api.getAll.mockReturnValue(new Promise(() => {}))
+        renderPage(client)
+        expect(screen.queryByText('User A carton')).toBeNull()
+        expect(screen.getByText('Loading carton data...')).toBeTruthy()
+    })
+
+    it('a session signed in on this device only gets no offer to copy device cartons to a cloud account', async () => {
+        env.cloud = true
+        session.authMode = 'local'
+        api.getAll.mockResolvedValue([])
+        device.find.mockResolvedValue([{ id: 'd1', name: 'Fan carton', length: 60, width: 60, height: 20, weight: 7, fragile: false, stackable: true }])
         renderPage()
         expect(await screen.findByText('No carton types found')).toBeTruthy()
         expect(device.find).not.toHaveBeenCalled()
