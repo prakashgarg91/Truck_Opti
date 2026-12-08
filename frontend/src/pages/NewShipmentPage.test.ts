@@ -174,6 +174,15 @@ describe('NewShipmentPage', () => {
         expect(await screen.findByText('Your booking is saved, but drivers could not be contacted just now. Open Tracking and use Find drivers again.')).toBeTruthy()
     })
 
+    it('the success heading does not say Booking Confirmed! when no driver was notified (BOOK-8)', async () => {
+        api.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+        renderPage()
+        fillRequiredFields()
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Booking saved, driver not notified')).toBeTruthy()
+        expect(screen.queryByText('Booking Confirmed!')).toBeNull()
+    })
+
     describe('from the packing plan (BOOK-9, BOOK-24)', () => {
         const draft = {
             vehicleType: 'tata_407',

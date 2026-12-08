@@ -545,6 +545,44 @@ describe('DriverTripPage delivery and proof sub-flow', () => {
     })
 })
 
+// Loading-photo upload failures: same retryable alert as proof of delivery; Start Journey stays gated.
+describe('DriverTripPage loading photo upload failure', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getByUserId.mockResolvedValue(DRIVER)
+        h.getTripByIdForDriver.mockResolvedValue(jobRow('pickup_arrived'))
+        h.persistRpc.mockResolvedValue({ data: null, error: null })
+        h.storageUpload.mockResolvedValue({ error: { message: 'bucket denied' } })
+    })
+
+    it('a failed loading photo upload shows a retryable alert and keeps Start Journey gated', async () => {
+        const view = await mountPage()
+        await waitFor(() => (view.textContent || '').includes('Enter Pickup OTP'), 'pickup otp step')
+        await act(async () => {
+            setInputValue(view.querySelector('#pickup-otp-input') as HTMLInputElement, '1234')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        await clickButton(/Verify OTP/)
+        await waitFor(() => (view.textContent || '').includes('Capture Loading Photo'), 'loading photo step')
+
+        const input = view.querySelector('input[type="file"]') as HTMLInputElement
+        const file = new File(['load-bytes'], 'load.jpg', { type: 'image/jpeg' })
+        await act(async () => {
+            Object.defineProperty(input, 'files', { value: [file] })
+            input.dispatchEvent(new Event('change', { bubbles: true }))
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+
+        await waitFor(() => (view.textContent || '').includes('Photo upload failed. Please retry before continuing.'), 'failed upload alert')
+        expect(view.querySelector('[role="alert"]')?.textContent || '').toContain('Photo upload failed')
+        const retry = Array.from(view.querySelectorAll('button')).find((b) => /Retry Upload/.test(b.textContent || ''))
+        expect(retry).toBeDefined()
+        const start = Array.from(view.querySelectorAll('button')).find((b) => /Start Journey/.test(b.textContent || '')) as HTMLButtonElement
+        expect(start.disabled).toBe(true)
+        expect(h.persistRpc).not.toHaveBeenCalled()
+    })
+})
+
 // Load failures: a thrown or rejected load must never leave the spinner or read
 // as "Trip Not Found"; it gets its own error state with Retry.
 describe('DriverTripPage load error state', () => {

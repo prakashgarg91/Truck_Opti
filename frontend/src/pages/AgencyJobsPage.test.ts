@@ -561,6 +561,21 @@ describe('AgencyJobsPage', () => {
         expect(h.toastError).toHaveBeenCalledWith(
             'Driver assigned, but the truck is not held: That truck is already held for another trip in the next 24 hours.')
         expect(h.toastSuccess).toHaveBeenCalledWith('Ravi Kumar is assigned. The trip is in their driver app to accept.')
+        expect(q('button[aria-label="Close assign driver dialog"]')).not.toBeNull()
+        expect(buttons(/^Retry hold$/)).toHaveLength(1)
+    })
+
+    it('Retry hold retries only the hold, never the assignment', async () => {
+        h.holdTruck.mockRejectedValueOnce(new Error('edge down'))
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted' })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        await click(buttons(/Ravi Kumar/)[0])
+        await click(buttons(/^Retry hold$/)[0])
+        expect(h.holdTruck).toHaveBeenCalledTimes(2)
+        expect(h.assignDriver).toHaveBeenCalledTimes(1)
+        expect(h.toastSuccess).toHaveBeenLastCalledWith('Ravi Kumar is assigned and the truck is held for 24 hours.')
         expect(q('button[aria-label="Close assign driver dialog"]')).toBeNull()
     })
 

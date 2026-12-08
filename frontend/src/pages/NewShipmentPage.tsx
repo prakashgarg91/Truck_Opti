@@ -231,9 +231,9 @@ export default function NewShipmentPage() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-green-50 to-emerald-100 dark:from-green-900 dark:to-emerald-800 flex items-center justify-center p-4">
         <div className="card p-8 text-center max-w-md">
-          <CheckCircle className="w-20 h-20 text-green-500 mx-auto mb-4" />
+          <CheckCircle className={`w-20 h-20 mx-auto mb-4 ${dispatchOutcome.kind === 'failed' ? 'text-amber-500' : 'text-green-500'}`} />
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">
-            {'Booking Confirmed!'}
+            {dispatchOutcome.kind === 'failed' ? 'Booking saved, driver not notified' : 'Booking Confirmed!'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-4">
             {bookingDispatchMessage(dispatchOutcome)}

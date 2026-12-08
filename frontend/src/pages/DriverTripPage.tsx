@@ -1059,6 +1059,21 @@ export default function DriverTripPage() {
                   Upload a loading photo before you can start the journey.
                 </p>
               )}
+              {uploadFailure === 'photo_loading_url' && (
+                <div role="alert" className="mt-3 flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 dark:border-red-800/40 dark:bg-red-900/20 p-3">
+                  <p className="text-xs font-medium text-red-700 dark:text-red-400 flex items-center gap-1">
+                    <AlertTriangle size={12} aria-hidden="true" />
+                    Photo upload failed. Please retry before continuing.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className={`self-start min-h-[44px] px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold ${FOCUS_RING}`}
+                  >
+                    Retry Upload
+                  </button>
+                </div>
+              )}
             </div>
             <button
               disabled={submitting || !job.photo_loading_url}
