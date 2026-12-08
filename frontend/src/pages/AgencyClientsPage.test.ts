@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
     updateSite: vi.fn(),
     createContact: vi.fn(),
     updateContact: vi.fn(),
+    listNegotiatedPriceClientIds: vi.fn().mockResolvedValue([]),
+    setNegotiatedPrice: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }))
@@ -37,6 +39,8 @@ vi.mock('../services/agencyOrganizationApi', () => ({
         updateSite: h.updateSite,
         createContact: h.createContact,
         updateContact: h.updateContact,
+        listNegotiatedPriceClientIds: h.listNegotiatedPriceClientIds,
+        setNegotiatedPrice: h.setNegotiatedPrice,
     },
 }))
 
@@ -148,9 +152,24 @@ async function selectClient(name: RegExp) {
 describe('AgencyClientsPage', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        h.listNegotiatedPriceClientIds.mockResolvedValue([])
         h.listAgreements.mockResolvedValue([ACTIVE, ENDED])
         h.listSites.mockResolvedValue([BILL_SITE, SHIP_SITE])
         h.listContacts.mockResolvedValue([CONTACT])
+    })
+
+    it('negotiated price is off by default and is saved for the chosen customer only', async () => {
+        h.listNegotiatedPriceClientIds.mockResolvedValue([])
+        h.setNegotiatedPrice.mockResolvedValue({ ok: true })
+        await mountPage()
+        await selectClient(/Sri Balaji Transport/)
+        const box = q('input[name="negotiated-price"]') as HTMLInputElement
+        expect(box.checked).toBe(false)
+        await act(async () => {
+            box.click()
+        })
+        expect(h.setNegotiatedPrice).toHaveBeenCalledWith('ag-1', true)
+        expect((q('input[name="negotiated-price"]') as HTMLInputElement).checked).toBe(true)
     })
 
     it('renders a busy status region while loading', async () => {
@@ -478,6 +497,7 @@ describe('AgencyClientsPage', () => {
 describe('AgencyClientsPage accessibility', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        h.listNegotiatedPriceClientIds.mockResolvedValue([])
         h.listAgreements.mockResolvedValue([ACTIVE, ENDED])
         h.listSites.mockResolvedValue([BILL_SITE, SHIP_SITE])
         h.listContacts.mockResolvedValue([CONTACT])
