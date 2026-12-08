@@ -2634,6 +2634,9 @@ isOneToOne: true
 "agency_client_agreement_create":
 { Args: { "p_client_gstin"?: string,"p_client_name": string,"p_idempotency_key"?: string,"p_payment_terms_days"?: number }; Returns: Json
                            },
+"agency_client_set_negotiated_price":
+{ Args: { "p_agreement_id": string,"p_allow": boolean }; Returns: Json
+                           },
 "agency_client_agreement_update":
 { Args: { "p_agreement_id": string,"p_expected_version": number,"p_patch"?: Json }; Returns: Json
                            },
