@@ -378,6 +378,20 @@ describe('AgencyInvoicesPage', () => {
         expect(h.toastError).toHaveBeenCalledTimes(1)
     })
 
+    it('a dropped connection on record payment warns that it may already be recorded and refreshes the list', async () => {
+        h.recordPayment.mockRejectedValue(new Error('Connection dropped'))
+        await mountPage()
+        await openInvoice()
+        await setValue(q('#pay-amount')!, '10')
+        const listCalls = h.listInvoices.mock.calls.length
+        await submit(q('[data-testid="payment-form"]')!)
+        expect(h.recordPayment).toHaveBeenCalledTimes(1)
+        expect(q('[data-testid="payment-refused"]')?.textContent).toContain('may already be recorded')
+        expect(q('[data-testid="payment-refused"]')?.textContent).toContain('Payments list')
+        expect(h.listInvoices.mock.calls.length).toBe(listCalls + 1)
+        expect(h.toastError).toHaveBeenCalledTimes(1)
+    })
+
     it('builds and copies a UPI link from a VPA typed on screen, and never stores it', async () => {
         const writeText = vi.fn().mockResolvedValue(undefined)
         Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })

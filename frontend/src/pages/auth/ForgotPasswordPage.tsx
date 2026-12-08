@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { authSupabaseApi } from '../../services/supabaseApi'
 import { authSurfaceMethods } from '../../lib/authSurfaceMethods'
-import { emailOrLoginIdSchema } from '../../utils/validators'
+import { emailSchema } from '../../utils/validators'
 import { toUserFacingErrorMessage } from '../../utils/userFacingError'
 
 export default function ForgotPasswordPage() {
@@ -38,9 +38,9 @@ export default function ForgotPasswordPage() {
     const handleSubmit = (event: React.FormEvent) => {
         event.preventDefault()
 
-        const result = emailOrLoginIdSchema.safeParse(identifier)
+        const result = emailSchema.safeParse(identifier)
         if (!result.success) {
-            setIdentifierError(result.error.issues[0]?.message || 'Invalid email address or login ID')
+            setIdentifierError('Enter the email address on your account; login IDs cannot receive reset links.')
             return
         }
 
@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
         resetMutation.mutate()
     }
 
-    const isIdentifierValid = emailOrLoginIdSchema.safeParse(identifier).success
+    const isIdentifierValid = emailSchema.safeParse(identifier).success
 
     return (
         <div className="p-6 animate-fade-in">

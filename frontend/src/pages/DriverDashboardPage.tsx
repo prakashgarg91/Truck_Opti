@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../utils/formatters'
 import { FREIGHT_PENDING_LABEL, formatFreight, freightAmount, shipmentFreight } from '../lib/freight'
 import { indiaCalendarDate } from '../lib/indiaDate'
-import { toUserFacingErrorMessage } from '../utils/userFacingError'
+import { UserFacingError, toUserFacingErrorMessage } from '../utils/userFacingError'
 import toast from 'react-hot-toast'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
 import { useTruckCatalog } from '../lib/truckCatalog'
@@ -438,6 +438,7 @@ export default function DriverDashboardPage() {
     if (!incomingJob || !driver?.id) return
     setRespondingJob(true)
     let acceptedJobId: string | null = null
+    let offerStillOpen = false
     try {
       // One authorized, atomic server transaction (TO-129): the RPC verifies
       // ownership, pending state, expiry, approval and active-trip conflicts,
@@ -450,8 +451,10 @@ export default function DriverDashboardPage() {
       }
     } catch (error) {
       toast.error(toUserFacingErrorMessage(error, 'Failed to respond to job'))
+      // Bounded server rejections (expired, taken, no longer pending) end the offer; other failures keep it for retry.
+      offerStillOpen = !(error instanceof UserFacingError)
     }
-    setIncomingJob(null)
+    if (!offerStillOpen) setIncomingJob(null)
     setRespondingJob(false)
     fetchDriver()
     if (driver.id) fetchHistory(driver.id)

@@ -103,8 +103,24 @@ describe('NewShipmentPage', () => {
             expect.objectContaining({ consignor_gstin: null, consignee_gstin: null }),
         ))
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
-            'E-way bill saved — NIC API integration coming soon',
+            'E-way bill details saved. No e-way bill has been generated on the NIC portal.',
         ))
+    })
+
+    it('the e-way bill save says no e-way bill was generated on NIC (regression)', async () => {
+        renderPage()
+        fillRequiredFields()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+
+        fireEvent.click(screen.getByRole('button', { name: 'E-Way Bill (Optional)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Save E-Way Bill' }))
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+            'E-way bill details saved. No e-way bill has been generated on the NIC portal.',
+        ))
+        expect(toast.success).not.toHaveBeenCalledWith('E-way bill saved — NIC API integration coming soon')
     })
 
     it('shows the error toast and keeps the form when the booking request fails', async () => {

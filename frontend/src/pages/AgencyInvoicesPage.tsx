@@ -608,7 +608,9 @@ export default function AgencyInvoicesPage() {
       await Promise.all([fetchInvoices(), fetchDetail(selected.id)])
     } catch (e) {
       logger.error('[AgencyInvoicesPage] payment failed:', e)
+      setPayRefusal('The payment may already be recorded. Check the Payments list before you try again.')
       toast.error(toUserFacingErrorMessage(e, 'Failed to record payment'))
+      await Promise.all([fetchInvoices(), fetchDetail(selected.id)])
     } finally {
       setPaying(false)
     }

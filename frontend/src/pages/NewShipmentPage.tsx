@@ -197,7 +197,7 @@ export default function NewShipmentPage() {
         hsn_code: hsnCode || null,
       })
 
-      toast.success('E-way bill saved — NIC API integration coming soon')
+      toast.success('E-way bill details saved. No e-way bill has been generated on the NIC portal.')
       setTimeout(() => navigate('/tracking'), 1500)
     } catch (error) {
       logger.error('[NewShipment] eway:', error)
