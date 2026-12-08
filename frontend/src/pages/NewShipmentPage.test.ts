@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeCost } from '../lib/routeBooking'
+import { estimatedRoadKm, locateCity } from '../lib/routeOptimizer/distance'
+import { BUILTIN_TRUCK_CATALOG } from '../lib/truckCatalog'
 
 // Book shipment (/booking/new). Covers the booking form states and the e-way bill step
 // shown after a booking. The e-way bill "NIC API integration coming soon" copy is pinned
@@ -45,6 +48,13 @@ function fillRequiredFields() {
     fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
 }
 
+function cityFreight(from: string, to: string, vehicleType: string): number | null {
+    const a = locateCity(from)
+    const b = locateCity(to)
+    if (!a || !b) throw new Error(`unknown city: ${from} or ${to}`)
+    return routeCost(estimatedRoadKm(a, b), vehicleType, BUILTIN_TRUCK_CATALOG).amount
+}
+
 beforeEach(() => {
     vi.clearAllMocks()
     api.createBooking.mockResolvedValue({ id: 'ship-uuid-1' })
@@ -55,7 +65,7 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('NewShipmentPage', () => {
-    it('saves the declared goods value as estimated_value only; freight (estimated_cost) is null, not the goods value (BOOK-2)', async () => {
+    it('saves the declared goods value as estimated_value only; freight (estimated_cost) is the rate-card estimate, not the goods value (BOOK-2)', async () => {
         renderPage()
         fillRequiredFields()
         fireEvent.change(document.getElementById('ship-estimated-value') as HTMLElement, { target: { value: '50000' } })
@@ -64,17 +74,17 @@ describe('NewShipmentPage', () => {
         expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
         const payload = api.createBooking.mock.calls[0][0]
         expect(payload.estimated_value).toBe(50000)
-        expect(payload.estimated_cost).toBeNull()
+        expect(payload.estimated_cost).toBe(cityFreight('Mumbai', 'Pune', 'eicher_14ft'))
     })
 
-    it('a booking with no goods value saves estimated_value 0 and estimated_cost null, never ₹0 freight (BOOK-2)', async () => {
+    it('a booking with no goods value saves estimated_value 0 and a rate-card estimated_cost, never ₹0 freight (BOOK-2)', async () => {
         renderPage()
         fillRequiredFields()
 
         fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
         expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
         const payload = api.createBooking.mock.calls[0][0]
-        expect(payload.estimated_cost).toBeNull()
+        expect(payload.estimated_cost).toBe(cityFreight('Mumbai', 'Pune', 'eicher_14ft'))
     })
 
     it('renders the booking heading, named controls and the submit action', () => {
@@ -84,6 +94,29 @@ describe('NewShipmentPage', () => {
         expect(screen.getByRole('button', { name: 'Go back' })).toBeTruthy()
         expect(screen.getByRole('button', { name: 'Book Now' })).toBeTruthy()
         expect(document.getElementById('ship-weight-kg')).toBeTruthy()
+    })
+
+    it('shows the freight estimate in km and rupees before booking, and saves it as estimated_cost (BOOK-2)', async () => {
+        renderPage()
+        fillRequiredFields()
+        expect(screen.getByTestId('ship-freight-estimate').textContent).toMatch(/Estimated freight: about \d+ km, ₹[\d,]+ at ₹22\/km/)
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        expect(await screen.findByText('Booking Confirmed!')).toBeTruthy()
+        const payload = api.createBooking.mock.calls[0][0]
+        expect(payload.estimated_cost).toBe(cityFreight('Mumbai', 'Pune', 'eicher_14ft'))
+        expect(payload.estimated_cost).toBeGreaterThan(0)
+    })
+
+    it('an unknown city shows the reason and blocks the booking, so nothing is sent and no 0 fare is saved (BOOK-2)', async () => {
+        renderPage()
+        fillRequiredFields()
+        fireEvent.change(document.getElementById('ship-delivery-city') as HTMLElement, { target: { value: 'Gurgaon' } })
+        expect(screen.getByTestId('ship-freight-estimate').textContent).toContain('the delivery city is not a known city')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Book Now' }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('the delivery city is not a known city')))
+        expect(api.createBooking).not.toHaveBeenCalled()
     })
 
     it('books the shipment and offers the e-way bill step with the NIC coming-soon message', async () => {
@@ -239,7 +272,7 @@ describe('NewShipmentPage', () => {
             expect(payload.total_weight).toBe(460)
             expect(payload.total_volume).toBe(1.18)
             expect(payload.vehicle_type).toBe('tata_407')
-            expect(payload.estimated_cost).toBeNull()
+            expect(payload.estimated_cost).toBe(cityFreight('Delhi', 'Jaipur', 'tata_407'))
             expect(api.rpc).toHaveBeenCalledWith('dispatch_job_to_drivers', { p_shipment_id: 'ship-uuid-1', p_vehicle_type: 'tata_407' })
             expect(payload.sale_order_id).toBeUndefined()
             expect(api.saleOrderStatus).not.toHaveBeenCalled()
@@ -327,7 +360,7 @@ describe('NewShipmentPage', () => {
             expect(screen.getByTestId('ship-from-route').textContent).toContain('₹11,264 at ₹22/km')
         })
 
-        it('links the booking to the route, and the estimate is not saved as the fare', async () => {
+        it('links the booking to the route and saves its rate-card estimate as the freight', async () => {
             renderFromRoute()
             fireEvent.change(document.getElementById('ship-weight-kg') as HTMLElement, { target: { value: '1200' } })
             fireEvent.change(document.getElementById('ship-pickup-date') as HTMLElement, { target: { value: '2027-01-10' } })
@@ -338,7 +371,7 @@ describe('NewShipmentPage', () => {
             expect(payload.origin).toBe('Delhi')
             expect(payload.destination).toBe('Agra')
             expect(payload.vehicle_type).toBe('tata_407')
-            expect(payload.estimated_cost).toBeNull()
+            expect(payload.estimated_cost).toBe(9216)
         })
 
         it('saves the stops on the way, in route order, with the route link', async () => {
@@ -365,8 +398,8 @@ describe('NewShipmentPage', () => {
         })
 
         it.each([
-            ['pickup', 'ship-pickup-city', 'Gurgaon'],
-            ['drop', 'ship-delivery-city', 'Mathura'],
+            ['pickup', 'ship-pickup-city', 'Jaipur'],
+            ['drop', 'ship-delivery-city', 'Lucknow'],
         ])('once the %s is changed, the route summary goes and the booking carries no route link or stops', async (_label, id, value) => {
             renderFromRoute()
             fireEvent.change(document.getElementById(id) as HTMLElement, { target: { value } })
