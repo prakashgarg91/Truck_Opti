@@ -35,7 +35,8 @@ vi.mock('react-hot-toast', () => ({
     default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }))
 
-import NewShipmentPage from './NewShipmentPage'
+import NewShipmentPage, { freightEstimate } from './NewShipmentPage'
+import { parsePincodeTable, placeLocator } from '../lib/routeOptimizer/pincodes'
 
 function renderPage() {
     return render(createElement(MemoryRouter, null, createElement(NewShipmentPage)))
@@ -63,6 +64,32 @@ beforeEach(() => {
 })
 
 afterEach(() => cleanup())
+
+describe('freightEstimate with PIN codes (BOOK-2)', () => {
+    // Fixture in thousandths of a degree: 400001 near Mumbai, 110001 near Delhi.
+    const pinTable = parsePincodeTable({ credit: 'test fixture', data: [400001, 18960, 72833, 110001, 28614, 77209] })
+
+    it('prices a PIN-only pickup and delivery with a positive amount', () => {
+        const result = freightEstimate('400001', '110001', 'eicher_14ft', BUILTIN_TRUCK_CATALOG, null, placeLocator(pinTable))
+        if (!result.ok) throw new Error(result.reason)
+        expect(result.km).toBeGreaterThan(0)
+        expect(result.amount).toBeGreaterThan(0)
+    })
+
+    it('without the PIN table, PIN-only text gives the reason, but city names still price', () => {
+        const pinOnly = freightEstimate('400001', '110001', 'eicher_14ft', BUILTIN_TRUCK_CATALOG, null, placeLocator(null))
+        expect(pinOnly.ok).toBe(false)
+        const cities = freightEstimate('Mumbai', 'Pune', 'eicher_14ft', BUILTIN_TRUCK_CATALOG, null, placeLocator(null))
+        expect(cities.ok).toBe(true)
+    })
+
+    it('unknown text with no PIN code still gives the reason and asks for a city or PIN', () => {
+        const result = freightEstimate('Somewhere Village', '110001', 'eicher_14ft', BUILTIN_TRUCK_CATALOG, null, placeLocator(pinTable))
+        if (result.ok) throw new Error('expected a reason')
+        expect(result.reason).toContain('the pickup city is not a known city')
+        expect(result.reason).toContain('include the 6-digit PIN code')
+    })
+})
 
 describe('NewShipmentPage', () => {
     it('saves the declared goods value as estimated_value only; freight (estimated_cost) is the rate-card estimate, not the goods value (BOOK-2)', async () => {

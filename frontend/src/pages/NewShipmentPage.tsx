@@ -15,7 +15,8 @@ import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
 import { readPackingDraft } from '../lib/packingBooking'
 import { readRouteDraft, routeBookingSummary, routeCost, routeDraftMatches, type RouteBookingDraft } from '../lib/routeBooking'
 import { useTruckCatalog, type TruckCatalogEntry } from '../lib/truckCatalog'
-import { estimatedRoadKm, locateCity } from '../lib/routeOptimizer/distance'
+import { estimatedRoadKm, type GeoPoint } from '../lib/routeOptimizer/distance'
+import { loadPincodeTable, placeLocator, type PincodeTable } from '../lib/routeOptimizer/pincodes'
 import { formatCurrency } from '../utils/formatters'
 
 interface FormData {
@@ -34,20 +35,21 @@ type FreightEstimate = { ok: true; km: number; amount: number; ratePerKm: number
  * BOOK-2: the freight the form shows and saves: road km times the chosen truck's rate-card rupees per km.
  * A saved route uses its own distance. A missing distance or rate is a reason, never a 0 fare.
  */
-function freightEstimate(
+export function freightEstimate(
   origin: string,
   destination: string,
   vehicleType: string,
   catalog: readonly TruckCatalogEntry[],
   route: RouteBookingDraft | null,
+  locate: (place: string) => GeoPoint | null,
 ): FreightEstimate {
   let km = route?.km ?? null
   if (km === null) {
-    const from = locateCity(origin)
-    const to = locateCity(destination)
+    const from = locate(origin)
+    const to = locate(destination)
     if (!from || !to) {
       const missing = !from && !to ? 'the pickup and delivery cities are' : !from ? 'the pickup city is' : 'the delivery city is'
-      return { ok: false, reason: `Distance unknown: ${missing} not a known city. Use a major city name.` }
+      return { ok: false, reason: `Distance unknown: ${missing} not a known city. Use a major city name or include the 6-digit PIN code.` }
     }
     km = estimatedRoadKm(from, to)
   }
@@ -80,6 +82,19 @@ export default function NewShipmentPage() {
   const [showSuccess, setShowSuccess] = useState(false)
   const [newShipmentId, setNewShipmentId] = useState<string | null>(null)
   const [dispatchOutcome, setDispatchOutcome] = useState<BookingDispatch>({ kind: 'failed' })
+  // BOOK-2: PIN codes are priced once their table has loaded. Until then, or if it fails, city names alone are used.
+  const [pincodeTable, setPincodeTable] = useState<PincodeTable | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadPincodeTable()
+      .then((table) => {
+        if (!cancelled) setPincodeTable(table)
+      })
+      .catch((error: unknown) => logger.warn('[NewShipment] PIN code table not loaded:', error))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // E-way bill form state
   const [showEWayBill, setShowEWayBill] = useState(false)
@@ -105,7 +120,7 @@ export default function NewShipmentPage() {
     fromRoute && routeDraftMatches(fromRoute, formData.origin_city, formData.destination_city) ? fromRoute : null
 
   // BOOK-2: the freight estimate the form shows and saves. The booking is blocked until it can be made.
-  const estimate = freightEstimate(formData.origin_city, formData.destination_city, formData.vehicle_type, truckCatalog, activeRoute)
+  const estimate = freightEstimate(formData.origin_city, formData.destination_city, formData.vehicle_type, truckCatalog, activeRoute, placeLocator(pincodeTable))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
