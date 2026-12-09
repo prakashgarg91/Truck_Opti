@@ -124,6 +124,9 @@ export default function AgencyConsignmentsPage() {
   const [consigneeDrafts, setConsigneeDrafts] = useState<Record<string, { name: string; phone: string }>>({})
   const setConsigneeDraft = (orderId: string, field: 'name' | 'phone', value: string) =>
     setConsigneeDrafts((d) => ({ ...d, [orderId]: { name: d[orderId]?.name ?? '', phone: d[orderId]?.phone ?? '', [field]: value } }))
+  // A consignee that could not be saved after its GR was created. The order row stays, with the typed
+  // values, until the consignee is saved (or both fields are cleared), so Save can be pressed again.
+  const [consigneeRetry, setConsigneeRetry] = useState<Record<string, { consignmentId: string; grNumber: string; version: number }>>({})
   const loadConsents = useCallback(async () => {
     if (!canReadConsignee) return
     try {
@@ -255,8 +258,48 @@ export default function AgencyConsignmentsPage() {
   }, [consignments, orderById, grSearch, statusFilter])
   const orderless = useMemo(() => {
     const withGr = new Set(consignments.map((c) => c.order_id))
-    return orders.filter((o) => (o.status === 'draft' || o.status === 'planned') && !withGr.has(o.id))
-  }, [orders, consignments])
+    return orders.filter((o) => ((o.status === 'draft' || o.status === 'planned') && !withGr.has(o.id)) || o.id in consigneeRetry)
+  }, [orders, consignments, consigneeRetry])
+
+  const forgetConsignee = (orderId: string) => {
+    const without = <T,>(d: Record<string, T>) => {
+      const next = { ...d }
+      delete next[orderId]
+      return next
+    }
+    setConsigneeDrafts(without)
+    setConsigneeRetry(without)
+  }
+
+  /** Saves the consignee of a GR that already exists. On failure the typed values stay and the row offers Save again. */
+  const saveConsignee = async (
+    order: OrderRow,
+    target: { consignmentId: string; grNumber: string; version: number },
+    consignee: { name: string | null; phone: string | null },
+  ): Promise<boolean> => {
+    let failure: string
+    try {
+      const saved = await setConsignee({
+        consignmentId: target.consignmentId,
+        name: consignee.name,
+        phone: consignee.phone,
+        expectedVersion: target.version,
+      })
+      if (saved.ok) {
+        forgetConsignee(order.id)
+        return true
+      }
+      failure = saved.message
+    } catch (e) {
+      logger.error('[AgencyConsignmentsPage] consignee save failed:', e)
+      failure = toUserFacingErrorMessage(e, 'Failed to save the consignee')
+    }
+    const text = `Consignment note ${target.grNumber} is saved, but the consignee was not: ${failure}`
+    setConsigneeRetry((r) => ({ ...r, [order.id]: target }))
+    setFormMessage({ id: order.id, text: `${text} Your entries are kept. Press Save consignee to try again.` })
+    toast.error(text)
+    return false
+  }
 
   const handleCreate = async (order: OrderRow) => {
     const intent = `create:${order.id}`
@@ -267,6 +310,24 @@ export default function AgencyConsignmentsPage() {
       setFormMessage({ id: order.id, text: consignee.message })
       return
     }
+    const retry = consigneeRetry[order.id]
+    if (retry) {
+      // The GR exists already: only the consignee is saved again, at the consignment's current version.
+      setFormMessage(null)
+      if (!consignee.name && !consignee.phone) {
+        forgetConsignee(order.id)
+        return
+      }
+      setBusy(intent)
+      try {
+        const version = consignments.find((c) => c.id === retry.consignmentId)?.version ?? retry.version
+        if (await saveConsignee(order, { ...retry, version }, consignee)) toast.success('Consignee saved')
+        await fetchAll()
+      } finally {
+        setBusy(null)
+      }
+      return
+    }
     setBusy(intent)
     setFormMessage(null)
     setLimitInfo(null)
@@ -275,19 +336,7 @@ export default function AgencyConsignmentsPage() {
       keys.current.delete(intent)
       if (result.ok && (consignee.name || consignee.phone)) {
         // The consignment exists now; save the consignee at its first version. A refusal here does not undo the GR.
-        const saved = await setConsignee({
-          consignmentId: result.consignmentId,
-          name: consignee.name,
-          phone: consignee.phone,
-          expectedVersion: result.version,
-        })
-        if (saved.ok) {
-          setConsigneeDrafts((d) => {
-            const next = { ...d }
-            delete next[order.id]
-            return next
-          })
-        } else toast.error(`Consignment note ${result.grNumber} is saved, but the consignee was not: ${saved.message}`)
+        await saveConsignee(order, { consignmentId: result.consignmentId, grNumber: result.grNumber, version: result.version }, consignee)
       }
       if (result.ok) toast.success(result.replay ? `Consignment note ${result.grNumber} was already created` : `Consignment note ${result.grNumber} created`)
       else {
@@ -554,11 +603,11 @@ export default function AgencyConsignmentsPage() {
                     onClick={() => handleCreate(o)}
                     disabled={busy !== null || !gate.canWrite}
                     title={gate.writeTitle}
-                    aria-label={`Create consignment note for ${o.client_order_ref}`}
+                    aria-label={`${o.id in consigneeRetry ? 'Save consignee' : 'Create consignment note'} for ${o.client_order_ref}`}
                     className={`flex min-h-[44px] w-full items-center justify-center gap-1 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto ${FOCUS_RING}`}
                   >
                     <FilePlus2 size={16} aria-hidden="true" />
-                    {busy === intent ? 'Creating…' : 'Create consignment note'}
+                    {o.id in consigneeRetry ? (busy === intent ? 'Saving…' : 'Save consignee') : busy === intent ? 'Creating…' : 'Create consignment note'}
                   </button>
                 </li>
               )

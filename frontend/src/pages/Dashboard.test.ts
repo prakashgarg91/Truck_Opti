@@ -182,6 +182,60 @@ describe('Dashboard loading and error states', () => {
     expect(text()).not.toContain('Quick Actions')
     expect(document.querySelector('[role="status"]')).toBeNull()
   })
+
+  it('shows a Retry button in the error state when the load fails', async () => {
+    api.getDashboardStats.mockRejectedValue(new Error('network down'))
+    await mount()
+    await waitFor(() => text().includes('Failed to load dashboard'))
+
+    expect(text()).toContain('Failed to load dashboard')
+    expect(buttonByText('Retry').disabled).toBe(false)
+    expect(api.getDashboardStats).toHaveBeenCalledTimes(1)
+  })
+
+  it('Retry runs the load again and shows the data when it succeeds', async () => {
+    api.getDashboardStats.mockRejectedValueOnce(new Error('network down'))
+    await mount()
+    await waitFor(() => text().includes('Failed to load dashboard'))
+    expect(api.getDashboardStats).toHaveBeenCalledTimes(1)
+
+    clickButton('Retry')
+    await waitFor(() => text().includes('Quick Actions'))
+
+    expect(api.getDashboardStats).toHaveBeenCalledTimes(2)
+    expect(text()).not.toContain('Failed to load dashboard')
+    const values = Array.from(document.querySelectorAll('[role="status"] p.text-3xl')).map((p) => p.textContent)
+    expect(values).toEqual(['4', '3', '2', '9'])
+  })
+
+  it('Retry shows the loading skeleton while the load runs again', async () => {
+    api.getDashboardStats.mockRejectedValueOnce(new Error('network down'))
+    await mount()
+    await waitFor(() => text().includes('Failed to load dashboard'))
+
+    api.getDashboardStats.mockReturnValue(new Promise(() => {}))
+    clickButton('Retry')
+    await waitFor(() => !text().includes('Failed to load dashboard'))
+
+    expect(text()).not.toContain('Failed to load dashboard')
+    expect(document.body.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0)
+    expect(document.querySelector('h1.sr-only')?.textContent).toBe('Dashboard')
+    expect(text()).not.toContain('Quick Actions')
+  })
+
+  it('Retry shows the error and the Retry button again when the load fails again', async () => {
+    api.getDashboardStats.mockRejectedValue(new Error('network down'))
+    await mount()
+    await waitFor(() => text().includes('Failed to load dashboard'))
+
+    clickButton('Retry')
+    await waitFor(() => api.getDashboardStats.mock.calls.length === 2 && text().includes('Failed to load dashboard'))
+
+    expect(api.getDashboardStats).toHaveBeenCalledTimes(2)
+    expect(text()).toContain('Failed to load dashboard')
+    expect(buttonByText('Retry').disabled).toBe(false)
+    expect(text()).not.toContain('Quick Actions')
+  })
 })
 
 describe('Dashboard empty first-run state', () => {

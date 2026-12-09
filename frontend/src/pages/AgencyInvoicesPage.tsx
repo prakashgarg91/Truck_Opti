@@ -1102,7 +1102,7 @@ export default function AgencyInvoicesPage() {
                   <span className="min-w-0">
                     <span className="block font-medium text-slate-900 break-words">{inv.invoice_number}</span>
                     <span className="block text-xs text-slate-600">
-                      {clientName.get(inv.client_id) ?? 'Client'} · {new Date(inv.created_at).toLocaleDateString()}
+                      {clientName.get(inv.client_id) ?? 'Client'} · {invoiceDateIst(inv.created_at)}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-3 text-sm">

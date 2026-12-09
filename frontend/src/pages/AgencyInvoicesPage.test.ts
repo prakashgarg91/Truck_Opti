@@ -206,6 +206,13 @@ describe('AgencyInvoicesPage', () => {
         expect(list).toContain('Outstanding ₹0.00')
     })
 
+    it('lists the invoice date in India time, as the print view does (MONEY-6)', async () => {
+        // 2026-11-09T20:00Z is 01:30 IST on 10 November.
+        h.listInvoices.mockResolvedValue([invoice({ created_at: '2026-11-09T20:00:00Z' })])
+        await mountPage()
+        expect(q('[data-testid="invoice-list"]')!.textContent).toContain('10 Nov 2026')
+    })
+
     it('shows a live preview and gates Issue until the form is valid', async () => {
         await mountPage()
         await click(button(/New invoice/)!)

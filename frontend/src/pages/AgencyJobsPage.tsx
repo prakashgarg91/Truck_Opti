@@ -175,6 +175,21 @@ function offerStatusLine(offer: JobOfferState | undefined, now: number): { text:
   return null
 }
 
+// Largest fare an agency can enter, in rupees.
+const MAX_FARE_RUPEES = 1000000
+
+// Inline reason a typed fare cannot be sent, or null. Empty and non-numeric input is left to the toast in handleCreateJob.
+function fareInputError(input: string): string | null {
+  const trimmed = input.trim()
+  const fare = Number(trimmed)
+  if (!trimmed || Number.isNaN(fare)) return null
+  if (fare < 0) return 'Fare cannot be negative.'
+  const [, decimals = ''] = trimmed.split('.')
+  if (decimals.length > 2) return 'Fare can have at most 2 decimal places.'
+  if (fare > MAX_FARE_RUPEES) return 'Fare cannot be more than ₹10,00,000.'
+  return null
+}
+
 export default function AgencyJobsPage() {
   // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
   useTruckCatalog()
@@ -292,6 +307,7 @@ export default function AgencyJobsPage() {
   const handleCreateJob = async (authorization: AgencyShipmentAuthorization) => {
     const fareInput = jobFares[authorization.shipment_id] ?? ''
     const fare = Number(fareInput)
+    if (fareInputError(fareInput)) return
     if (!fareInput.trim() || Number.isNaN(fare) || fare <= 0) {
       toast.error('Enter a valid fare')
       return
@@ -516,8 +532,12 @@ export default function AgencyJobsPage() {
     }
   }
 
+  // Refuses a repeat click for a job whose assign request is still running (disabled buttons only update after a render).
+  const assignInFlight = useRef(new Set<string>())
   const handleAssignDriver = async (driver: AvailableDriver) => {
     if (!selectedJob) return
+    if (assignInFlight.current.has(selectedJob.id)) return
+    assignInFlight.current.add(selectedJob.id)
     setAssigning(true)
 
     try {
@@ -544,6 +564,7 @@ export default function AgencyJobsPage() {
       if (limit) setLimitInfo(limit)
       else toast.error(toUserFacingErrorMessage(err, 'Failed to assign driver'))
     } finally {
+      assignInFlight.current.delete(selectedJob.id)
       setAssigning(false)
     }
   }
@@ -918,6 +939,11 @@ export default function AgencyJobsPage() {
                     {creatingJobFor === auth.shipment_id ? 'Creating...' : 'Create Job'}
                   </button>
                 </div>
+                {fareInputError(jobFares[auth.shipment_id] ?? '') && (
+                  <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                    {fareInputError(jobFares[auth.shipment_id] ?? '')}
+                  </p>
+                )}
               </div>
             ))}
           </div>

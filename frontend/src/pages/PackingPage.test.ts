@@ -2,6 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import toast from 'react-hot-toast'
 
 // PackingPage truck list resilience (2026-11-18): loading is announced, a
 // failed truck load shows an inline alert with Retry (not an empty list), and
@@ -10,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
     getAll: vi.fn(),
     cartons: vi.fn(),
+    createJob: vi.fn(),
+    addJobItems: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }))
@@ -20,7 +23,7 @@ vi.mock('../services/supabaseApi', () => {
     const passive = () => new Proxy({}, { get: () => vi.fn(async () => []) })
     return {
         trucksSupabaseApi: { getAll: h.getAll },
-        packingJobsSupabaseApi: passive(),
+        packingJobsSupabaseApi: { createJob: h.createJob, addJobItems: h.addJobItems },
         shipmentsSupabaseApi: passive(),
         customersSupabaseApi: passive(),
         notificationsSupabaseApi: passive(),
@@ -272,7 +275,8 @@ describe('PackingPage booking hand-off', () => {
     it('Book opens the booking form with the truck type, packed weight and route, and creates no shipment itself', async () => {
         await mountWithItems()
         await click(button(/^Find Best Truck$/)!)
-        expect(text()).toContain('Est. cost per 100 km')
+        expect(text()).not.toContain('Est. cost per 100 km')
+        expect(text()).toContain('Add both cities to estimate')
         await type(q('#packing-route-from') as HTMLInputElement, 'Delhi')
         await type(q('#packing-route-to') as HTMLInputElement, 'Jaipur')
         expect(text()).toMatch(/Est\. cost \(\d+ km\)/)
@@ -284,5 +288,87 @@ describe('PackingPage booking hand-off', () => {
         expect(draft.unfitCount).toBe(1)
         expect(draft.origin).toBe('Delhi')
         expect(draft.destination).toBe('Jaipur')
+    })
+})
+
+// Save Job keeps the job when its items fail; the next Save adds the items to that same job.
+describe('PackingPage save job retry and route cost', () => {
+    const tata407Row = { id: 'truck-407', name: 'Tata 407', length: 4, width: 1.8, height: 1.8, capacity: 2500, cost_per_km: 18, available: 1 }
+    const items = [
+        { id: 'i1', name: 'Carton', length: 50, width: 40, height: 30, weight: 20, quantity: 3, fragile: false, stackable: true },
+    ]
+
+    async function mountWithItems() {
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        await act(async () => {
+            root!.render(
+                createElement(
+                    MemoryRouter,
+                    { initialEntries: [{ pathname: '/packing', state: { saleOrderItems: items } }] },
+                    createElement(PackingPage),
+                ),
+            )
+            await flush()
+        })
+        for (let i = 0; i < 10 && container.textContent?.includes('Loading trucks'); i++) {
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0))
+            })
+        }
+    }
+
+    const button = (re: RegExp) =>
+        Array.from((container as HTMLElement).querySelectorAll('button')).find((b) => re.test(b.textContent?.trim() ?? '')) as HTMLElement | undefined
+
+    async function click(el: HTMLElement) {
+        await act(async () => {
+            el.click()
+            await flush()
+        })
+    }
+
+    async function type(el: HTMLInputElement, value: string) {
+        await act(async () => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+            setter.call(el, value)
+            el.dispatchEvent(new Event('input', { bubbles: true }))
+            await flush()
+        })
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getAll.mockResolvedValue([tata407Row])
+        h.cartons.mockResolvedValue([])
+        h.createJob.mockResolvedValue({ id: 'job-1' })
+        h.addJobItems.mockResolvedValue([])
+    })
+
+    it('keeps the job when its items fail, says so, and the next Save adds the items to that same job', async () => {
+        h.addJobItems.mockRejectedValueOnce(new Error('db down'))
+        await mountWithItems()
+        await click(button(/^Find Best Truck$/)!)
+        await click(button(/^Save Job$/)!)
+        expect(h.createJob).toHaveBeenCalledTimes(1)
+        expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining('Job was created, but its items were not saved'))
+        expect(text()).toContain('Carton')
+
+        await click(button(/^Save Job$/)!)
+        expect(h.createJob).toHaveBeenCalledTimes(1)
+        expect(h.addJobItems).toHaveBeenCalledTimes(2)
+        expect(h.addJobItems.mock.calls[1][0][0].job_id).toBe('job-1')
+        expect(toast.success).toHaveBeenCalledWith('Packing job saved successfully!')
+    })
+
+    it('hides the per-100 km cost until both cities are entered', async () => {
+        await mountWithItems()
+        await click(button(/^Find Best Truck$/)!)
+        expect(text()).not.toContain('Est. cost per 100 km')
+        await type(q('#packing-route-from') as HTMLInputElement, 'Delhi')
+        expect(text()).not.toContain('Est. cost per 100 km')
+        await type(q('#packing-route-to') as HTMLInputElement, 'Jaipur')
+        expect(text()).toMatch(/Est\. cost \(\d+ km\)/)
     })
 })

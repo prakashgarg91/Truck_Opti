@@ -165,6 +165,9 @@ export default function TrackingPage() {
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null)
   const [jobOffer, setJobOffer] = useState<JobOffer | null>(null)
   const [loadingOTP, setLoadingOTP] = useState(false)
+  // A failed OTP / trip photo load is shown in the details with Retry; the counter re-runs only that load.
+  const [jobOfferError, setJobOfferError] = useState(false)
+  const [jobOfferReload, setJobOfferReload] = useState(0)
   const [jobPhotos, setJobPhotos] = useState<{ loading_url?: string; delivery_url?: string } | null>(null)
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
   const mapSectionRef = useRef<HTMLDivElement | null>(null)
@@ -253,6 +256,7 @@ export default function TrackingPage() {
       setJobOffer(null)
       setJobPhotos(null)
       setLoadingOTP(false)
+      setJobOfferError(false)
       return
     }
 
@@ -260,6 +264,7 @@ export default function TrackingPage() {
 
     const loadJobOffer = async () => {
       setLoadingOTP(true)
+      setJobOfferError(false)
 
       try {
         const data = await customerTrackingApi.getLatestJobOfferByShipmentId(selectedShipment.id)
@@ -284,6 +289,7 @@ export default function TrackingPage() {
         logger.error('Unexpected error loading job offer details:', error)
         setJobOffer(null)
         setJobPhotos(null)
+        setJobOfferError(true)
         toast.error('Failed to load shipment details')
       } finally {
         if (isActive) {
@@ -297,7 +303,7 @@ export default function TrackingPage() {
     return () => {
       isActive = false
     }
-  }, [showDetailModal, selectedShipment])
+  }, [showDetailModal, selectedShipment, jobOfferReload])
 
   const handleContactDriver = (phone?: string) => {
     if (phone) {
@@ -734,6 +740,19 @@ export default function TrackingPage() {
               </div>
 
               <div className="p-6 space-y-4">
+                {jobOfferError && !loadingOTP && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-200">
+                    <span>Could not load the OTP and trip photos.</span>
+                    <button
+                      type="button"
+                      onClick={() => setJobOfferReload((n) => n + 1)}
+                      className="min-h-[44px] rounded-xl border border-red-300 px-4 font-semibold hover:bg-red-100 dark:border-red-700 dark:hover:bg-red-900/40"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+
                 {/* Pickup OTP - Show for pending/accepted/in_transit */}
                 {selectedShipment.status !== 'delivered' && selectedShipment.status !== 'cancelled' && (
                   <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800/30 p-4 rounded-2xl">
@@ -756,7 +775,7 @@ export default function TrackingPage() {
                       </>
                     ) : (
                       <p className="text-sm text-green-600 dark:text-green-400 text-center">
-                        {'Pickup OTP will appear once a driver is assigned and accepts the shipment.'}
+                        {jobOfferError ? 'Pickup OTP could not be loaded.' : 'Pickup OTP will appear once a driver is assigned and accepts the shipment.'}
                       </p>
                     )}
                   </div>

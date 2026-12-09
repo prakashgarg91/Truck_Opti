@@ -1403,3 +1403,48 @@ describe('AgencyJobsPage driver offer status, Change driver and Cancel job (OPS-
         expect(text()).not.toContain('Driver accepted')
     })
 })
+
+describe('AgencyJobsPage fare checks and repeat Assign taps', () => {
+    it('a negative fare, more than 2 decimals or over 10,00,000 shows an inline message and never calls createJob', async () => {
+        h.listAuthorizations.mockResolvedValue([AUTHORIZATION])
+        await mountPage()
+        await type(fareInput(), '-5')
+        expect(text()).toContain('Fare cannot be negative.')
+        await type(fareInput(), '12.345')
+        expect(text()).toContain('Fare can have at most 2 decimal places.')
+        await type(fareInput(), '1000001')
+        expect(text()).toContain('Fare cannot be more than ₹10,00,000.')
+        await click(buttons(/Create Job/)[0])
+        expect(h.createJob).not.toHaveBeenCalled()
+        expect(h.toastError).not.toHaveBeenCalled()
+    })
+
+    it('a fare with at most 2 decimals and at most 10,00,000 has no inline message and is sent as typed', async () => {
+        h.listAuthorizations.mockResolvedValue([AUTHORIZATION])
+        await mountPage()
+        await type(fareInput(), '999999.99')
+        expect(q('[role="alert"]')).toBeNull()
+        await click(buttons(/Create Job/)[0])
+        expect(h.createJob).toHaveBeenCalledWith(AUTH_SHIPMENT_ID, 999999.99)
+    })
+
+    it('a second Assign tap while the first assignment is running does not assign again', async () => {
+        let resolveAssign: (value: unknown) => void = () => {}
+        h.assignDriver.mockReturnValueOnce(new Promise((resolve) => { resolveAssign = resolve }))
+        h.list.mockResolvedValue([row({ id: 'job-a', status: 'accepted' })])
+        h.getAssignableDrivers.mockResolvedValue([TRUCK_RAVI])
+        await mountPage()
+        await click(buttons(/Assign Driver/)[0])
+        const assign = buttons(/Ravi Kumar/)[0] as HTMLButtonElement
+        await act(async () => {
+            assign.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            assign.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        })
+        expect(h.assignDriver).toHaveBeenCalledTimes(1)
+        await act(async () => {
+            resolveAssign(undefined)
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.toastSuccess).toHaveBeenCalledTimes(1)
+    })
+})
