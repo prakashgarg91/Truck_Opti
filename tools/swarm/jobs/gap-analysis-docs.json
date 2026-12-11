@@ -1,0 +1,9 @@
+{
+  "name": "gap-analysis-docs",
+  "instruction": "You are reading the launch documentation of TruckOpti. List every remaining item between the current state and a production launch, as a gap list. For each gap give: a short title, the category (product feature, UI/UX, backend/DB, security, payments, ops/deploy, legal, testing), the exact file and line numbers where the claim or requirement appears, and whether the doc says it is DONE with evidence, PLANNED, or BLOCKED (and by whom). Do not invent gaps that the text does not support. Mark anything you infer rather than read as INFERRED. Finish with a short ranked list of the top 5 blockers.",
+  "files": ["README.md", "ARCHITECTURE.md", "docs/DEPLOYMENT-RUNBOOK.md", "docs/STAGING-SMOKE-CHECKLIST.md", "docs/ENV-CHECKLIST.md", "docs/SUPPORT.md"],
+  "exclude": [],
+  "chunk_chars": 12000,
+  "max_tokens": 8000,
+  "reasoning_effort": "low"
+}

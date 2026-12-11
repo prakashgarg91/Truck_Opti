@@ -1,0 +1,9 @@
+{
+  "name": "payroll-csv-review",
+  "instruction": "Review this payroll CSV helper for correctness bugs and CSV-injection gaps. Focus on: (1) negative amounts from paiseToPlain, since a leading '-' triggers the formula-guard quote prefix and turns a number into text in a spreadsheet; (2) quoting of commas, quotes and newlines; (3) integer rounding for paise values. For each finding give the function name, the line numbers, a concrete input that shows the problem, the output you expect, and the output the code gives. Then draft Vitest unit tests (TypeScript, import from './payrollCsv' relative to the file) for csvCell and paiseToPlain as one ```ts code block. Do not claim a bug you cannot show with a concrete input.",
+  "files": ["frontend/src/lib/payrollCsv.ts"],
+  "exclude": [],
+  "chunk_chars": 12000,
+  "max_tokens": 6000,
+  "reasoning_effort": "low"
+}
