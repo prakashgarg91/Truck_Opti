@@ -13,6 +13,10 @@ const h = vi.hoisted(() => ({
     checkLimit: vi.fn(),
     showUpgradePrompt: vi.fn(),
     toastError: vi.fn(),
+    listTrucks: vi.fn(),
+}))
+vi.mock('../services/agencyLoadPlansApi', () => ({
+    agencyLoadPlansApi: { listTrucks: h.listTrucks },
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: vi.fn() } }))
@@ -370,5 +374,43 @@ describe('RoutesPage road routing', () => {
 
         expect(text()).not.toContain('Optimised order')
         expect(button(/Save optimised route/)).toBeUndefined()
+    })
+})
+
+describe('RoutesPage saving', () => {
+    it('names an unnamed optimised route after its last stop and never writes undefined', async () => {
+        await mountPage()
+        await openModalWith('Mumbai', ['Delhi', 'Pune'])
+        await click(button(/Generate Best Route/))
+        await click(button(/Save optimised route/))
+
+        const name = h.create.mock.calls[0][0].name
+        expect(name).toBe('Route to Delhi')
+        expect(name).not.toContain('undefined')
+    })
+
+    it('unlocks the split form after a failed save and names the truck whose route was not saved', async () => {
+        h.listTrucks.mockResolvedValue([
+            { id: 't1', rc_number: 'MH-01', payload_kg: 1000, is_available: true, maintenance_blocked: false },
+            { id: 't2', rc_number: 'MH-02', payload_kg: 1000, is_available: true, maintenance_blocked: false },
+        ])
+        h.create.mockResolvedValueOnce({ id: 'first' }).mockRejectedValueOnce(new Error('network'))
+        await mountPage()
+        await openModalWith('Mumbai', ['Pune', 'Delhi'])
+        const splitBox = (container as HTMLElement).querySelector('input[aria-describedby="route-split-help"]') as HTMLInputElement
+        await act(async () => {
+            splitBox.click()
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        await flush()
+        await setValue((container as HTMLElement).querySelector('#route-weight-0') as HTMLInputElement, '800')
+        await setValue((container as HTMLElement).querySelector('#route-weight-1') as HTMLInputElement, '800')
+        await click(button(/Plan routes per truck/))
+        await click(button(/Save 2 routes/))
+
+        expect(h.create).toHaveBeenCalledTimes(2)
+        expect(String(h.toastError.mock.calls[0][0])).toMatch(/^Saved 1 of 2 routes\. Could not save the route for MH-0[12]\./)
+        expect((container as HTMLElement).querySelector('fieldset[disabled]')).toBeNull()
+        expect(button(/Save 1 route/)?.disabled).toBe(false)
     })
 })

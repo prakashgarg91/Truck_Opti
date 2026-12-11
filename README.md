@@ -15,6 +15,18 @@ not yet run on a hosted Supabase project. Production launch is blocked on the ow
 - Web server: `server.js` (Node/Express) serves `frontend/dist` and the health probes.
 - Payments: Razorpay (subscriptions and checkout); PhonePe is present but optional.
 
+## Where things live
+
+- `frontend/` - the live React app. Pages are in `src/pages`, data and API code in `src/services`,
+  shared helpers in `src/lib`. Tests sit beside the code they cover.
+- `supabase/` - the backend: database `migrations/` and Edge `functions/`.
+- `server.js` - the static web server used for deploys; it serves `frontend/dist`.
+- `scripts/` - release gates, database tests, staging and operator tools.
+- `docs/` - user guides, runbooks, rulings and audits.
+- `apps/` - legacy prototypes (`apps/web`, `apps/desktop`), under review; not the product.
+- `To be deleted/` - unused files parked on 2026-12-09 for the owner to review and delete.
+  Nothing in it is used by the app, build, tests or deploy. See its `README.md`.
+
 ## Run it locally
 
 Requirements: Node 24.x, npm. Run every command from the repository root unless noted.

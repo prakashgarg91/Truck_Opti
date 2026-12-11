@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     cancel: vi.fn(),
     redispatch: vi.fn(),
     trackingLink: vi.fn(),
+    getJobOffer: vi.fn(),
     share: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -40,7 +41,7 @@ vi.mock('../stores/languageStore', () => ({ useLanguageStore: () => ({ language:
 vi.mock('../lib/supabase', () => ({ supabase: { removeChannel: vi.fn(), channel: vi.fn() }, isSupabaseConfigured: false }))
 vi.mock('../services/supabaseApi', () => ({
     shipmentsSupabaseApi: { getAll: h.getAll, updateStatus: h.updateStatus, cancel: h.cancel, redispatch: h.redispatch },
-    customerTrackingApi: { getActiveOfferDrivers: vi.fn(async () => []) },
+    customerTrackingApi: { getActiveOfferDrivers: vi.fn(async () => []), getLatestJobOfferByShipmentId: h.getJobOffer },
     notificationsSupabaseApi: { getAll: vi.fn(async () => []) },
     saleOrdersSupabaseApi: { getAll: vi.fn(async () => []) },
 }))
@@ -333,6 +334,55 @@ describe('TrackingPage map hand-off (BOOK-18)', () => {
         await renderPage()
         await openDetails('SHP-1')
         expect(buttonByText('Track on Map')).toBeUndefined()
+    })
+})
+
+describe('TrackingPage OTP and trip photo load failure', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        h.getJobOffer.mockReset()
+        h.getAll.mockResolvedValue([pendingRow({ driver_name: 'Asha Driver' })])
+    })
+
+    const openDetails = async () => {
+        const row = Array.from(container!.querySelectorAll('div')).find(
+            (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('SHP-1'),
+        ) as HTMLElement
+        await click(row)
+        await click(buttonByText('View Details')!)
+    }
+
+    it('a failed OTP load shows an alert with Retry, and Retry re-runs only that load', async () => {
+        h.getJobOffer
+            .mockRejectedValueOnce(new Error('network down'))
+            .mockResolvedValueOnce({ pickup_otp: '4321', delivery_otp: null, status: 'accepted' })
+        await renderPage()
+        await openDetails()
+
+        const alert = container!.querySelector('[role="alert"]')
+        expect(alert?.textContent).toContain('Could not load the OTP and trip photos.')
+        expect(container!.textContent).toContain('Pickup OTP could not be loaded.')
+        expect(container!.textContent).not.toContain('Pickup OTP will appear once a driver is assigned')
+        expect(h.toastError).toHaveBeenCalledWith('Failed to load shipment details')
+        const retry = buttonByText('Retry')
+        expect(retry).toBeDefined()
+        expect(retry!.className).toContain('min-h-[44px]')
+
+        await click(retry!)
+        expect(h.getJobOffer).toHaveBeenCalledTimes(2)
+        expect(h.getJobOffer).toHaveBeenLastCalledWith('ship-1')
+        expect(h.getAll).toHaveBeenCalledTimes(1)
+        expect(container!.querySelector('[role="alert"]')).toBeNull()
+        expect(container!.textContent).toContain('4321')
+    })
+
+    it('a successful OTP load shows no alert and no Retry', async () => {
+        h.getJobOffer.mockResolvedValue({ pickup_otp: '4321', delivery_otp: null, status: 'accepted' })
+        await renderPage()
+        await openDetails()
+        expect(container!.querySelector('[role="alert"]')).toBeNull()
+        expect(buttonByText('Retry')).toBeUndefined()
+        expect(container!.textContent).toContain('4321')
     })
 })
 

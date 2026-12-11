@@ -7,6 +7,9 @@ apps/
 0.development-matrix/
 .claude/
 
+# Parked unused files awaiting owner review (2026-12-09)
+To be deleted/
+
 # Screenshots / docs
 screenshots/
 docs/

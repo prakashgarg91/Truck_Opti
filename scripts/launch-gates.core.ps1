@@ -306,7 +306,7 @@ function Get-GateMisplacedDocs {
     # Newly added or untracked markdown/text documents must live in approved
     # zones or be canonical root documents.
     param([string[]]$StatusLines)
-    $approvedPrefixes = @('docs/', 'adr/', 'design/', 'specs/', 'agent-tasks/', 'agent-results/', 'scripts/', 'closeout-logs/')
+    $approvedPrefixes = @('docs/', 'adr/', 'design/', 'specs/', 'agent-tasks/', 'agent-results/', 'scripts/', 'closeout-logs/', 'To be deleted/')
     $canonicalRootPatterns = @(
         'README*.md', 'AGENTS*.md', 'ARCHITECTURE*.md', 'TASKS*.md', 'CHANGELOG*.md',
         'CONTRIBUTING*.md', 'SECURITY*.md', 'LICENSE*', 'API*.md', 'DEPLOYMENT*.md', 'OPERATIONS*.md'

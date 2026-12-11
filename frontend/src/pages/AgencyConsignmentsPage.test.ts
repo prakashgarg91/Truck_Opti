@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     getDeliveryProof: vi.fn(),
     downloadProofPdf: vi.fn(),
     getGrPrint: vi.fn(),
+    setConsignee: vi.fn(),
     downloadGrPdf: vi.fn(),
     trackingLinkUrl: vi.fn((token: string) => `https://app.example/t/${token}`),
     toastError: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock('../services/agencyConsignmentsApi', () => ({
         getGrPrint: h.getGrPrint,
     },
     trackingLinkUrl: h.trackingLinkUrl,
+    setConsignee: h.setConsignee,
 }))
 
 vi.mock('../lib/deliveryProof', async (importOriginal) => ({
@@ -358,6 +360,64 @@ describe('AgencyConsignmentsPage', () => {
             release({ ok: true, replay: false, consignmentId: 'c-1', grNumber: 'G', status: 'created', version: 1 })
             await new Promise((r) => setTimeout(r, 0))
         })
+    })
+})
+
+describe('AgencyConsignmentsPage consignee save failure', () => {
+    const created = { ok: true, replay: false, consignmentId: 'c-1', grNumber: 'AGY/2026-27/000001', status: 'created', version: 1 }
+    const nameInput = () => q('#create-consignee-name-o-1') as HTMLInputElement | null
+    const phoneInput = () => q('#create-consignee-phone-o-1') as HTMLInputElement | null
+
+    async function createWithConsignee() {
+        h.createConsignment.mockResolvedValue(created)
+        await mountPage()
+        await type(nameInput()!, 'Suresh Traders')
+        await type(phoneInput()!, '98200 11122')
+        // From now on the order has its GR, as the server would report after the create.
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'created', 1)])
+        await click(button(/Create consignment note for SO-1/)!)
+    }
+
+    it('keeps the typed consignee on a refusal and saves it again without creating a second GR', async () => {
+        h.setConsignee
+            .mockResolvedValueOnce({ ok: false, error: 'unknown', message: 'Failed to save the consignee' })
+            .mockResolvedValueOnce({ ok: true, version: 2 })
+        await createWithConsignee()
+
+        expect(h.toastSuccess).toHaveBeenCalledWith('Consignment note AGY/2026-27/000001 created')
+        expect(h.toastError).toHaveBeenCalledWith('Consignment note AGY/2026-27/000001 is saved, but the consignee was not: Failed to save the consignee')
+        expect(nameInput()?.value).toBe('Suresh Traders')
+        expect(phoneInput()?.value).toBe('98200 11122')
+        expect(q('[data-testid="consignments-order-o-1"] [role="alert"]')?.textContent).toContain('Your entries are kept')
+        expect(button(/Create consignment note for SO-1/)).toBeUndefined()
+
+        await click(button(/Save consignee for SO-1/)!)
+        expect(h.createConsignment).toHaveBeenCalledTimes(1)
+        expect(h.setConsignee).toHaveBeenCalledTimes(2)
+        expect(h.setConsignee).toHaveBeenLastCalledWith({ consignmentId: 'c-1', name: 'Suresh Traders', phone: '+919820011122', expectedVersion: 1 })
+        expect(h.toastSuccess).toHaveBeenCalledWith('Consignee saved')
+        expect(q('[data-testid="consignments-order-o-1"]')).toBeNull()
+    })
+
+    it('keeps the typed consignee when the save throws, and reports the GR as created', async () => {
+        h.setConsignee.mockRejectedValueOnce(new Error('socket hang up'))
+        await createWithConsignee()
+
+        expect(h.toastSuccess).toHaveBeenCalledWith('Consignment note AGY/2026-27/000001 created')
+        expect(h.toastError).not.toHaveBeenCalledWith('Failed to create consignment note')
+        expect(nameInput()?.value).toBe('Suresh Traders')
+        expect(phoneInput()?.value).toBe('98200 11122')
+        expect(button(/Save consignee for SO-1/)).toBeDefined()
+    })
+
+    it('clears the form after a saved consignee, as before', async () => {
+        h.setConsignee.mockResolvedValue({ ok: true, version: 2 })
+        await createWithConsignee()
+
+        expect(h.setConsignee).toHaveBeenCalledWith({ consignmentId: 'c-1', name: 'Suresh Traders', phone: '+919820011122', expectedVersion: 1 })
+        expect(h.toastError).not.toHaveBeenCalled()
+        expect(h.toastSuccess).toHaveBeenCalledWith('Consignment note AGY/2026-27/000001 created')
+        expect(q('[data-testid="consignments-order-o-1"]')).toBeNull()
     })
 })
 

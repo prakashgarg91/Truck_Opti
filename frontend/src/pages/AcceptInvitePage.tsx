@@ -66,7 +66,14 @@ export default function AcceptInvitePage() {
 
   const run = useCallback(async () => {
     setOutcome(null)
-    const result = await agencyInvitesApi.accept(token)
+    let result: InviteOutcome
+    try {
+      result = await agencyInvitesApi.accept(token)
+    } catch (err) {
+      logger.error('[AcceptInvitePage] accept request failed', err)
+      setOutcome({ status: 'failed', code: 'unavailable', message: '' })
+      return
+    }
     if (result.status === 'accepted') {
       // AUTH-4 / OPS-9: the role is resolved only at sign-in, so re-read it now. Otherwise a new
       // staff member opens the agency workspace still as 'user' and sees Permission denied.

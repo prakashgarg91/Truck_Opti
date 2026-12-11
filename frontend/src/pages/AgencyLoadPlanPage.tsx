@@ -799,9 +799,9 @@ export default function AgencyLoadPlanPage() {
           <h2 id="lp-proposal" className="text-base font-bold text-slate-900">3. Proposed plan</h2>
           {freightTotal && (
             <p data-testid="loadplan-freight-total" className="text-sm text-slate-900">
-              Freight from rate cards: <span className="font-semibold">{rupees(freightTotal.amount)}</span>
+              Freight from rate cards: <span className="font-semibold">{rupees(freightTotal.amount)}</span> excl. GST
               {freightTotal.priced < proposal.loads.length
-                ? ` for ${freightTotal.priced} of ${proposal.loads.length} loads; the others have no fixed price`
+                ? ` for ${freightTotal.priced} of ${proposal.loads.length} loads; ${proposal.loads.length - freightTotal.priced} ${proposal.loads.length - freightTotal.priced === 1 ? 'load is' : 'loads are'} not priced`
                 : proposal.loads.length > 1
                   ? ` for all ${proposal.loads.length} loads`
                   : ''}

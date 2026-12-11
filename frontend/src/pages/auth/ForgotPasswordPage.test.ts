@@ -68,7 +68,7 @@ describe('ForgotPasswordPage', () => {
         fireEvent.change(input, { target: { value: '!!' } })
         fireEvent.submit(input.closest('form') as HTMLFormElement)
 
-        expect(screen.getByText(/valid email address or login ID/)).toBeTruthy()
+        expect(screen.getByText(/Enter the email address on your account;/)).toBeTruthy()
         expect(input.getAttribute('aria-invalid')).toBe('true')
         expect(h.resetPasswordForEmail).not.toHaveBeenCalled()
     })
@@ -90,5 +90,16 @@ describe('ForgotPasswordPage', () => {
 
         expect(screen.getByRole('status').textContent).toContain('password resets are unavailable')
         expect(screen.queryByRole('textbox')).toBeNull()
+    })
+
+    it('rejects a login ID before sending a reset request', () => {
+        renderPage()
+        const input = screen.getByRole('textbox') as HTMLInputElement
+
+        fireEvent.change(input, { target: { value: 'ada_login' } })
+        fireEvent.submit(input.closest('form') as HTMLFormElement)
+
+        expect(input.getAttribute('aria-invalid')).toBe('true')
+        expect(h.resetPasswordForEmail).not.toHaveBeenCalled()
     })
 })

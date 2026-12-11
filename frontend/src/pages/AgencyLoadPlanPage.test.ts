@@ -273,7 +273,24 @@ describe('AgencyLoadPlanPage', () => {
         await mountPage()
         await pickAndPropose(['o-1'], ['t-1', 't-2'])
         expect(q('[data-testid="loadplan-freight-t-2"]')!.textContent).toBe("Freight ₹42,000 from the client's rate card (per trip)")
-        expect(q('[data-testid="loadplan-freight-total"]')!.textContent).toBe('Freight from rate cards: ₹42,000')
+        expect(q('[data-testid="loadplan-freight-total"]')!.textContent).toBe('Freight from rate cards: ₹42,000 excl. GST')
+    })
+
+    it('labels the freight total as excluding GST and counts the loads with no rate', async () => {
+        h.listDraftOrders.mockResolvedValue([{ ...order('o-1', 'SO-1'), agreement_id: 'ag-1' }, { ...order('o-2', 'SO-2'), agreement_id: 'ag-2' }])
+        h.listOrderLines.mockResolvedValue([line('l-1', 'o-1', 1, 5), line('l-2', 'o-1', 2, 30), line('l-3', 'o-2', 1, 48)])
+        h.listSites.mockResolvedValue([
+            { id: 'a0000000-0000', agreement_id: 'ag-1', label: 'Chakan Plant', city: 'Pune' },
+            { id: 'b0000000-0000', agreement_id: 'ag-1', label: 'Okhla DC', city: 'Delhi' },
+        ])
+        h.listTariffs.mockResolvedValue([
+            { id: 'r-1', agreement_id: 'ag-1', origin_label: 'Pune', destination_label: 'Delhi', vehicle_type: 'tata_407',
+              rate_basis: 'per_trip', rate_amount: 42000, effective_from: '2020-01-01', effective_to: null },
+        ])
+        await mountPage()
+        await pickAndPropose(['o-1', 'o-2'], ['t-1', 't-2'])
+        const total = q('[data-testid="loadplan-freight-total"]')!.textContent
+        expect(total).toBe('Freight from rate cards: ₹42,000 excl. GST for 1 of 2 loads; 1 load is not priced')
     })
 
     it('says when a load has no rate, and shows no total then', async () => {
