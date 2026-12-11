@@ -622,13 +622,13 @@ isOneToOne: false
                   ]
                 },"agency_client_agreements": {
                   Row: {
-                    "agency_id": string,"client_gstin": string | null,"client_name": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"payment_terms_days": number | null,"status": string,"updated_at": string,"version": number
+                    "agency_id": string,"allow_negotiated_price": boolean,"client_gstin": string | null,"client_name": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"payment_terms_days": number | null,"status": string,"updated_at": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"client_gstin"?: string | null,"client_name": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id": string,"allow_negotiated_price"?: boolean,"client_gstin"?: string | null,"client_name": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"client_gstin"?: string | null,"client_name"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
+                    "agency_id"?: string,"allow_negotiated_price"?: boolean,"client_gstin"?: string | null,"client_name"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
