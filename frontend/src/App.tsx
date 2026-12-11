@@ -145,7 +145,7 @@ function AppContent() {
           <Route path="/" element={<RoleHome />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/pricing" element={<PricingPage />} />
-          <Route path="/checkout" element={<ProtectedRoute><CheckoutPage /></ProtectedRoute>} />
+          <Route path="/checkout" element={<ProtectedRoute allowedRoles={['agency']}><CheckoutPage /></ProtectedRoute>} />
           <Route path="/payment/callback" element={<PaymentCallbackPage />} />
           {/* No in-app link or provider callback targets this path; send it to subscriptions. */}
           <Route path="/payment/success" element={<Navigate to="/subscription" replace />} />

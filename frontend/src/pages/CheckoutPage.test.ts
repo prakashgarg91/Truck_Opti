@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
     openRazorpay: vi.fn(),
     pollForActivation: vi.fn(),
     gst: { status: 'ready', registered: true } as { status: 'loading' | 'ready' | 'error'; registered: boolean | null },
+    auth: { user: { id: 'u1', email: 'owner@example.com', name: 'Owner', role: 'agency' } } as Record<string, unknown>,
 }))
 
 // The outcome tests control the poll result; every other export keeps its real behaviour.
@@ -47,11 +48,12 @@ vi.mock('../components/billing/razorpayCheckout', () => ({
 }))
 
 vi.mock('../stores/authStore', () => ({
-    useAuthStore: () => ({ user: { id: 'u1', email: 'owner@example.com', name: 'Owner', role: 'agency' } }),
+    useAuthStore: () => h.auth,
 }))
 
 import CheckoutPage from './CheckoutPage'
 import { SUPPORT_EMAIL } from '../config/support'
+import { MemoryRouter as Router, Route, Routes } from 'react-router-dom'
 
 const PLAN = {
     tier: 'starter',
@@ -298,5 +300,107 @@ describe('CheckoutPage outcome after the Razorpay popup', () => {
         expect(container.textContent).toContain('Go to subscription')
         expect(container.textContent).not.toContain('We received your payment')
         expect(container.textContent).not.toContain('taking longer than usual')
+    })
+})
+
+describe('CheckoutPage after Razorpay captured the payment', () => {
+    const PAID = {
+        kind: 'paid',
+        payload: { razorpay_order_id: 'order_1', razorpay_payment_id: 'pay_CAPTURED1', razorpay_signature: 'sig_1' },
+    }
+
+    beforeEach(() => {
+        ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+        vi.clearAllMocks()
+        h.getByTier.mockResolvedValue(PLAN)
+        h.gst = { status: 'ready', registered: true }
+        h.auth = { user: { id: 'u1', email: 'owner@example.com', name: 'Owner', role: 'agency' } }
+        h.createOrder.mockResolvedValue({ id: 'order_1', amount: 49900, currency: 'INR' })
+        h.openRazorpay.mockResolvedValue(PAID)
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+    })
+
+    afterEach(() => {
+        act(() => root.unmount())
+        container.remove()
+    })
+
+    function expectSupportNoFormNoRetry() {
+        expect(container.querySelector('h1')?.textContent).toBe('We received your payment')
+        expect(container.textContent).toContain('You do not need to pay again.')
+        expect(container.textContent).toContain('Quote this payment reference: pay_CAPTURED1')
+        expect(container.textContent).not.toContain('Payment could not be started')
+        expect(container.textContent).not.toContain('Continue to payment')
+        expect(container.querySelector('#checkout-phone')).toBeNull()
+    }
+
+    it('verifyPayment throws: shows support with the payment id, never the form', async () => {
+        h.verifyPayment.mockRejectedValue(new Error('network down'))
+        await render()
+        await payWithValidPhone()
+
+        expectSupportNoFormNoRetry()
+    })
+
+    it('verifyPayment throws a message-less error: still support, never the try-again copy', async () => {
+        h.verifyPayment.mockRejectedValue(new Error(''))
+        await render()
+        await payWithValidPhone()
+
+        expectSupportNoFormNoRetry()
+    })
+
+    it('pollForActivation throws after capture: shows support with the payment id, never the form', async () => {
+        h.verifyPayment.mockResolvedValue({ kind: 'unconfirmed' })
+        h.pollForActivation.mockRejectedValue(new Error('entitlement fetch failed'))
+        await render()
+        await payWithValidPhone()
+
+        expectSupportNoFormNoRetry()
+    })
+
+    it('a failure before capture (createOrder throws) still returns to the form so the buyer can retry', async () => {
+        h.createOrder.mockRejectedValue(new Error('Plan unavailable'))
+        await render()
+        await payWithValidPhone()
+
+        expect(h.openRazorpay).not.toHaveBeenCalled()
+        expect(container.querySelector('#checkout-phone')).not.toBeNull()
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain('Plan unavailable')
+    })
+})
+
+describe('CheckoutPage is for agency owners only', () => {
+    beforeEach(() => {
+        ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+        vi.clearAllMocks()
+        h.getByTier.mockResolvedValue(PLAN)
+        h.gst = { status: 'ready', registered: true }
+        h.auth = { user: { id: 'u1', email: 'owner@example.com', name: 'Owner', role: 'agency' } }
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+    })
+
+    afterEach(() => {
+        act(() => root.unmount())
+        container.remove()
+    })
+
+    it('agency staff (role agency, not owner) is sent to /subscription and sees no checkout form', async () => {
+        h.auth = { user: { id: 'u2', email: 'staff@example.com', name: 'Staff', role: 'agency' }, isAgencyOwner: false, agencyScopes: [] }
+        await act(async () => {
+            root.render(createElement(Router, { initialEntries: ['/checkout?plan=starter'] },
+                createElement(Routes, null,
+                    createElement(Route, { path: '/checkout', element: createElement(CheckoutPage) }),
+                    createElement(Route, { path: '/subscription', element: createElement('p', { 'data-testid': 'subscription' }, 'SUBSCRIPTION') }),
+                )))
+        })
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+
+        expect(container.querySelector('[data-testid="subscription"]')?.textContent).toBe('SUBSCRIPTION')
+        expect(container.querySelector('#checkout-phone')).toBeNull()
     })
 })
