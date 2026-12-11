@@ -47,6 +47,7 @@ const AUTHENTICATED_RPC = [
   // agency commands and readers (client calls via PostgREST rpc)
   'agency_client_agreement_create', 'agency_client_agreement_update', 'agency_client_contact_create',
   'agency_client_contact_update', 'agency_client_site_create', 'agency_client_site_update',
+  'agency_client_set_negotiated_price', // finance scope, operational agency, own agreement only: per-client negotiated price switch (20261212100000)
   'agency_consignment_create', 'agency_consignment_event', 'agency_consignment_qr',
   'admin_agencies_without_subscription', 'admin_webhook_events', 'admin_webhook_attempts', 'admin_subscription_coupons',
   'admin_billing_pending_orders', // admin only inside (is_admin_user): pending subscription orders a billing settings change would refuse (MONEY-17, 20261212070000)
