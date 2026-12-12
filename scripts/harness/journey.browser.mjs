@@ -74,7 +74,7 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
     const consoleOffset = rec.consoleErrors.length
     const pageErrOffset = rec.pageErrors.length
     const t0 = Date.now()
-    const entry = { name, status: 'pass', detail: '', ms: 0 }
+    const entry = { name, status: 'pass', detail: '', ms: 0, context: rec.label, startedAt: t0 }
     try {
       const detail = await fn({ offset })
       if (typeof detail === 'string') entry.detail = detail
@@ -101,7 +101,8 @@ export async function runJourney({ appUrl, shim, pg, seed, evidenceDir, newConte
         }
       }
     }
-    entry.ms = Date.now() - t0
+    entry.endedAt = Date.now()
+    entry.ms = entry.endedAt - t0
     entry.console = summariseConsole(name, rec, consoleOffset, pageErrOffset)
     steps.push(entry)
     return entry

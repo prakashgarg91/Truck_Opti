@@ -19,6 +19,7 @@
     "test:server-routing": "node --test scripts/test-server-routing.mjs",
     "types:drift": "node scripts/db_types_drift.check.mjs",
     "test:journey": "node scripts/harness/run.mjs",
+    "test:journey:video": "node scripts/harness/run-video.mjs",
     "test:race": "node scripts/race/postgres_race.test.mjs",
     "test:race:shipments": "node scripts/race/shipment_lifecycle.race.mjs",
     "test:edge-writes": "node scripts/edge_write_paths.test.mjs",

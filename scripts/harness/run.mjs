@@ -33,6 +33,8 @@ const BENIGN_ABORT = [/(^|\.)fonts\.googleapis\.com$/, /(^|\.)fonts\.gstatic\.co
 const FORBIDDEN_HOST = [/supabase\.(co|in)$/, /razorpay/i, /phonepe/i, /sentry\.io$/]
 
 const started = Date.now()
+// JOURNEY_VIDEO=1: record every context and build Clipy bundles (scripts/harness/clipy.mjs)
+const VIDEO = process.env.JOURNEY_VIDEO === '1'
 const cleanup = []
 let tornDown = false
 async function teardown() {
@@ -212,7 +214,8 @@ try {
   const contexts = []
 
   async function newContext(label, { viewport = { width: 1280, height: 800 } } = {}) {
-    const context = await browser.newContext({ viewport, serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false })
+    const recordVideo = VIDEO ? { recordVideo: { dir: join(EVIDENCE, 'video', label), size: viewport } } : {}
+    const context = await browser.newContext({ viewport, serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false, ...recordVideo })
     const rec = { label, context, consoleErrors: [], pageErrors: [], failed: [], page: null }
     await context.route('**/*', async (route) => {
       const request = route.request()
@@ -264,6 +267,7 @@ try {
     })
     const page = await context.newPage()
     rec.page = page
+    rec.t0 = Date.now() // the video clock starts with the page
     page.on('console', (m) => {
       if (m.type() === 'error') rec.consoleErrors.push({ text: m.text().slice(0, 400), at: Date.now() })
     })
@@ -284,6 +288,21 @@ try {
   const { runJourney } = await import('./journey.browser.mjs')
   log('running the journey (sign in .. renewal, then the 375px mobile pass) ...')
   results = await runJourney({ appUrl, shim, pg, seed, evidenceDir: EVIDENCE, newContext, harnessHost: HARNESS_HOST })
+
+  // Clipy video evidence ------------------------------------------------------------------------------
+  let clipyResults = null
+  if (VIDEO) {
+    const { buildClipyBundles } = await import('./clipy.mjs')
+    const videos = []
+    for (const c of contexts) {
+      const video = c.page?.video()
+      await c.context.close().catch(() => {}) // the WebM is written when its context closes
+      videos.push({ label: c.label, path: video ? await video.path().catch(() => null) : null, t0: c.t0, consoleErrors: c.consoleErrors, pageErrors: c.pageErrors })
+    }
+    log('building Clipy bundles from the videos ...')
+    clipyResults = buildClipyBundles({ videos, steps: results.steps, outRoot: join(EVIDENCE, 'clipy') })
+    for (const r of clipyResults) log(`clipy ${r.label}: ${r.ok ? `${r.moments} moments, ${r.frames} frames -> ${r.arec}` : r.error}`)
+  }
 
   // request audit -----------------------------------------------------------------------------------
   const shimLog = shim.getRequestLog()
@@ -314,7 +333,7 @@ try {
   const skipped = results.steps.filter((s) => s.status === 'skipped').length
   const ok = failedSteps.length === 0 && forbidden.length === 0 && rest501.length === 0
 
-  const report = { startedAt: new Date(started).toISOString(), seconds: Math.round((Date.now() - started) / 1000), appUrl, resolvedSupabaseUrl: resolvedUrl, summary: { passed, failed: failedSteps.length, hostedOnly: hosted, skipped }, steps: results.steps, notes: results.notes, pageConsole: results.pageConsole, mobileFindings: results.mobileFindings, audit }
+  const report = { startedAt: new Date(started).toISOString(), seconds: Math.round((Date.now() - started) / 1000), appUrl, resolvedSupabaseUrl: resolvedUrl, summary: { passed, failed: failedSteps.length, hostedOnly: hosted, skipped }, steps: results.steps, notes: results.notes, pageConsole: results.pageConsole, mobileFindings: results.mobileFindings, audit, clipy: clipyResults }
   writeFileSync(join(EVIDENCE, 'report.json'), JSON.stringify(report, null, 2))
 
   console.log('\n================ JOURNEY RESULT ================')
