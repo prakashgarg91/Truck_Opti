@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
     createVehicle: vi.fn(),
     updateVehicle: vi.fn(),
     setPayload: vi.fn(),
+    setService: vi.fn(),
+    listFuelLogs: vi.fn(async (): Promise<{ truck_id: string; odometer_km: number }[]> => []),
     isAgencyDenial: vi.fn((e: unknown) => !!(e as { isDenial?: boolean })?.isDenial),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -34,9 +36,12 @@ vi.mock('../services/agencyPortalApi', () => ({
         createVehicle: h.createVehicle,
         updateVehicle: h.updateVehicle,
         setPayload: h.setPayload,
+        setService: h.setService,
     },
     isAgencyDenial: h.isAgencyDenial,
 }))
+
+vi.mock('../services/agencyFleetCareApi', () => ({ agencyFleetCareApi: { listFuelLogs: h.listFuelLogs } }))
 
 import AgencyFleetPage from './AgencyFleetPage'
 import { useAuthStore } from '../stores/authStore'
@@ -613,5 +618,68 @@ describe('AgencyFleetPage payload (OPS-1)', () => {
             await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(queryOne('button[aria-label="Edit payload of DL01NP0001"]')).not.toBeNull()
+    })
+})
+
+describe('AgencyFleetPage service schedule (#137)', () => {
+    const SCHEDULED = { ...VEHICLE, id: 'veh-9', rc_number: 'DL01SV0001', version: 7, service_interval_km: 20000, last_service_km: 100000 }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        useAuthStore.setState({ user: null, isAgencyOwner: true, agencyScopes: [] })
+        h.listVehicles.mockResolvedValue([SCHEDULED])
+        h.listFuelLogs.mockResolvedValue([
+            { truck_id: 'veh-9', odometer_km: 110000 },
+            { truck_id: 'veh-9', odometer_km: 120500 },
+        ])
+        h.setService.mockResolvedValue({ ok: true, state: 'updated', vehicle: SCHEDULED, version: 8 })
+    })
+
+    it('shows service overdue from the latest fuel-fill odometer', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-service-due-veh-9"]') !== null, 'service line')
+        expect(queryOne('[data-testid="fleet-service-due-veh-9"]')?.textContent).toBe('Service overdue: 500 km past the km limit')
+    })
+
+    it('still shows the fleet, without km, when fuel logs cannot be read', async () => {
+        h.listFuelLogs.mockRejectedValue(new Error('offline'))
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-service-due-veh-9"]') !== null, 'service line')
+        expect(queryOne('[data-testid="fleet-service-due-veh-9"]')?.textContent).toContain('add a fuel fill with the odometer')
+    })
+
+    it('saves the schedule through the versioned command and refuses a bad form without calling it', async () => {
+        await mountPage()
+        await waitFor(() => queryOne('button[aria-label="Service schedule of DL01SV0001"]') !== null, 'service button')
+        await clickButton(queryOne('button[aria-label="Service schedule of DL01SV0001"]') as HTMLButtonElement)
+        expect((queryOne('#fleet-service-veh-9-intervalKm') as HTMLInputElement).value).toBe('20000')
+
+        await act(async () => {
+            setInputValue(queryOne('#fleet-service-veh-9-intervalMonths') as HTMLInputElement, '6')
+        })
+        await clickButton(findButtons(/Save schedule/)[0])
+        await waitFor(() => /last service date/.test(queryOne('#fleet-service-veh-9-error')?.textContent ?? ''), 'months needs a date')
+        expect(h.setService).not.toHaveBeenCalled()
+
+        await act(async () => {
+            setInputValue(queryOne('#fleet-service-veh-9-lastServiceOn') as HTMLInputElement, '2026-10-01')
+        })
+        await clickButton(findButtons(/Save schedule/)[0])
+        await waitFor(() => h.setService.mock.calls.length === 1, 'setService called')
+        expect(h.setService.mock.calls[0]).toEqual(['veh-9', 7, { intervalKm: 20000, intervalMonths: 6, lastServiceOn: '2026-10-01', lastServiceKm: 100000 }])
+        expect(h.toastSuccess).toHaveBeenCalledWith('Service schedule of DL01SV0001 saved')
+        expect(h.listVehicles).toHaveBeenCalledTimes(2)
+    })
+
+    it('staff without the dispatcher or fleet manager scope get no Service schedule action', async () => {
+        useAuthStore.setState({
+            user: { id: 'u1', email: 'a@b.c', name: 'N', phone: null, phone_verified: false, google_linked: false, profile_picture: null, role: 'agency' },
+            isAgencyOwner: false,
+            agencyScopes: ['viewer'],
+        })
+        await mountPage()
+        await waitFor(() => queryOne('[data-testid="fleet-vehicle-card"]') !== null, 'fleet loaded')
+        expect(queryOne('button[aria-label="Service schedule of DL01SV0001"]')).toBeNull()
+        expect(queryOne('[data-testid="fleet-service-due-veh-9"]')).not.toBeNull()
     })
 })

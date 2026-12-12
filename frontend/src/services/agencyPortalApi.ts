@@ -246,6 +246,11 @@ export interface FleetVehicle {
     version: number
     created_at: string | null
     updated_at: string | null
+    /** #137 service schedule (20261212120000); absent on databases without that migration. */
+    service_interval_km?: number | null
+    service_interval_months?: number | null
+    last_service_on?: string | null
+    last_service_km?: number | null
 }
 
 /**
@@ -334,6 +339,16 @@ const FLEET_COMMAND_ERROR_MESSAGES: Readonly<Record<string, string>> = Object.fr
 /** The server's payload bound refusal (20261210050000). Kept out of FLEET_COMMAND_ERROR_MESSAGES: it is not a denial. */
 const PAYLOAD_RANGE_SERVER_MESSAGE = 'Payload must be more than 0 kg and at most 60000 kg.'
 const PAYLOAD_RANGE_USER_MESSAGE = 'Payload must be more than 0 kg and at most 60,000 kg.'
+
+/** #137: the service-schedule RPC's own refusals are already plain words, so they are shown as they are. */
+const SERVICE_SCHEDULE_SERVER_MESSAGES = new Set([
+    'Service interval must be between 500 and 200000 km.',
+    'Service interval must be between 1 and 36 months.',
+    'Last service date cannot be in the future.',
+    'Last service odometer must be between 0 and 5000000 km.',
+    'Enter the odometer at the last service to use a km interval.',
+    'Enter the last service date to use a months interval.',
+])
 
 function resolveCommandUserMessage(error: unknown, fallback: string): string {
     const message = (error as { message?: unknown } | null)?.message
@@ -809,6 +824,33 @@ export const agencyFleetApi = {
 
         if (error) {
             throw new UserFacingError(resolveCommandUserMessage(error, 'Failed to update payload'))
+        }
+
+        return mapVehicleCommandEnvelope(data)
+    },
+
+    /**
+     * #137: set one truck's service schedule with an expected version (20261212120000). Same roles as
+     * setPayload. All four values null clears the schedule. A version_conflict is a typed result.
+     */
+    async setService(
+        vehicleId: string,
+        expectedVersion: number,
+        values: { intervalKm: number | null; intervalMonths: number | null; lastServiceOn: string | null; lastServiceKm: number | null }
+    ): Promise<VehicleCommandResult> {
+        const { data, error } = await supabase.rpc('agency_vehicle_set_service', {
+            p_vehicle_id: vehicleId,
+            p_expected_version: expectedVersion,
+            p_interval_km: values.intervalKm,
+            p_interval_months: values.intervalMonths,
+            p_last_service_on: values.lastServiceOn,
+            p_last_service_km: values.lastServiceKm,
+        })
+
+        if (error) {
+            const message = (error as { message?: unknown }).message
+            if (typeof message === 'string' && SERVICE_SCHEDULE_SERVER_MESSAGES.has(message)) throw new UserFacingError(message)
+            throw new UserFacingError(resolveCommandUserMessage(error, 'Failed to save the service schedule'))
         }
 
         return mapVehicleCommandEnvelope(data)

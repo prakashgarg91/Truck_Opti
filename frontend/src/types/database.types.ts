@@ -103,13 +103,13 @@ isOneToOne: false
                   ]
                 },"agency_trucks": {
                   Row: {
-                    "agency_id": string,"body_height_m": number | null,"body_length_m": number | null,"body_width_m": number | null,"created_at": string | null,"driver_id": string | null,"fitness_expiry": string | null,"id": string,"insurance_expiry": string | null,"is_available": boolean | null,"maintenance_block_reason": string | null,"maintenance_blocked": boolean,"maintenance_blocked_until": string | null,"notes": string | null,"payload_kg": number | null,"permit_expiry": string | null,"puc_expiry": string | null,"rc_number": string,"updated_at": string | null,"vehicle_type": string,"version": number
+                    "agency_id": string,"body_height_m": number | null,"body_length_m": number | null,"body_width_m": number | null,"created_at": string | null,"driver_id": string | null,"fitness_expiry": string | null,"id": string,"insurance_expiry": string | null,"is_available": boolean | null,"maintenance_block_reason": string | null,"maintenance_blocked": boolean,"maintenance_blocked_until": string | null,"notes": string | null,"payload_kg": number | null,"permit_expiry": string | null,"puc_expiry": string | null,"rc_number": string,"service_interval_km": number | null,"service_interval_months": number | null,"last_service_on": string | null,"last_service_km": number | null,"updated_at": string | null,"vehicle_type": string,"version": number
                   }
                   Insert: {
-                    "agency_id": string,"body_height_m"?: number | null,"body_length_m"?: number | null,"body_width_m"?: number | null,"created_at"?: string | null,"driver_id"?: string | null,"fitness_expiry"?: string | null,"id"?: string,"insurance_expiry"?: string | null,"is_available"?: boolean | null,"maintenance_block_reason"?: string | null,"maintenance_blocked"?: boolean,"maintenance_blocked_until"?: string | null,"notes"?: string | null,"payload_kg"?: number | null,"permit_expiry"?: string | null,"puc_expiry"?: string | null,"rc_number": string,"updated_at"?: string | null,"vehicle_type": string,"version"?: number
+                    "agency_id": string,"body_height_m"?: number | null,"body_length_m"?: number | null,"body_width_m"?: number | null,"created_at"?: string | null,"driver_id"?: string | null,"fitness_expiry"?: string | null,"id"?: string,"insurance_expiry"?: string | null,"is_available"?: boolean | null,"maintenance_block_reason"?: string | null,"maintenance_blocked"?: boolean,"maintenance_blocked_until"?: string | null,"notes"?: string | null,"payload_kg"?: number | null,"permit_expiry"?: string | null,"puc_expiry"?: string | null,"rc_number": string,"service_interval_km"?: number | null,"service_interval_months"?: number | null,"last_service_on"?: string | null,"last_service_km"?: number | null,"updated_at"?: string | null,"vehicle_type": string,"version"?: number
                   }
                   Update: {
-                    "agency_id"?: string,"body_height_m"?: number | null,"body_length_m"?: number | null,"body_width_m"?: number | null,"created_at"?: string | null,"driver_id"?: string | null,"fitness_expiry"?: string | null,"id"?: string,"insurance_expiry"?: string | null,"is_available"?: boolean | null,"maintenance_block_reason"?: string | null,"maintenance_blocked"?: boolean,"maintenance_blocked_until"?: string | null,"notes"?: string | null,"payload_kg"?: number | null,"permit_expiry"?: string | null,"puc_expiry"?: string | null,"rc_number"?: string,"updated_at"?: string | null,"vehicle_type"?: string,"version"?: number
+                    "agency_id"?: string,"body_height_m"?: number | null,"body_length_m"?: number | null,"body_width_m"?: number | null,"created_at"?: string | null,"driver_id"?: string | null,"fitness_expiry"?: string | null,"id"?: string,"insurance_expiry"?: string | null,"is_available"?: boolean | null,"maintenance_block_reason"?: string | null,"maintenance_blocked"?: boolean,"maintenance_blocked_until"?: string | null,"notes"?: string | null,"payload_kg"?: number | null,"permit_expiry"?: string | null,"puc_expiry"?: string | null,"rc_number"?: string,"service_interval_km"?: number | null,"service_interval_months"?: number | null,"last_service_on"?: string | null,"last_service_km"?: number | null,"updated_at"?: string | null,"vehicle_type"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -3168,6 +3168,9 @@ isOneToOne: true
                            },
 "agency_vehicle_set_payload":
 { Args: { "p_expected_version": number,"p_payload_kg": number,"p_vehicle_id": string }; Returns: Json
+                           },
+"agency_vehicle_set_service":
+{ Args: { "p_expected_version": number,"p_interval_km": number | null,"p_interval_months": number | null,"p_last_service_km": number | null,"p_last_service_on": string | null,"p_vehicle_id": string }; Returns: Json
                            },
 "cancel_shipment":
 { Args: { "p_shipment_id": string }; Returns: Json
