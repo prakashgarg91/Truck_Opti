@@ -1606,7 +1606,7 @@ describe('agencyPortalApi', () => {
 
     describe('agencyFleetApi surface', () => {
         it('has no Edge add/update truck path (writes go through the guarded vehicle commands)', () => {
-            expect(Object.keys(agencyFleetApi).sort()).toEqual(['createVehicle', 'list', 'listVehicles', 'setPayload', 'updateVehicle'])
+            expect(Object.keys(agencyFleetApi).sort()).toEqual(['createVehicle', 'list', 'listVehicles', 'setPayload', 'setService', 'updateVehicle'])
             expect('addTruck' in agencyFleetApi).toBe(false)
             expect('updateTruck' in agencyFleetApi).toBe(false)
         })
@@ -1699,6 +1699,38 @@ describe('agencyPortalApi', () => {
                 .rejects.toThrow('Failed to add vehicle to fleet')
             await expect(agencyFleetApi.createVehicle({ rc_number: 'X', vehicle_type: 'tata_ace' }))
                 .rejects.not.toThrow(/pg_type/)
+        })
+    })
+
+    describe('agencyFleetApi.setService (#137)', () => {
+        const values = { intervalKm: 20000, intervalMonths: 6, lastServiceOn: '2026-10-01', lastServiceKm: 150000 }
+
+        it('calls the versioned service command and maps the success envelope', async () => {
+            rpcMock.mockResolvedValue({ data: { ok: true, state: 'updated', vehicle: { ...vehicleRow, version: 4 }, version: 4 }, error: null })
+            const result = await agencyFleetApi.setService(vehicleRow.id, 3, values)
+            expect(rpcMock).toHaveBeenCalledWith('agency_vehicle_set_service', {
+                p_vehicle_id: vehicleRow.id,
+                p_expected_version: 3,
+                p_interval_km: 20000,
+                p_interval_months: 6,
+                p_last_service_on: '2026-10-01',
+                p_last_service_km: 150000,
+            })
+            expect(result).toMatchObject({ ok: true, version: 4 })
+        })
+
+        it('shows the server refusal as it is, and a version conflict as a typed result', async () => {
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'Last service date cannot be in the future.' } })
+            const err = await agencyFleetApi.setService(vehicleRow.id, 3, values).catch((e) => e)
+            expect(err).toBeInstanceOf(UserFacingError)
+            expect(err.message).toBe('Last service date cannot be in the future.')
+            expect(isAgencyDenial(err)).toBe(false)
+
+            rpcMock.mockResolvedValue({ data: null, error: { message: 'some internal detail' } })
+            expect((await agencyFleetApi.setService(vehicleRow.id, 3, values).catch((e) => e)).message).toBe('Failed to save the service schedule')
+
+            rpcMock.mockResolvedValue({ data: { ok: false, error: 'version_conflict', current_version: 5 }, error: null })
+            expect(await agencyFleetApi.setService(vehicleRow.id, 3, values)).toEqual({ ok: false, error: 'version_conflict', currentVersion: 5 })
         })
     })
 

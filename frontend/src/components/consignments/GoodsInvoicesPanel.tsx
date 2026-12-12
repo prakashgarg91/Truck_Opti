@@ -10,13 +10,17 @@ import {
   checkDrafts,
   draftFromInvoice,
   emptyDraft,
+  EWAY_ON_ROAD_STATES,
+  ewayExpiry,
   formatEwayBill,
   formatInvoiceDate,
   formatRupeesFromPaise,
+  formatValidUntil,
   MAX_GOODS_INVOICES,
   missingEwayBill,
   rupeesToPaiseExact,
   summariseInvoices,
+  worstEwayExpiry,
   type GoodsInvoice,
   type GoodsInvoiceDraft,
   type GoodsInvoiceField,
@@ -38,6 +42,7 @@ const FIELD_KEY: Record<GoodsInvoiceField, keyof GoodsInvoiceDraft> = {
   invoice_value: 'invoiceValue',
   eway_bill_number: 'ewayBillNumber',
   packages: 'packages',
+  eway_valid_until: 'ewayValidUntil',
 }
 
 export interface GoodsInvoicesPanelProps {
@@ -72,6 +77,9 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
   const wasEditing = useRef(false)
 
   const locked = LOCKED_STATES.has(status)
+  // #138: warn while the goods are on the road and an e-way bill has expired or expires within 12 hours.
+  const onRoad = EWAY_ON_ROAD_STATES.has(status)
+  const expiryWarning = onRoad ? worstEwayExpiry(invoices) : null
   const idFor = (index: number, key: keyof GoodsInvoiceDraft) => `goods-${consignmentId}-${index}-${key}`
 
   // Opening the editor moves focus to its first box; closing it returns focus to the button.
@@ -198,6 +206,27 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
           ) : (
             <>
               <p className="text-sm font-medium text-slate-900" data-testid={`goods-summary-${consignmentId}`}>{summaryText(invoices)}</p>
+              {expiryWarning && (
+                <p
+                  role="alert"
+                  data-testid={`eway-expiry-warning-${consignmentId}`}
+                  className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${
+                    expiryWarning.level === 'expired' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {expiryWarning.level === 'expired'
+                      ? `E-way bill ${formatEwayBill(expiryWarning.invoice.ewayBillNumber ?? '')} expired on ${formatValidUntil(expiryWarning.invoice.ewayValidUntil ?? '')} while the goods are on the road. Extend it on the e-way bill portal now to avoid a penalty.`
+                      : `E-way bill ${formatEwayBill(expiryWarning.invoice.ewayBillNumber ?? '')} expires on ${formatValidUntil(expiryWarning.invoice.ewayValidUntil ?? '')}. Extend it on the e-way bill portal if the truck will not reach in time.`}
+                  </span>
+                </p>
+              )}
+              {onRoad && invoices.some((inv) => inv.ewayBillNumber) && (
+                <p className="text-xs text-slate-600" data-testid={`eway-part-b-hint-${consignmentId}`}>
+                  If the truck changes on the way, update Part B of the e-way bill with the new vehicle number before it moves.
+                </p>
+              )}
               <ul className="divide-y divide-slate-100" aria-label={`Invoices on ${grNumber}`}>
                 {invoices.map((inv) => (
                   <li key={inv.invoiceNumber} className="py-2 text-sm">
@@ -210,7 +239,23 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
                       )}
                     </p>
                     {inv.ewayBillNumber ? (
-                      <p className="text-xs text-slate-700">E-way bill {formatEwayBill(inv.ewayBillNumber)}</p>
+                      <p className="text-xs text-slate-700">
+                        E-way bill {formatEwayBill(inv.ewayBillNumber)}
+                        {inv.ewayValidUntil && (
+                          <span
+                            data-testid={`eway-valid-until-${inv.ewayBillNumber}`}
+                            className={
+                              onRoad && ewayExpiry(inv.ewayValidUntil) === 'expired'
+                                ? 'font-semibold text-red-800'
+                                : onRoad && ewayExpiry(inv.ewayValidUntil) === 'soon'
+                                  ? 'font-semibold text-amber-900'
+                                  : ''
+                            }
+                          >
+                            {' '}· {onRoad && ewayExpiry(inv.ewayValidUntil) === 'expired' ? 'expired' : 'valid until'} {formatValidUntil(inv.ewayValidUntil)}
+                          </span>
+                        )}
+                      </p>
                     ) : missingEwayBill(inv) ? (
                       <p className="flex items-center gap-1 text-xs text-amber-900">
                         <AlertTriangle size={14} aria-hidden="true" />
@@ -300,6 +345,19 @@ export default function GoodsInvoicesPanel({ consignmentId, grNumber, status, re
                     autoComplete="off"
                     aria-invalid={badField?.index === i + 1 && badField.field === 'eway_bill_number'}
                     onChange={(e) => update(i, 'ewayBillNumber', e.target.value)}
+                    className={`mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor={idFor(i, 'ewayValidUntil')} className="block text-xs font-medium text-slate-700">
+                    E-way bill valid until <span className="font-normal">(India time, optional, from the printed e-way bill)</span>
+                  </label>
+                  <input
+                    id={idFor(i, 'ewayValidUntil')}
+                    type="datetime-local"
+                    value={d.ewayValidUntil}
+                    aria-invalid={badField?.index === i + 1 && badField.field === 'eway_valid_until'}
+                    onChange={(e) => update(i, 'ewayValidUntil', e.target.value)}
                     className={`mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 ${FOCUS_RING}`}
                   />
                 </div>

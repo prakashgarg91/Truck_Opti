@@ -377,6 +377,50 @@ async function main() {
     await expectRaises(asAnon(`SELECT public.agency_consignment_goods_invoices_read($1::uuid)`, [c1.id]), 'permission denied')
   })
 
+  // #138: e-way bill valid until (20261212110000_eway_bill_valid_until.sql).
+  const cv = await seedConsignment(agencyA, 'valid-until')
+  const UNTIL = '2026-12-13T23:59:00+05:30'
+
+  await testCase('G16. valid until is saved, echoed and read back with its e-way bill', async () => {
+    const r = await setAs(dispatcherA, cv.id, [{ ...INV1, eway_valid_until: UNTIL }, INV2], await revisionOf(cv.id))
+    expect(r.ok === true, JSON.stringify(r))
+    expect(Date.parse(r.invoices[0].eway_valid_until) === Date.parse(UNTIL) && r.invoices[1].eway_valid_until === null, JSON.stringify(r.invoices))
+    const read = (await asUser(viewerA, `SELECT public.agency_consignment_goods_invoices_read($1::uuid) AS r`, [cv.id])).rows[0].r
+    expect(read.ok === true && Date.parse(read.invoices[0].eway_valid_until) === Date.parse(UNTIL), JSON.stringify(read).slice(0, 300))
+    const row = (await su(`SELECT eway_valid_until FROM public.agency_consignment_goods_invoices WHERE consignment_id = $1 AND position = 1`, [cv.id])).rows[0]
+    expect(new Date(row.eway_valid_until).getTime() === Date.parse(UNTIL), String(row.eway_valid_until))
+  })
+
+  await testCase('G17. a save without the key keeps working and stores no validity', async () => {
+    const r = await setAs(dispatcherA, cv.id, [INV1], await revisionOf(cv.id))
+    expect(r.ok === true && r.invoices[0].eway_valid_until === null, JSON.stringify(r))
+  })
+
+  await testCase('G18. a bad valid until is refused with its index and field', async () => {
+    const cases = [
+      [[{ ...INV2, eway_valid_until: UNTIL }], 1],
+      [[INV2, { ...INV1, eway_valid_until: '13/12/2026 11:59 PM' }], 2],
+      [[{ ...INV1, eway_valid_until: '2026-12-13T23:59:00' }], 1],
+      [[{ ...INV1, eway_valid_until: '2026-02-30T10:00:00+05:30' }], 1],
+      [[{ ...INV1, eway_valid_until: '1999-12-31T10:00:00+05:30' }], 1],
+      [[{ ...INV1, eway_valid_until: '2999-01-01T10:00:00+05:30' }], 1],
+      [[{ ...INV1, eway_valid_until: 1765650000 }], 1],
+    ]
+    for (const [list, index] of cases) {
+      const before = await revisionOf(cv.id)
+      const r = await setAs(dispatcherA, cv.id, list, before)
+      expect(r.ok === false && r.error === 'invalid_invoice' && r.index === index && r.field === 'eway_valid_until', `${JSON.stringify(list)} -> ${JSON.stringify(r)}`)
+      expect((await revisionOf(cv.id)) === before, 'revision moved on a refusal')
+    }
+  })
+
+  await testCase('G19. the table refuses a valid until without an e-way bill', async () => {
+    await expectRaises(
+      su(`UPDATE public.agency_consignment_goods_invoices SET eway_bill_number = NULL, eway_valid_until = now() WHERE consignment_id = $1`, [cv.id]),
+      'agency_consignment_goods_invoices_valid_until_needs_ewb'
+    )
+  })
+
   const failed = results.filter((r) => !r.pass)
   console.log(`\n${results.length - failed.length}/${results.length} passed`)
   process.exit(failed.length === 0 ? 0 : 1)

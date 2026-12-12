@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
     getAssignableDrivers: vi.fn(),
     list: vi.fn(),
+    listVehicles: vi.fn(),
+    listFuelLogs: vi.fn(),
     authState: { user: { id: 'agency-user-1' } },
 }))
 
@@ -23,7 +25,9 @@ vi.mock('../services/agencyPortalApi', () => ({
         getAssignableDrivers: h.getAssignableDrivers,
         list: h.list,
     },
+    agencyFleetApi: { listVehicles: h.listVehicles },
 }))
+vi.mock('../services/agencyFleetCareApi', () => ({ agencyFleetCareApi: { listFuelLogs: h.listFuelLogs } }))
 
 import AgencyAvailabilityPage from './AgencyAvailabilityPage'
 import { UserFacingError } from '../utils/userFacingError'
@@ -140,6 +144,8 @@ beforeEach(() => {
     vi.clearAllMocks()
     h.getAssignableDrivers.mockResolvedValue(TRUCKS)
     h.list.mockResolvedValue(JOBS)
+    h.listVehicles.mockResolvedValue([])
+    h.listFuelLogs.mockResolvedValue([])
 })
 
 afterEach(async () => {
@@ -351,5 +357,35 @@ describe('AgencyAvailabilityPage landmarks (a11y audit item 6)', () => {
         expect(region!.getAttribute('role')).toBe('region')
         expect(region!.getAttribute('tabindex')).toBe('0')
         expect(q('[role="region"][aria-labelledby="availability-table-heading"]')).toBeNull()
+    })
+})
+
+describe('AgencyAvailabilityPage service due (#137)', () => {
+    it('shows service overdue or due soon next to the documents, and a dash otherwise', async () => {
+        h.listVehicles.mockResolvedValue([
+            { id: 't-available', service_interval_km: 20000, last_service_km: 0 },
+            { id: 't-busy', service_interval_km: 20000, last_service_km: 0 },
+            { id: 't-reserved', service_interval_km: 20000, last_service_km: 0 },
+        ])
+        h.listFuelLogs.mockResolvedValue([
+            { truck_id: 't-available', odometer_km: 21000 },
+            { truck_id: 't-busy', odometer_km: 19500 },
+            { truck_id: 't-reserved', odometer_km: 5000 },
+        ])
+        await mountPage()
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(q('[data-testid="availability-service-t-available"]')!.textContent).toBe('Service overdue: 1,000 km past the km limit')
+        expect(q('[data-testid="availability-service-t-busy"]')!.textContent).toBe('Service due soon: in 500 km')
+        expect(q('[data-testid="availability-service-t-reserved"]')!.textContent).toBe('—')
+        expect(q('[data-testid="availability-service-t-maintenance"]')!.textContent).toBe('—')
+    })
+
+    it('keeps the board working when the fleet read fails', async () => {
+        h.listVehicles.mockRejectedValue(new Error('offline'))
+        await mountPage()
+        expect(q('[data-testid="availability-row-t-available"]')).not.toBeNull()
+        expect(q('[data-testid="availability-service-t-available"]')!.textContent).toBe('—')
     })
 })

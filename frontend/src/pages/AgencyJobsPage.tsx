@@ -402,7 +402,7 @@ export default function AgencyJobsPage() {
       return mapped
     } catch (e) {
       logger.error('[AgencyJobsPage] fetchAgency failed:', e)
-      toast.error('Failed to load jobs')
+      // #131: the inline error panel with Retry is the one message; a toast here stacked on every retry.
       setLoadError(true)
       return null
     } finally {
@@ -829,7 +829,9 @@ export default function AgencyJobsPage() {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Jobs</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{filteredJobs.length} jobs shown</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400" data-testid="jobs-count">
+            {loadError ? 'Jobs could not be loaded' : `${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'} shown`}
+          </p>
         </div>
         {unassignedAcceptedJobs.length > 0 && (
           <button
@@ -858,7 +860,7 @@ export default function AgencyJobsPage() {
               }`}
           >
             {f === 'in_transit' ? 'In Transit' : f.charAt(0).toUpperCase() + f.slice(1)}
-            {f !== 'all' && (
+            {f !== 'all' && !loadError && (
               <span className="ml-1">
                 ({jobs.filter(j => j.status === f).length})
               </span>

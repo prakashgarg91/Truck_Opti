@@ -214,7 +214,9 @@ describe('AgencyFuelPage truck retention and fills table', () => {
         expect((q('#fuel-truckId') as HTMLSelectElement).value).toBe('t-2')
         expect((q('#fuel-litres') as HTMLInputElement).value).toBe('')
         expect((q('#fuel-odometerKm') as HTMLInputElement).value).toBe('')
-        expect((q('#fuel-filledOn') as HTMLInputElement).value).toBe('')
+        // #132: the date goes back to today, not blank, after a save.
+        expect((q('#fuel-filledOn') as HTMLInputElement).value).toBe(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))
+        expect((q('#fuel-totalAmount') as HTMLInputElement).value).toBe('')
     })
 
     it('the recent fills table sits in a keyboard-reachable scroll region with the Total column on one line', async () => {
@@ -255,5 +257,72 @@ describe('AgencyFuelPage landmarks (a11y audit items 3 and 6)', () => {
         })
         expect(names.length).toBeGreaterThan(1)
         expect(new Set(names).size).toBe(names.length)
+    })
+})
+
+describe('AgencyFuelPage quick entry (#132)', () => {
+    const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+    it('starts the date at today', async () => {
+        await mountPage()
+        expect((q('#fuel-filledOn') as HTMLInputElement).value).toBe(todayIst())
+    })
+
+    it('fills the total from litres x price, rounded to paise, and follows changes', async () => {
+        await mountPage()
+        await setValue(q('#fuel-litres'), '33.5')
+        expect((q('#fuel-totalAmount') as HTMLInputElement).value).toBe('')
+        await setValue(q('#fuel-pricePerLitre'), '94.27')
+        expect((q('#fuel-totalAmount') as HTMLInputElement).value).toBe('3158.05')
+        await setValue(q('#fuel-litres'), '40')
+        expect((q('#fuel-totalAmount') as HTMLInputElement).value).toBe('3770.80')
+    })
+
+    it('keeps a total typed by hand, and follows the rate again once it is cleared', async () => {
+        await mountPage()
+        await setValue(q('#fuel-litres'), '30')
+        await setValue(q('#fuel-pricePerLitre'), '100')
+        await setValue(q('#fuel-totalAmount'), '2990')
+        await setValue(q('#fuel-litres'), '31')
+        expect((q('#fuel-totalAmount') as HTMLInputElement).value).toBe('2990')
+        await setValue(q('#fuel-totalAmount'), '')
+        await setValue(q('#fuel-litres'), '32')
+        expect((q('#fuel-totalAmount') as HTMLInputElement).value).toBe('3200.00')
+    })
+
+    it('saves the auto-filled total without the total being typed', async () => {
+        h.recordFuelLog.mockResolvedValue({ ok: true, logId: 'l-11', replay: false })
+        await mountPage()
+        await setValue(q('#fuel-truckId'), 't-1')
+        await setValue(q('#fuel-litres'), '30')
+        await setValue(q('#fuel-pricePerLitre'), '101.5')
+        await setValue(q('#fuel-odometerKm'), '2,500')
+        await submitForm()
+        expect(h.recordFuelLog).toHaveBeenCalledTimes(1)
+        expect(h.recordFuelLog.mock.calls[0][0]).toMatchObject({ filledOn: todayIst(), totalAmount: 3045 })
+    })
+
+    it('points the total box at its hint', async () => {
+        await mountPage()
+        expect(q('#fuel-totalAmount')?.getAttribute('aria-describedby')).toBe('fuel-totalAmount-hint')
+        expect(q('#fuel-totalAmount-hint')?.textContent).toContain('litres × price')
+    })
+})
+
+describe('AgencyFuelPage phone layout (#133)', () => {
+    it('shows card lists below md and keeps the tables from md up', async () => {
+        await mountPage()
+        const fills = q('[data-testid="fuel-fill-cards"]') as HTMLElement
+        expect(fills.className).toContain('md:hidden')
+        expect(fills.querySelectorAll('li')).toHaveLength(LOGS.length)
+        expect(fills.textContent).toContain('MH12AB1234')
+        expect(fills.textContent).toContain('Pump B')
+        const mileage = q('[data-testid="fuel-mileage-cards"]') as HTMLElement
+        expect(mileage.className).toContain('md:hidden')
+        expect(mileage.textContent).toContain('Km per litre')
+        for (const label of ['Recent fills table', 'Mileage by truck table']) {
+            const region = q(`[role="region"][aria-label="${label}"]`) as HTMLElement
+            expect(region.parentElement?.className).toBe('hidden md:block')
+        }
     })
 })

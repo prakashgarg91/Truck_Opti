@@ -305,6 +305,8 @@ const CONSIGNMENT_COLUMNS = 'id,order_id,gr_number,status,version,created_at,upd
 const EVENT_COLUMNS = 'id,consignment_id,event,from_status,to_status,note,version_after,created_at'
 const GOODS_REVISION_COLUMNS = 'id,goods_revision'
 const GOODS_INVOICE_COLUMNS = 'consignment_id,position,invoice_number,invoice_date,invoice_value,eway_bill_number,packages'
+// #138: read with the validity column; if the database does not have it yet, read without it.
+const GOODS_INVOICE_COLUMNS_WITH_VALIDITY = `${GOODS_INVOICE_COLUMNS},eway_valid_until`
 const GOODS_FIELDS: ReadonlySet<string> = new Set(Object.keys(FIELD_PROBLEMS))
 
 interface GoodsInvoiceRow {
@@ -315,6 +317,7 @@ interface GoodsInvoiceRow {
     invoice_value: number | string
     eway_bill_number: string | null
     packages: number | null
+    eway_valid_until?: string | null
 }
 
 /** One invoice from the database (row or RPC echo); null when any field has an unexpected shape. */
@@ -323,6 +326,8 @@ function parseGoodsInvoice(raw: Record<string, unknown>): GoodsInvoice | null {
     const date = raw.invoice_date
     const ewb = raw.eway_bill_number
     const packages = raw.packages
+    const until = raw.eway_valid_until ?? null
+    if (until !== null && (typeof until !== 'string' || Number.isNaN(Date.parse(until)))) return null
     if (typeof raw.invoice_number !== 'string' || typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
     if (date !== null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) return null
     if (ewb !== null && (typeof ewb !== 'string' || !/^[0-9]{12}$/.test(ewb))) return null
@@ -333,6 +338,7 @@ function parseGoodsInvoice(raw: Record<string, unknown>): GoodsInvoice | null {
         invoiceValue: value,
         ewayBillNumber: ewb as string | null,
         packages: packages as number | null,
+        ...(until ? { ewayValidUntil: until } : {}),
     }
 }
 
@@ -464,7 +470,14 @@ export const agencyConsignmentsApi = {
         const fallback = 'Failed to load invoices'
         const [revisionRows, rows] = await Promise.all([
             readAllPages<{ id: string; goods_revision: number }>('agency_consignments', GOODS_REVISION_COLUMNS, ['id'], fallback),
-            readAllPages<GoodsInvoiceRow>('agency_consignment_goods_invoices', GOODS_INVOICE_COLUMNS, ['consignment_id', 'position'], fallback),
+            readAllPages<GoodsInvoiceRow>(
+                'agency_consignment_goods_invoices',
+                GOODS_INVOICE_COLUMNS_WITH_VALIDITY,
+                ['consignment_id', 'position'],
+                fallback
+            ).catch(() =>
+                readAllPages<GoodsInvoiceRow>('agency_consignment_goods_invoices', GOODS_INVOICE_COLUMNS, ['consignment_id', 'position'], fallback)
+            ),
         ])
         const revisions = new Map<string, number>()
         for (const r of revisionRows) {
@@ -515,6 +528,9 @@ export const agencyConsignmentsApi = {
                     invoice_value: i.invoiceValue,
                     eway_bill_number: i.ewayBillNumber,
                     packages: i.packages,
+                    // #138: sent only when recorded, so a save works the same against a database
+                    // that does not know the key yet.
+                    ...(i.ewayValidUntil ? { eway_valid_until: i.ewayValidUntil } : {}),
                 })),
                 p_expected_revision: input.expectedRevision,
             },

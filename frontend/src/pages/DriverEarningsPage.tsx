@@ -6,6 +6,8 @@ import { formatCurrency } from '../utils/formatters'
 import { formatFreight, freightAmount, shipmentFreight } from '../lib/freight'
 import { downloadCsv, downloadJson, downloadXlsx, type ExportColumn } from '../utils/dataExport'
 import toast from 'react-hot-toast'
+import { useDriverText } from '../hooks/useDriverText'
+import { driverTextNow } from '../lib/i18n'
 import { logger } from '../utils/logger'
 import { driverPayrollApi, type DriverPayLine } from '../services/driverPayrollApi'
 import { formatPaise } from '../lib/rupees'
@@ -50,9 +52,10 @@ function formatPeriodDate(value: string): string {
 
 export default function DriverEarningsPage() {
   useEffect(() => {
-    document.title = 'Driver Earnings - TruckOpti'
+    document.title = driverTextNow('earn.pageTitle')
   }, [])
   const { user, isLoading: authLoading } = useAuthStore()
+  const t = useDriverText()
   const [driverId, setDriverId] = useState<string | null>(null)
   // What may be withdrawn now, from the server (driver_withdrawable, OPS-10). The database refuses more.
   const [availableBalance, setAvailableBalance] = useState<number>(0)
@@ -126,7 +129,7 @@ export default function DriverEarningsPage() {
       setPayoutPending(snapshot.pending)
     } catch (error) {
       logger.error('[DriverEarnings] balance:', error)
-      toast.error('Failed to load balance')
+      toast.error(driverTextNow('earn.toastBalanceFailed'))
     }
   }, [])
 
@@ -157,7 +160,7 @@ export default function DriverEarningsPage() {
       }))
     } catch (_error) {
       if (!isLatest()) return
-      toast.error('Failed to load earnings')
+      toast.error(driverTextNow('earn.toastEarningsFailed'))
       setJobsError(true)
     }
     if (isLatest()) setLoading(false)
@@ -180,24 +183,24 @@ export default function DriverEarningsPage() {
 
   const handleWithdrawRequest = async () => {
     if (!driverId) {
-      toast.error('Driver account not found')
+      toast.error(driverTextNow('earn.toastNoDriver'))
       return
     }
 
     const amount = parseFloat(withdrawAmount)
     if (isNaN(amount) || amount <= 0) {
-      toast.error('Please enter a valid amount')
+      toast.error(driverTextNow('earn.toastBadAmount'))
       return
     }
     const available = availableBalance
     if (amount > available) {
-      toast.error('Amount exceeds available balance')
+      toast.error(driverTextNow('earn.toastTooMuch'))
       return
     }
     setWithdrawLoading(true)
     try {
       await driverEarningsApi.requestPayout(driverId, amount)
-      toast.success('Withdrawal request submitted!')
+      toast.success(driverTextNow('earn.toastSubmitted'))
       setShowWithdrawModal(false)
       setWithdrawAmount('')
       await Promise.all([
@@ -205,7 +208,7 @@ export default function DriverEarningsPage() {
         fetchJobs(driverId),
       ])
     } catch (err) {
-      toast.error(toUserFacingErrorMessage(err, 'Failed to submit request'))
+      toast.error(toUserFacingErrorMessage(err, driverTextNow('earn.toastSubmitFailed')))
     } finally {
       setWithdrawLoading(false)
     }
@@ -232,7 +235,7 @@ export default function DriverEarningsPage() {
 
   const handleExport = async (format: 'csv' | 'json' | 'xlsx') => {
     if (tripRows.length === 0) {
-      toast.error('No trip earnings available to export')
+      toast.error(driverTextNow('earn.toastNoExport'))
       return
     }
 
@@ -250,7 +253,7 @@ export default function DriverEarningsPage() {
       toast.success(`${format.toUpperCase()} export ready`)
     } catch (error) {
       logger.error('[DriverEarnings] export failed:', error)
-      toast.error('Failed to export trip earnings')
+      toast.error(driverTextNow('earn.toastExportFailed'))
     }
   }
 
@@ -271,8 +274,8 @@ export default function DriverEarningsPage() {
           <Wallet size={18} className="text-green-600 dark:text-green-400" />
         </div>
         <div>
-          <h1 className="font-bold text-slate-800 dark:text-slate-100">Earnings</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Delivered trips, withdrawals and pay statements</p>
+          <h1 className="font-bold text-slate-800 dark:text-slate-100">{t('earn.title')}</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{t('earn.subtitle')}</p>
         </div>
       </div>
 
@@ -287,7 +290,7 @@ export default function DriverEarningsPage() {
               className={`flex-1 min-h-[44px] py-2 rounded-lg text-sm font-medium transition-colors capitalize ${period === p ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm' : 'text-slate-700 dark:text-slate-400'
                 }`}
             >
-              {p === 'week' ? 'This Week' : p === 'month' ? 'This Month' : 'All Time'}
+              {p === 'week' ? t('earn.week') : p === 'month' ? t('earn.month') : t('earn.all')}
             </button>
           ))}
         </div>
@@ -295,13 +298,13 @@ export default function DriverEarningsPage() {
         {loading ? (
           <div role="status" className="flex justify-center py-10">
             <RefreshCw size={24} className="animate-spin text-blue-600" aria-hidden="true" />
-            <span className="sr-only">Loading earnings</span>
+            <span className="sr-only">{t('earn.loading')}</span>
           </div>
         ) : profileError ? (
           <div role="alert" className="bg-white dark:bg-slate-800 rounded-2xl p-8 text-center shadow-sm">
             <AlertTriangle size={36} className="text-amber-400 mx-auto mb-2" aria-hidden="true" />
-            <p className="text-slate-700 dark:text-slate-200 text-sm font-medium">Could not load your earnings</p>
-            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">Check your internet connection and try again.</p>
+            <p className="text-slate-700 dark:text-slate-200 text-sm font-medium">{t('earn.loadFailed')}</p>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">{t('earn.checkConnection')}</p>
             <button type="button" onClick={retryLoad} className="mt-4 min-h-[44px] px-6 rounded-xl bg-blue-600 text-white text-sm font-semibold">
               Retry
             </button>
@@ -309,8 +312,8 @@ export default function DriverEarningsPage() {
         ) : signedOut ? (
           <div role="status" className="bg-white dark:bg-slate-800 rounded-2xl p-8 text-center shadow-sm">
             <Wallet size={36} className="text-slate-300 dark:text-slate-600 mx-auto mb-2" aria-hidden="true" />
-            <p className="text-slate-700 dark:text-slate-200 text-sm font-medium">Sign in to see your earnings</p>
-            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">Your delivered trips and withdrawals show here after you sign in.</p>
+            <p className="text-slate-700 dark:text-slate-200 text-sm font-medium">{t('earn.signInTitle')}</p>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">{t('earn.signInBody')}</p>
             {/* Plain link: this page is also mounted outside a router. */}
             <a href="/login" className="mt-4 inline-flex min-h-[44px] items-center px-6 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">
               Sign in
@@ -319,14 +322,14 @@ export default function DriverEarningsPage() {
         ) : noProfile ? (
           <div role="status" className="bg-white dark:bg-slate-800 rounded-2xl p-8 text-center shadow-sm">
             <Wallet size={36} className="text-slate-300 dark:text-slate-600 mx-auto mb-2" aria-hidden="true" />
-            <p className="text-slate-700 dark:text-slate-200 text-sm font-medium">No driver profile yet</p>
-            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">Your earnings will appear here once your driver profile is set up.</p>
+            <p className="text-slate-700 dark:text-slate-200 text-sm font-medium">{t('earn.noProfileTitle')}</p>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">{t('earn.noProfileBody')}</p>
           </div>
         ) : (
           <>
             {jobsError && (
               <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-800/40 dark:bg-amber-900/20">
-                <p className="text-sm text-amber-800 dark:text-amber-300">Could not load your trips. The list below may be incomplete.</p>
+                <p className="text-sm text-amber-800 dark:text-amber-300">{t('earn.tripsPartial')}</p>
                 <button type="button" onClick={retryLoad} className="min-h-[44px] flex-shrink-0 px-4 rounded-xl bg-amber-600 text-white text-sm font-semibold">
                   Retry
                 </button>
@@ -338,22 +341,22 @@ export default function DriverEarningsPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-green-100 text-sm font-medium">
-                    {withdrawBasis === 'payroll' ? 'Available to withdraw' : 'Available to withdraw (estimate)'}
+                    {withdrawBasis === 'payroll' ? t('earn.availablePayroll') : t('earn.availableEstimate')}
                   </p>
                   <p className="text-3xl font-bold text-white mt-1">{formatCurrency(availableBalance)}</p>
                   <p className="text-green-100 text-xs mt-1">
                     {withdrawBasis === 'payroll'
-                      ? 'From your closed pay periods, less payouts already asked for or paid.'
-                      : 'Based on customer quotes for your delivered trips. Your agency sets your actual pay.'}
+                      ? t('earn.basisPayroll')
+                      : t('earn.basisEstimate')}
                   </p>
                   {payoutPending > 0 && (
                     <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-400/20 rounded-lg">
-                      <span className="text-amber-100 text-xs font-medium">{'Pending'}: {formatCurrency(payoutPending)}</span>
+                      <span className="text-amber-100 text-xs font-medium">{t('earn.pending')}: {formatCurrency(payoutPending)}</span>
                     </div>
                   )}
                   {payoutApproved > 0 && (
                     <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-400/20 rounded-lg md:ml-2">
-                      <span className="text-blue-100 text-xs font-medium">{'Approved'}: {formatCurrency(payoutApproved)}</span>
+                      <span className="text-blue-100 text-xs font-medium">{t('earn.approved')}: {formatCurrency(payoutApproved)}</span>
                     </div>
                   )}
                 </div>
@@ -362,7 +365,7 @@ export default function DriverEarningsPage() {
                   disabled={availableBalance <= 0}
                   className="min-h-[44px] px-5 py-2.5 bg-white text-green-600 font-bold rounded-xl disabled:opacity-50 disabled:cursor-not-allowed hover:bg-green-50 transition-colors"
                 >
-                  {'Withdraw'}
+                  {t('earn.withdraw')}
                 </button>
               </div>
             </div>
@@ -372,39 +375,39 @@ export default function DriverEarningsPage() {
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
                 <Wallet size={20} className="text-green-500 mb-2" />
                 <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{formatCurrency(totalEarnings)}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{'Customer quote total'}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('earn.quoteTotal')}</p>
               </div>
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
                 <CheckCircle2 size={20} className="text-blue-500 mb-2" />
                 <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{jobs.length}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Trips Completed</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('earn.tripsCompleted')}</p>
               </div>
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
                 <TrendingUp size={20} className="text-purple-500 mb-2" />
                 <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{formatCurrency(payoutPending + payoutApproved)}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Withdrawals in review</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('earn.withdrawalsInReview')}</p>
               </div>
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
                 <Calendar size={20} className="text-amber-500 mb-2" />
                 <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{formatCurrency(payoutPaid)}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Withdrawals paid</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('earn.withdrawalsPaid')}</p>
               </div>
             </div>
 
             {/* My pay: closed payroll lines from the agency (accounting statement) */}
             <section aria-labelledby="my-pay-heading" className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-                <h2 id="my-pay-heading" className="font-semibold text-slate-700 dark:text-slate-300 text-sm">My pay</h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400">Statements for closed pay periods, set by your agency</p>
+                <h2 id="my-pay-heading" className="font-semibold text-slate-700 dark:text-slate-300 text-sm">{t('earn.myPay')}</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">{t('earn.myPayHint')}</p>
               </div>
               {payState === 'loading' ? (
                 <div role="status" className="flex justify-center py-6">
                   <RefreshCw size={20} className="animate-spin text-blue-600" aria-hidden="true" />
-                  <span className="sr-only">Loading pay statements</span>
+                  <span className="sr-only">{t('earn.loadingPay')}</span>
                 </div>
               ) : payState === 'error' ? (
                 <div role="alert" className="px-4 py-6 text-center">
-                  <p className="text-sm text-slate-600 dark:text-slate-300">Could not load your pay statements.</p>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">{t('earn.payFailed')}</p>
                   <button type="button" onClick={() => void loadPayLines()} className="mt-3 min-h-[44px] px-5 rounded-xl bg-blue-600 text-white text-sm font-semibold">
                     Retry
                   </button>
@@ -429,12 +432,12 @@ export default function DriverEarningsPage() {
                         </p>
                       </div>
                       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        <dt>Base pay</dt><dd className="text-right">{formatPaise(line.basePaise)}</dd>
-                        <dt>Trip pay</dt><dd className="text-right">{formatPaise(line.tripsPaise)}</dd>
-                        <dt>Advances</dt><dd className="text-right">{formatDeduction(line.advancesPaise)}</dd>
-                        <dt>Deductions</dt><dd className="text-right">{formatDeduction(line.deductionsPaise)}</dd>
-                        {line.carriedInPaise > 0 && (<><dt>Carried in</dt><dd className="text-right">{formatPaise(line.carriedInPaise)}</dd></>)}
-                        {line.shortfallPaise > 0 && (<><dt>Carried forward</dt><dd className="text-right">{formatPaise(line.shortfallPaise)}</dd></>)}
+                        <dt>{t('earn.basePay')}</dt><dd className="text-right">{formatPaise(line.basePaise)}</dd>
+                        <dt>{t('earn.tripPay')}</dt><dd className="text-right">{formatPaise(line.tripsPaise)}</dd>
+                        <dt>{t('earn.advances')}</dt><dd className="text-right">{formatDeduction(line.advancesPaise)}</dd>
+                        <dt>{t('earn.deductions')}</dt><dd className="text-right">{formatDeduction(line.deductionsPaise)}</dd>
+                        {line.carriedInPaise > 0 && (<><dt>{t('earn.carriedIn')}</dt><dd className="text-right">{formatPaise(line.carriedInPaise)}</dd></>)}
+                        {line.shortfallPaise > 0 && (<><dt>{t('earn.carriedForward')}</dt><dd className="text-right">{formatPaise(line.shortfallPaise)}</dd></>)}
                       </dl>
                     </li>
                   ))}
@@ -446,8 +449,8 @@ export default function DriverEarningsPage() {
             <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
-                  <h3 className="font-semibold text-slate-700 dark:text-slate-300 text-sm">Delivered trips (customer quote)</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Filtered by the currently selected period</p>
+                  <h3 className="font-semibold text-slate-700 dark:text-slate-300 text-sm">{t('earn.deliveredTrips')}</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{t('earn.filteredByPeriod')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {(['csv', 'xlsx', 'json'] as const).map((format) => (
@@ -485,7 +488,7 @@ export default function DriverEarningsPage() {
             {dailySummary.length > 0 ? (
               <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-                  <h3 className="font-semibold text-slate-700 dark:text-slate-300 text-sm">Daily Summary</h3>
+                  <h3 className="font-semibold text-slate-700 dark:text-slate-300 text-sm">{t('earn.dailySummary')}</h3>
                 </div>
                 <div className="divide-y divide-slate-50 dark:divide-slate-700/40">
                   {dailySummary.map(day => (
@@ -502,7 +505,7 @@ export default function DriverEarningsPage() {
             ) : (
               <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 text-center shadow-sm">
                 <Wallet size={36} className="text-slate-200 dark:text-slate-700 mx-auto mb-2" />
-                <p className="text-slate-500 dark:text-slate-400 text-sm">{'No trips in this period'}</p>
+                <p className="text-slate-500 dark:text-slate-400 text-sm">{t('earn.noTrips')}</p>
               </div>
             )}
           </>
@@ -515,16 +518,16 @@ export default function DriverEarningsPage() {
           <div role="dialog" aria-modal="true" aria-labelledby="withdraw-dialog-title" className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-sm p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 id="withdraw-dialog-title" className="text-lg font-bold text-slate-800 dark:text-white">
-                {'Request Withdrawal'}
+                {t('earn.requestWithdrawal')}
               </h3>
-              <button aria-label="Close withdrawal dialog" onClick={() => setShowWithdrawModal(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+              <button aria-label={t('earn.closeDialog')} onClick={() => setShowWithdrawModal(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                 <X size={20} className="text-slate-500" />
               </button>
             </div>
             <div className="space-y-4">
               <div>
                 <label htmlFor="withdraw-amount" className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  {'Amount (₹)'}
+                  {t('earn.amount')}
                 </label>
                 <div className="relative">
                   <IndianRupee size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -539,13 +542,13 @@ export default function DriverEarningsPage() {
                   />
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  {'Available:'} {formatCurrency(availableBalance)}
+                  {t('earn.available')} {formatCurrency(availableBalance)}
                 </p>
               </div>
               <div className="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-3 flex items-start gap-2">
                 <AlertCircle size={16} className="text-amber-600 mt-0.5 flex-shrink-0" />
                 <p className="text-xs text-amber-700 dark:text-amber-400">
-                  {'Withdrawal requests are reviewed manually and usually settle within 1 to 2 business days.'}
+                  {t('earn.reviewNote')}
                 </p>
               </div>
               <button
@@ -553,7 +556,7 @@ export default function DriverEarningsPage() {
                 disabled={withdrawLoading || !withdrawAmount}
                 className="w-full py-3 bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-bold rounded-xl transition-colors"
               >
-                {withdrawLoading ? ('Submitting...') : ('Submit Request')}
+                {withdrawLoading ? (t('earn.submitting')) : (t('earn.submit'))}
               </button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+    autoFuelTotal,
     formatRupees,
     parseFuelForm,
     parseTyreAddForm,
@@ -183,5 +184,20 @@ describe('formatRupees', () => {
     it('groups digits the Indian way with two decimals', () => {
         expect(formatRupees(123456.5)).toBe('₹1,23,456.50')
         expect(formatRupees(0)).toBe('₹0.00')
+    })
+})
+
+describe('autoFuelTotal (#132)', () => {
+    it('multiplies and rounds to paise', () => {
+        expect(autoFuelTotal('30', '101.5')).toBe('3045.00')
+        expect(autoFuelTotal('33.5', '94.27')).toBe('3158.05')
+        expect(autoFuelTotal('1,000', '90')).toBe('90000.00')
+    })
+    it('is empty when a value is missing or not a positive number', () => {
+        expect(autoFuelTotal('', '90')).toBe('')
+        expect(autoFuelTotal('30', ' ')).toBe('')
+        expect(autoFuelTotal('abc', '90')).toBe('')
+        expect(autoFuelTotal('0', '90')).toBe('')
+        expect(autoFuelTotal('-5', '90')).toBe('')
     })
 })

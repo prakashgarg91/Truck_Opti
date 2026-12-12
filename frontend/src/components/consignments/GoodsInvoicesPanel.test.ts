@@ -226,3 +226,61 @@ describe('GoodsInvoicesPanel', () => {
         expect(input(0, 'invoiceNumber')).toBeNull()
     })
 })
+
+describe('GoodsInvoicesPanel e-way bill validity (#138)', () => {
+    const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString()
+
+    it('warns on the road when an e-way bill expires within 12 hours, with the Part B reminder', async () => {
+        await mount({ invoices: [{ ...INV, ewayValidUntil: inHours(5) }] })
+        const warning = container!.querySelector('[data-testid="eway-expiry-warning-c-1"]')
+        expect(warning?.getAttribute('role')).toBe('alert')
+        expect(warning?.textContent).toContain('E-way bill 1234 5678 9012 expires on')
+        expect(container!.querySelector('[data-testid="eway-part-b-hint-c-1"]')?.textContent).toContain('Part B')
+        expect(container!.querySelector('[data-testid="eway-valid-until-123456789012"]')?.textContent).toContain('valid until')
+    })
+
+    it('says expired when the time has passed on the road', async () => {
+        await mount({ invoices: [{ ...INV, ewayValidUntil: inHours(-1) }] })
+        expect(container!.querySelector('[data-testid="eway-expiry-warning-c-1"]')?.textContent).toContain('expired on')
+        expect(container!.querySelector('[data-testid="eway-valid-until-123456789012"]')?.className).toContain('text-red-800')
+    })
+
+    it('shows the validity but no warning before pickup or when it is far off', async () => {
+        await mount({ status: 'created', invoices: [{ ...INV, ewayValidUntil: inHours(2) }] })
+        expect(container!.querySelector('[data-testid="eway-expiry-warning-c-1"]')).toBeNull()
+        expect(container!.querySelector('[data-testid="eway-part-b-hint-c-1"]')).toBeNull()
+        expect(text()).toContain('valid until')
+        await rerender({ status: 'in_transit', invoices: [{ ...INV, ewayValidUntil: inHours(30) }] })
+        expect(container!.querySelector('[data-testid="eway-expiry-warning-c-1"]')).toBeNull()
+    })
+
+    it('saves the valid-until typed in India time', async () => {
+        h.setGoodsInvoices.mockResolvedValue({ ok: true, revision: 3, invoices: [INV] })
+        await mount()
+        await click(button(/Add invoices for/)!)
+        await type(input(0, 'invoiceNumber'), 'INV-1')
+        await type(input(0, 'invoiceDate'), '2026-11-30')
+        await type(input(0, 'invoiceValue'), '62,500.50')
+        await type(input(0, 'packages'), '12')
+        await type(input(0, 'ewayBillNumber'), '1234 5678 9012')
+        expect(input(0, 'ewayValidUntil').type).toBe('datetime-local')
+        await type(input(0, 'ewayValidUntil'), '2026-12-13T23:59')
+        await click(button(/^Save invoices/)!)
+        expect(h.setGoodsInvoices).toHaveBeenCalledWith({
+            consignmentId: 'c-1',
+            invoices: [{ ...INV, ewayValidUntil: '2026-12-13T23:59:00+05:30' }],
+            expectedRevision: 7,
+        })
+    })
+
+    it('refuses a valid-until without an e-way bill number and focuses it', async () => {
+        await mount()
+        await click(button(/Add invoices for/)!)
+        await type(input(0, 'invoiceNumber'), 'INV-1')
+        await type(input(0, 'invoiceValue'), '100')
+        await type(input(0, 'ewayValidUntil'), '2026-12-13T23:59')
+        await click(button(/^Save invoices/)!)
+        expect(h.setGoodsInvoices).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(input(0, 'ewayValidUntil'))
+    })
+})

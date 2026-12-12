@@ -643,3 +643,30 @@ describe('AgencyConsignmentsPage accessibility', () => {
         expect(q('[data-testid="consignment-c-1"] [role="alert"]')?.textContent).toContain('does not allow')
     })
 })
+
+describe('AgencyConsignmentsPage e-way bill expiry (#138)', () => {
+    it('lists LRs on the road whose e-way bill expires within 12 hours, above the list', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'in_transit'), consignment('c-2', 'o-2', 'delivered')])
+        const soon = new Date(Date.now() + 2 * 3_600_000).toISOString()
+        const inv = { invoiceNumber: 'INV-1', invoiceDate: null, invoiceValue: 500, ewayBillNumber: '123456789012', packages: null, ewayValidUntil: soon }
+        h.listGoodsInvoices.mockResolvedValue({
+            revisions: new Map([['c-1', 1], ['c-2', 1]]),
+            invoices: new Map([['c-1', [inv]], ['c-2', [{ ...inv, invoiceNumber: 'INV-2' }]]]),
+        })
+        await mountPage()
+        const box = q('[data-testid="eway-expiry-alerts"]')
+        expect(box?.textContent).toContain('AGY/2026-27/000001')
+        expect(box?.textContent).toContain('expires on')
+        expect(box?.textContent).not.toContain('000002')
+    })
+})
+
+describe('AgencyConsignmentsPage detention (#136)', () => {
+    it('shows a collapsed waiting time and detention section on each LR', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'in_transit')])
+        await mountPage()
+        const toggle = q('[data-testid="detention-toggle-c-1"]')
+        expect(toggle?.textContent).toContain('Waiting time and detention')
+        expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    })
+})

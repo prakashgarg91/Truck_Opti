@@ -16,6 +16,8 @@ import { useVehicleTypes, vehicleTypeLabel } from '../lib/vehicleLabels'
 import { payloadPrefill, validatePayloadKg } from '../lib/fleetPayload'
 import { normaliseRcNumber, rcNumberProblem } from '../lib/rcNumber'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
+import { useLatestOdometers } from '../hooks/useServiceDue'
+import { describeServiceDue, indiaToday, serviceDue, serviceFormFrom, validateServiceForm, type ServiceForm } from '../lib/serviceSchedule'
 
 type FleetStatusFilter = 'all' | 'available' | 'on_trip' | 'maintenance'
 
@@ -115,6 +117,13 @@ export default function AgencyFleetPage() {
   const [editPayloadError, setEditPayloadError] = useState<string | null>(null)
   const [savingPayloadId, setSavingPayloadId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
+  // #137: service schedule editor and the latest odometer per truck (from fuel fills).
+  const odometers = useLatestOdometers()
+  const today = indiaToday()
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
+  const [serviceForm, setServiceForm] = useState<ServiceForm>({ intervalKm: '', intervalMonths: '', lastServiceOn: '', lastServiceKm: '' })
+  const [serviceError, setServiceError] = useState<string | null>(null)
+  const [savingServiceId, setSavingServiceId] = useState<string | null>(null)
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -229,6 +238,49 @@ export default function AgencyFleetPage() {
       }
     } finally {
       setSavingPayloadId(null)
+    }
+  }
+
+  const openServiceEditor = (truck: FleetVehicle) => {
+    setEditingServiceId(truck.id)
+    setServiceForm(serviceFormFrom(truck))
+    setServiceError(null)
+  }
+
+  const closeServiceEditor = () => {
+    setEditingServiceId(null)
+    setServiceError(null)
+  }
+
+  const handleSaveService = async (truck: FleetVehicle) => {
+    const checked = validateServiceForm(serviceForm, today)
+    if (!checked.ok) {
+      setServiceError(checked.message)
+      return
+    }
+    setServiceError(null)
+    setSavingServiceId(truck.id)
+    try {
+      const result = await agencyFleetApi.setService(truck.id, truck.version, checked.value)
+      if (result.ok) {
+        toast.success(`Service schedule of ${truck.rc_number} saved`)
+        closeServiceEditor()
+      }
+      // Single refetch in every outcome; a version conflict shows ONE message with the refreshed row.
+      await fetchData()
+      if (!result.ok && result.error === 'version_conflict') {
+        closeServiceEditor()
+        toast.error('This vehicle was updated elsewhere. Showing the latest version.')
+      }
+    } catch (e) {
+      logger.error('[AgencyFleetPage] handleSaveService failed:', e)
+      if (isAgencyDenial(e)) {
+        setDenied(toUserFacingErrorMessage(e, 'Your agency account cannot manage the fleet yet.'))
+      } else {
+        setServiceError(toUserFacingErrorMessage(e, 'Failed to save the service schedule'))
+      }
+    } finally {
+      setSavingServiceId(null)
     }
   }
 
@@ -498,6 +550,7 @@ export default function AgencyFleetPage() {
         const insuranceStatus = expiryStatus(truck.insurance_expiry)
         const fitnessStatus = expiryStatus(truck.fitness_expiry)
         const hasAlert = insuranceStatus !== 'ok' || fitnessStatus !== 'ok' || expiryStatus(truck.permit_expiry) !== 'ok' || expiryStatus(truck.puc_expiry) !== 'ok'
+        const due = serviceDue(truck, odometers.get(truck.id) ?? null, today)
 
         return (
           <div key={truck.id} role="listitem" className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm" data-testid="fleet-vehicle-card">
@@ -613,7 +666,84 @@ export default function AgencyFleetPage() {
               </div>
             )}
 
+            {due && (
+              <p
+                data-testid={`fleet-service-due-${truck.id}`}
+                className={`mt-2 flex items-start gap-1.5 text-xs ${due.level === 'overdue'
+                  ? 'font-semibold text-red-600 dark:text-red-400'
+                  : due.level === 'soon'
+                    ? 'font-medium text-amber-700 dark:text-amber-400'
+                    : 'text-slate-600 dark:text-slate-400'
+                  }`}
+              >
+                <Wrench size={12} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                <span>{describeServiceDue(due)}</span>
+              </p>
+            )}
+
+            {editingServiceId === truck.id && (
+              <fieldset className="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40 space-y-2" data-testid={`fleet-service-editor-${truck.id}`}>
+                <legend className="text-xs font-semibold text-slate-500 dark:text-slate-400">Service schedule of {truck.rc_number}</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ['intervalKm', 'Every (km)', 'numeric', 'text'],
+                    ['intervalMonths', 'Or every (months)', 'numeric', 'text'],
+                    ['lastServiceOn', 'Last service date', undefined, 'date'],
+                    ['lastServiceKm', 'Odometer at last service (km)', 'numeric', 'text'],
+                  ] as const).map(([key, label, mode, type]) => (
+                    <div key={key}>
+                      <label className="block text-xs text-slate-600 dark:text-slate-300" htmlFor={`fleet-service-${truck.id}-${key}`}>{label}</label>
+                      <input
+                        id={`fleet-service-${truck.id}-${key}`}
+                        type={type}
+                        inputMode={mode}
+                        max={type === 'date' ? today : undefined}
+                        value={serviceForm[key]}
+                        aria-describedby={serviceError ? `fleet-service-${truck.id}-error` : undefined}
+                        onChange={e => { const v = e.target.value; setServiceForm(f => ({ ...f, [key]: v })); setServiceError(null) }}
+                        className={`w-full min-h-[44px] border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 ${FOCUS_RING}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Fill km, months or both. Km are counted from the odometer of your latest fuel fill. Leave all blank to remove the schedule.
+                </p>
+                {serviceError && (
+                  <p id={`fleet-service-${truck.id}-error`} role="alert" className="text-xs text-red-600 dark:text-red-400">{serviceError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={closeServiceEditor}
+                    className={`flex-1 min-h-[44px] py-2 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-semibold ${FOCUS_RING}`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingServiceId === truck.id}
+                    onClick={() => handleSaveService(truck)}
+                    className={`flex-1 min-h-[44px] py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold disabled:opacity-60 ${FOCUS_RING}`}
+                  >
+                    {savingServiceId === truck.id ? 'Saving...' : 'Save schedule'}
+                  </button>
+                </div>
+              </fieldset>
+            )}
+
             <div className="flex flex-wrap gap-2 mt-3">
+              {canEditPayload && editingServiceId !== truck.id && (
+                <button
+                  type="button"
+                  onClick={() => openServiceEditor(truck)}
+                  aria-label={`Service schedule of ${truck.rc_number}`}
+                  className={`flex-1 flex items-center justify-center gap-1.5 min-h-[44px] py-2 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-medium ${FOCUS_RING}`}
+                >
+                  <Wrench size={12} aria-hidden="true" />
+                  Service schedule
+                </button>
+              )}
               {canEditPayload && editingPayloadId !== truck.id && (
                 <button
                   type="button"

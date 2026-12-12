@@ -315,7 +315,7 @@ export function parseTyreEventForm(input: TyreEventInput, today: string): ParseR
   const retread = event === 'retread'
   if (!retread && !input.truckId) errors.truckId = 'Choose a truck.'
   const position = input.position.trim()
-  if ((event === 'fit' || event === 'rotate') && position === '') errors.position = 'Enter the position, for example FL or RR2.'
+  if ((event === 'fit' || event === 'rotate') && position === '') errors.position = 'Choose the tyre position.'
   else if (position.length > 20) errors.position = 'Keep the position within 20 characters.'
   const odoText = input.odometerKm.trim().replace(/,/g, '')
   let odometer: number | null = null
@@ -347,4 +347,16 @@ export function parseTyreEventForm(input: TyreEventInput, today: string): ParseR
 /** Rupees with Indian digit grouping and two decimals, for example 1,23,456.50. */
 export function formatRupees(amount: number): string {
   return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+/**
+ * #132: litres x price per litre, rounded to paise, as the text the Total box
+ * shows. Empty when either value is missing or not a positive number.
+ */
+export function autoFuelTotal(litres: string, pricePerLitre: string): string {
+  const l = Number(litres.trim().replace(/,/g, ''))
+  const p = Number(pricePerLitre.trim().replace(/,/g, ''))
+  if (!litres.trim() || !pricePerLitre.trim() || !Number.isFinite(l) || !Number.isFinite(p) || l <= 0 || p <= 0) return ''
+  // toPrecision trims float noise (33.5 x 94.27 = 3158.0449999...) before rounding half up.
+  return (Math.round(Number((l * p).toPrecision(12)) * 100) / 100).toFixed(2)
 }

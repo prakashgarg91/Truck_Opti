@@ -273,11 +273,13 @@ describe('AgencyJobsPage', () => {
         expect(buttons(/^(Accept|Decline|Assign Driver|Track Live|Confirm Delivery)$/)).toHaveLength(0)
     })
 
-    it('list failure shows one toast and a calm error state with a 44px Retry, not the empty board', async () => {
+    it('list failure shows one calm error state with a 44px Retry, no toast, no job count (#131)', async () => {
         h.list.mockRejectedValueOnce(new Error('edge function down'))
         await mountPage()
-        expect(h.toastError).toHaveBeenCalledTimes(1)
-        expect(h.toastError).toHaveBeenCalledWith('Failed to load jobs')
+        expect(h.toastError).not.toHaveBeenCalled()
+        expect(q('[data-testid="jobs-count"]')?.textContent?.trim()).toBe('Jobs could not be loaded')
+        expect(text()).not.toMatch(/\d+ jobs? shown/)
+        expect(buttons(/\(\d+\)/)).toHaveLength(0)
         expect(q('h1')).not.toBeNull()
         expect(q('[data-testid="jobs-error"]')).not.toBeNull()
         expect(text()).toContain("We couldn't load your jobs.")
@@ -298,7 +300,7 @@ describe('AgencyJobsPage', () => {
         })
         expect(h.list).toHaveBeenCalledTimes(2)
         expect(q('[data-testid="jobs-error"]')).toBeNull()
-        expect(text()).toContain('1 jobs shown')
+        expect(text()).toContain('1 job shown')
     })
 
     it('authorizations failure renders the role=alert retry copy while jobs still load', async () => {

@@ -8,6 +8,8 @@ import { classifyTrucks, summarise, type FleetAvailabilityState } from '../lib/f
 import { busyTruckIds } from '../lib/truckSelection/busyTrucks'
 import { vehicleTypeLabel } from '../lib/vehicleLabels'
 import { useTruckCatalog } from '../lib/truckCatalog'
+import { useServiceDueByTruck } from '../hooks/useServiceDue'
+import { describeServiceDue } from '../lib/serviceSchedule'
 
 // Truck availability board: every truck the assignable-trucks read returns
 // (trucks with an assigned driver), classified point-in-time by the pure
@@ -79,6 +81,8 @@ function formatInstant(iso: string | null): string {
 export default function AgencyAvailabilityPage() {
   // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
   useTruckCatalog()
+  // #137: service due soon / overdue next to the expiring documents (empty if the fleet read fails).
+  const serviceDueByTruck = useServiceDueByTruck()
   useEffect(() => {
     document.title = 'Truck availability - TruckOpti'
   }, [])
@@ -264,7 +268,7 @@ export default function AgencyAvailabilityPage() {
             <h2 id="availability-table-heading" className="text-base font-bold text-slate-900 dark:text-slate-100">By truck</h2>
             <div role="region" tabIndex={0} aria-label="By truck table" className="relative w-full max-w-full overflow-x-auto">
               <table className="min-w-full whitespace-nowrap text-left text-sm">
-                <caption className="sr-only">Every truck with an assigned driver, its state, capacity, next free time and expiring documents</caption>
+                <caption className="sr-only">Every truck with an assigned driver, its state, capacity, next free time, expiring documents and service due</caption>
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">
                     <th scope="col" className="py-2 pr-4 font-semibold">Truck</th>
@@ -272,7 +276,8 @@ export default function AgencyAvailabilityPage() {
                     <th scope="col" className="py-2 pr-4 font-semibold">State</th>
                     <th scope="col" className="py-2 pr-4 font-semibold">Capacity</th>
                     <th scope="col" className="py-2 pr-4 font-semibold">Next free</th>
-                    <th scope="col" className="py-2 font-semibold">Expiring documents</th>
+                    <th scope="col" className="py-2 pr-4 font-semibold">Expiring documents</th>
+                    <th scope="col" className="py-2 font-semibold">Service</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -293,10 +298,21 @@ export default function AgencyAvailabilityPage() {
                           {row.capacityKg !== null ? `${row.capacityKg.toLocaleString('en-IN')} kg` : 'Not recorded'}
                         </td>
                         <td className="py-2 pr-4">{formatInstant(row.nextFreeAt)}</td>
-                        <td className="py-2">
+                        <td className="py-2 pr-4">
                           {row.docsExpiringSoon.length > 0
                             ? row.docsExpiringSoon.map((doc) => `${DOC_LABELS[doc.kind] ?? doc.kind} ${doc.expiry}`).join(', ')
                             : '—'}
+                        </td>
+                        <td className="py-2" data-testid={`availability-service-${row.truckId}`}>
+                          {(() => {
+                            const due = serviceDueByTruck.get(row.truckId)
+                            if (!due || due.level === 'ok') return '—'
+                            return (
+                              <span className={due.level === 'overdue' ? 'font-semibold text-red-700 dark:text-red-400' : 'font-medium text-amber-700 dark:text-amber-400'}>
+                                {describeServiceDue(due)}
+                              </span>
+                            )
+                          })()}
                         </td>
                       </tr>
                     )

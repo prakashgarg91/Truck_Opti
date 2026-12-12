@@ -3,7 +3,13 @@ import {
     checkDrafts,
     draftFromInvoice,
     emptyDraft,
+    ewayExpiry,
+    ewayExpiryAlerts,
     formatEwayBill,
+    formatValidUntil,
+    indiaLocalToIso,
+    isoToIndiaLocal,
+    worstEwayExpiry,
     formatInvoiceDate,
     formatRupeesFromPaise,
     goodsValueToPaise,
@@ -124,5 +130,69 @@ describe('formatting', () => {
         expect(formatRupeesFromPaise(1800000)).toBe('₹18,000')
         expect(formatRupeesFromPaise(10000000000)).toBe('₹10,00,00,000')
         expect(formatInvoiceDate('2026-11-30')).toBe('30 Nov 2026')
+    })
+})
+
+describe('e-way bill validity (#138)', () => {
+    const NOW = Date.parse('2026-12-13T10:00:00+05:30')
+    const inv = (until: string | undefined, ewb: string | null = '123456789012') => ({
+        invoiceNumber: `I-${until}`, invoiceDate: null, invoiceValue: 1, ewayBillNumber: ewb, packages: null, ...(until ? { ewayValidUntil: until } : {}),
+    })
+
+    it('turns India time into an ISO instant and back', () => {
+        expect(indiaLocalToIso('2026-12-13T23:59')).toBe('2026-12-13T23:59:00+05:30')
+        expect(indiaLocalToIso('2026-02-30T10:00')).toBeNull()
+        expect(indiaLocalToIso('2026-12-13 23:59')).toBeNull()
+        expect(indiaLocalToIso('2026-12-13T24:00')).toBeNull()
+        expect(isoToIndiaLocal('2026-12-13T18:29:00Z')).toBe('2026-12-13T23:59')
+        expect(isoToIndiaLocal('nope')).toBeNull()
+        expect(formatValidUntil('2026-12-13T18:29:00Z')).toBe('13 Dec 2026, 11:59 PM')
+        expect(formatValidUntil('2026-12-13T06:35:00+05:30')).toBe('13 Dec 2026, 6:35 AM')
+        expect(formatValidUntil('2026-12-13T00:05:00+05:30')).toBe('13 Dec 2026, 12:05 AM')
+    })
+
+    it('says expired, soon (within 12 hours) or ok', () => {
+        expect(ewayExpiry('2026-12-13T09:59:00+05:30', NOW)).toBe('expired')
+        expect(ewayExpiry('2026-12-13T10:00:00+05:30', NOW)).toBe('expired')
+        expect(ewayExpiry('2026-12-13T22:00:00+05:30', NOW)).toBe('soon')
+        expect(ewayExpiry('2026-12-13T22:01:00+05:30', NOW)).toBe('ok')
+        expect(ewayExpiry('bad', NOW)).toBeNull()
+    })
+
+    it('picks the most urgent e-way bill on an LR and ignores ones without a validity', () => {
+        expect(worstEwayExpiry([inv(undefined), inv('2026-12-20T10:00:00+05:30')], NOW)).toBeNull()
+        const soon = worstEwayExpiry([inv('2026-12-13T20:00:00+05:30'), inv('2026-12-13T15:00:00+05:30')], NOW)
+        expect(soon?.level).toBe('soon')
+        expect(soon?.invoice.ewayValidUntil).toBe('2026-12-13T15:00:00+05:30')
+        expect(worstEwayExpiry([inv('2026-12-13T15:00:00+05:30'), inv('2026-12-12T15:00:00+05:30')], NOW)?.level).toBe('expired')
+    })
+
+    it('lists on-road LRs only, expired first', () => {
+        const invoices = new Map([
+            ['a', [inv('2026-12-13T15:00:00+05:30')]],
+            ['b', [inv('2026-12-12T15:00:00+05:30')]],
+            ['c', [inv('2026-12-12T15:00:00+05:30')]],
+        ])
+        const alerts = ewayExpiryAlerts(
+            [
+                { id: 'a', gr_number: 'GR-A', status: 'in_transit' },
+                { id: 'b', gr_number: 'GR-B', status: 'picked_up' },
+                { id: 'c', gr_number: 'GR-C', status: 'delivered' },
+            ],
+            invoices,
+            NOW
+        )
+        expect(alerts.map((a) => [a.grNumber, a.level])).toEqual([['GR-B', 'expired'], ['GR-A', 'soon']])
+    })
+
+    it('checks the typed validity: it needs an e-way bill and a real time', () => {
+        const ok = checkDrafts([draft({ ewayBillNumber: '1234 5678 9012', ewayValidUntil: '2026-12-13T23:59' })], TODAY)
+        expect(ok.ok && ok.invoices[0].ewayValidUntil).toBe('2026-12-13T23:59:00+05:30')
+        for (const d of [draft({ ewayValidUntil: '2026-12-13T23:59' }), draft({ ewayBillNumber: '123456789012', ewayValidUntil: '1999-01-01T10:00' })]) {
+            const r = checkDrafts([d], TODAY)
+            expect(r.ok === false && r.field).toBe('eway_valid_until')
+        }
+        const blank = checkDrafts([draft({ ewayBillNumber: '123456789012' })], TODAY)
+        expect(blank.ok && 'ewayValidUntil' in blank.invoices[0]).toBe(false)
     })
 })

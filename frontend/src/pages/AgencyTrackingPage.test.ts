@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
     listDriverDirectory: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
+    listConsignments: vi.fn(),
+    listGoodsInvoices: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
@@ -39,10 +41,14 @@ vi.mock('../services/agencyTrackingApi', async () => {
 })
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 vi.mock('../services/agencyPortalApi', () => ({ agencyJobsApi: { list: h.jobsList } }))
+vi.mock('../services/agencyConsignmentsApi', () => ({
+    agencyConsignmentsApi: { listConsignments: h.listConsignments, listGoodsInvoices: h.listGoodsInvoices },
+}))
 vi.mock('../services/agencyPayrollApi', () => ({ agencyPayrollApi: { listDriverDirectory: h.listDriverDirectory } }))
 
 import AgencyTrackingPage from './AgencyTrackingPage'
 import { UserFacingError } from '../utils/userFacingError'
+import { MemoryRouter } from 'react-router-dom'
 
 const job = (id: string, status = 'in_transit') => ({ id, status, driver_id: 'd-1', notes: null, created_at: '2026-11-10T00:00:00Z' })
 const liveOk = (lastIso: string | null, open = 0, speed: number | null = 40) => ({
@@ -84,6 +90,8 @@ beforeEach(() => {
     h.listIncidents.mockResolvedValue([])
     h.jobsList.mockResolvedValue([])
     h.listDriverDirectory.mockResolvedValue([])
+    h.listConsignments.mockResolvedValue([])
+    h.listGoodsInvoices.mockResolvedValue({ revisions: new Map(), invoices: new Map() })
 })
 
 afterEach(async () => {
@@ -430,5 +438,48 @@ describe('AgencyTrackingPage accessibility', () => {
         for (const badge of badges) {
             expect((badge.textContent || '').trim().length).toBeGreaterThan(0)
         }
+    })
+})
+
+describe('AgencyTrackingPage e-way bill expiry (#138)', () => {
+    const inv = (validUntil: string) => ({
+        invoiceNumber: 'INV-1', invoiceDate: null, invoiceValue: 1000, ewayBillNumber: '123456789012', packages: null, ewayValidUntil: validUntil,
+    })
+    async function mountWithRouter() {
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        await act(async () => {
+            root!.render(createElement(MemoryRouter, null, createElement(AgencyTrackingPage)))
+            await new Promise((r) => setTimeout(r, 0))
+        })
+    }
+
+    it('warns about an LR on the road whose e-way bill has expired', async () => {
+        h.listConsignments.mockResolvedValue([{ id: 'c-1', gr_number: 'AGY/2026-27/000001', status: 'in_transit' }])
+        h.listGoodsInvoices.mockResolvedValue({
+            revisions: new Map(),
+            invoices: new Map([['c-1', [inv(new Date(Date.now() - 3_600_000).toISOString())]]]),
+        })
+        await mountWithRouter()
+        const box = q('[data-testid="eway-expiry-alerts"]')
+        expect(box?.textContent).toContain('AGY/2026-27/000001')
+        expect(box?.textContent).toContain('expired on')
+    })
+
+    it('shows nothing when no LR on the road needs an extension, or the check fails', async () => {
+        h.listConsignments.mockResolvedValue([{ id: 'c-1', gr_number: 'AGY/2026-27/000001', status: 'delivered' }])
+        h.listGoodsInvoices.mockResolvedValue({
+            revisions: new Map(),
+            invoices: new Map([['c-1', [inv(new Date(Date.now() - 3_600_000).toISOString())]]]),
+        })
+        await mountWithRouter()
+        expect(q('[data-testid="eway-expiry-alerts"]')).toBeNull()
+        await act(async () => root!.unmount())
+        root = null
+        container?.remove()
+        h.listConsignments.mockRejectedValue(new Error('boom'))
+        await mountWithRouter()
+        expect(q('[data-testid="eway-expiry-alerts"]')).toBeNull()
     })
 })

@@ -328,6 +328,54 @@ describe('agencyConsignmentsApi', () => {
             expect(r).toEqual({ ok: true, revision: 3, invoices: [invoice] })
         })
 
+        it('#138: reads valid-until when present and sends it only when recorded', async () => {
+            mockTables({
+                agency_consignments: { data: [{ id: 'c-1', goods_revision: 4 }], error: null },
+                agency_consignment_goods_invoices: {
+                    data: [savedRow({ eway_valid_until: '2026-12-13T18:29:00+00:00' }), savedRow({ position: 2, invoice_number: 'INV-2', eway_bill_number: null, eway_valid_until: null })],
+                    error: null,
+                },
+            })
+            const list = await agencyConsignmentsApi.listGoodsInvoices()
+            expect(list.invoices.get('c-1')?.[0].ewayValidUntil).toBe('2026-12-13T18:29:00+00:00')
+            expect('ewayValidUntil' in (list.invoices.get('c-1')?.[1] ?? {})).toBe(false)
+
+            rpcMock.mockResolvedValue({ data: { ok: true, revision: 5, invoices: [] }, error: null })
+            const base = { invoiceNumber: 'INV-1', invoiceDate: null, invoiceValue: 1, ewayBillNumber: '123456789012', packages: null }
+            await agencyConsignmentsApi.setGoodsInvoices({
+                consignmentId: 'c-1',
+                invoices: [{ ...base, ewayValidUntil: '2026-12-13T23:59:00+05:30' }, { ...base, invoiceNumber: 'INV-2', ewayBillNumber: null }],
+                expectedRevision: 4,
+            })
+            const sent = (rpcMock.mock.calls.at(-1)?.[1] as { p_invoices: Record<string, unknown>[] }).p_invoices
+            expect(sent[0].eway_valid_until).toBe('2026-12-13T23:59:00+05:30')
+            expect('eway_valid_until' in sent[1]).toBe(false)
+        })
+
+        it('#138: still lists invoices from a database without the validity column', async () => {
+            const selects: string[] = []
+            fromMock.mockImplementation((table: string) => {
+                const builder: Record<string, unknown> = {}
+                let cols = ''
+                builder.order = vi.fn(() => builder)
+                builder.range = vi.fn(async () => {
+                    if (table === 'agency_consignments') return { data: [{ id: 'c-1', goods_revision: 1 }], error: null }
+                    if (cols.includes('eway_valid_until')) return { data: null, error: { code: '42703', message: 'column does not exist' } }
+                    return { data: [savedRow()], error: null }
+                })
+                return {
+                    select: vi.fn((c: string) => {
+                        cols = c
+                        selects.push(`${table}:${c}`)
+                        return builder
+                    }),
+                }
+            })
+            const list = await agencyConsignmentsApi.listGoodsInvoices()
+            expect(list.invoices.get('c-1')?.[0].invoiceNumber).toBe('INV-1')
+            expect(selects.filter((x) => x.startsWith('agency_consignment_goods_invoices')).length).toBe(2)
+        })
+
         it.each([
             [{ ok: false, error: 'invalid_invoice', index: 2, field: 'eway_bill_number' }, 'Invoice 2: an e-way bill number has 12 digits.'],
             [{ ok: false, error: 'duplicate_invoice', index: 3, field: 'invoice_number' }, 'Invoice 3: this invoice number is already on this LR.'],

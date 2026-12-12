@@ -125,7 +125,7 @@ describe('AgencyTyresPage', () => {
         await mountPage()
         expect(q('[data-testid="tyre-life-ty-fit"]')?.textContent).toBe('500')
         expect(q('[data-testid="tyre-life-ty-stock"]')?.textContent).toBe('0')
-        expect(text()).toContain('MH12AB1234 · FL')
+        expect(text()).toContain('MH12AB1234 · Front left (FL)')
     })
 
     it('blocks an empty add form with field messages and sends nothing', async () => {
@@ -225,5 +225,87 @@ describe('AgencyTyresPage landmarks (a11y audit items 3 and 6)', () => {
         expect(region!.getAttribute('role')).toBe('region')
         expect(region!.getAttribute('tabindex')).toBe('0')
         expect(q('[role="region"][aria-labelledby="tyre-list-heading"]')).toBeNull()
+    })
+})
+
+// Issue #134: the position is picked on a truck diagram, not typed.
+describe('AgencyTyresPage tyre position picker (#134)', () => {
+    it('fits a stock tyre at a picked position, with the taken position greyed out', async () => {
+        h.recordTyreEvent.mockResolvedValue({ ok: true, replay: false })
+        await mountPage()
+        expect(q('[data-testid="tyre-position-picker"]')).toBeNull()
+        await setValue(q('#tyre-event-tyre'), 'ty-stock')
+        await setValue(q('#tyre-event-event'), 'fit')
+        await setValue(q('#tyre-event-truckId'), 't-1')
+        const taken = q('button[data-code="FL"]') as HTMLButtonElement
+        expect(taken.disabled).toBe(true)
+        expect(taken.getAttribute('aria-label')).toContain('has tyre SN-FIT')
+        await click(q('button[data-code="R1LO"]'))
+        expect(q('button[data-code="R1LO"]')?.getAttribute('aria-checked')).toBe('true')
+        expect(q('[data-testid="tyre-position-selected"]')?.textContent).toBe('Selected: Rear axle 1, left outer')
+        await setValue(q('#tyre-event-odometerKm'), '2000')
+        await setValue(q('#tyre-event-eventOn'), '2026-11-02')
+        await submitForm(0)
+        expect(h.recordTyreEvent).toHaveBeenCalledWith(expect.objectContaining({ tyreId: 'ty-stock', event: 'fit', truckId: 't-1', position: 'R1LO' }))
+    })
+
+    it('asks for a position before a fit is saved and moves focus to the diagram', async () => {
+        await mountPage()
+        await setValue(q('#tyre-event-tyre'), 'ty-stock')
+        await setValue(q('#tyre-event-event'), 'fit')
+        await setValue(q('#tyre-event-truckId'), 't-1')
+        await setValue(q('#tyre-event-odometerKm'), '2000')
+        await setValue(q('#tyre-event-eventOn'), '2026-11-02')
+        await submitForm(0)
+        expect(h.recordTyreEvent).not.toHaveBeenCalled()
+        expect(text()).toContain('Choose the tyre position.')
+        const group = q('#tyre-event-position') as HTMLElement
+        expect(group.getAttribute('role')).toBe('radiogroup')
+        expect(group.getAttribute('aria-invalid')).toBe('true')
+        expect(document.activeElement).toBe(group)
+    })
+
+    it('hides the position for events that do not use one', async () => {
+        await mountPage()
+        await setValue(q('#tyre-event-tyre'), 'ty-fit')
+        await setValue(q('#tyre-event-event'), 'remove')
+        expect(q('[data-testid="tyre-position-picker"]')).toBeNull()
+        await setValue(q('#tyre-event-event'), 'rotate')
+        expect(q('[data-testid="tyre-position-picker"]')).not.toBeNull()
+    })
+
+    it('opens an older typed position in the text box so it is kept', async () => {
+        h.listTyres.mockResolvedValue([{ ...TYRES[0], position: 'RR2' }, TYRES[1]])
+        await mountPage()
+        expect(text()).toContain('MH12AB1234 · RR2')
+        await setValue(q('#tyre-event-tyre'), 'ty-fit')
+        await setValue(q('#tyre-event-event'), 'rotate')
+        const box = q('#tyre-event-position') as HTMLInputElement
+        expect(box.tagName).toBe('INPUT')
+        expect(box.value).toBe('RR2')
+        expect(box.maxLength).toBe(20)
+    })
+})
+
+describe('AgencyTyresPage phone layout (#133)', () => {
+    it('shows one card per tyre below md and keeps the table from md up', async () => {
+        await mountPage()
+        const cards = q('[data-testid="tyre-cards"]') as HTMLElement
+        expect(cards.className).toContain('md:hidden')
+        expect(cards.querySelectorAll('li')).toHaveLength(TYRES.length)
+        expect(cards.textContent).toContain('SN-STOCK')
+        const region = q('[role="region"][aria-label="All tyres table"]') as HTMLElement
+        expect(region.parentElement?.className).toBe('hidden md:block')
+    })
+
+    it('retires a stock tyre from its card with the same confirm step', async () => {
+        h.retireTyre.mockResolvedValue({ ok: true, replay: false, version: 3 })
+        await mountPage()
+        const cards = q('[data-testid="tyre-cards"]') as HTMLElement
+        await click(cards.querySelector('button[aria-label="Retire tyre SN-STOCK"]'))
+        expect(h.retireTyre).not.toHaveBeenCalled()
+        const confirm = Array.from(cards.querySelectorAll('button')).find((b) => /confirm retire/i.test(b.textContent || ''))
+        await click(confirm)
+        expect(h.retireTyre).toHaveBeenCalledWith({ tyreId: 'ty-stock', expectedVersion: 2 })
     })
 })

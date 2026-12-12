@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Check, FileText, MapPin, Pencil, Phone, Plus, RefreshCw, Search, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { logger } from '../utils/logger'
+import DetentionTermsEditor from '../components/clients/DetentionTermsEditor'
 import { toUserFacingErrorMessage } from '../utils/userFacingError'
 import {
   agencyClientsApi,
@@ -775,6 +776,12 @@ export default function AgencyClientsPage() {
                     Allow negotiated price for this customer
                   </label>
                 )}
+                <DetentionTermsEditor
+                  key={selected.id}
+                  agreementId={selected.id}
+                  clientName={selected.client_name}
+                  canEdit={!ended && access.hasScope(['finance'])}
+                />
               </div>
 
               <div role="tablist" aria-label="Client detail sections" className="flex flex-wrap items-center gap-2">

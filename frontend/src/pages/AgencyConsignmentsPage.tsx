@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { EwayExpiryAlertsView } from '../components/consignments/EwayExpiryAlerts'
+import { ewayExpiryAlerts } from '../lib/goodsInvoices'
 import { CheckCircle2, Copy, FileDown, FilePlus2, Link2, Printer, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
@@ -26,6 +28,7 @@ import { downloadGrPdf } from '../lib/grPrint'
 import { checkConsigneeDraft } from '../lib/consignee'
 import ConsigneePanel from '../components/consignments/ConsigneePanel'
 import FreightTermsPanel from '../components/consignments/FreightTermsPanel'
+import DetentionPanel from '../components/consignments/DetentionPanel'
 import PodPhotoPanel from '../components/consignments/PodPhotoPanel'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 import { messagingConsentApi, type MessagingConsentRow } from '../services/messagingConsentApi'
@@ -530,6 +533,9 @@ export default function AgencyConsignmentsPage() {
         </p>
       </div>
 
+      {/* #138: on-road LRs whose e-way bill has expired or expires within 12 hours. */}
+      {goods && <EwayExpiryAlertsView alerts={ewayExpiryAlerts(consignments, goods.invoices)} />}
+
       {limitInfo && <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />}
 
       {error && (
@@ -817,6 +823,15 @@ export default function AgencyConsignmentsPage() {
                     canRecord={canRecordCollection}
                     onSaved={fetchAll}
                   />
+
+                  {canReadConsignee && (
+                    <DetentionPanel
+                      consignmentId={c.id}
+                      grNumber={c.gr_number}
+                      canManage={canManageConsignee}
+                      onSaved={fetchAll}
+                    />
+                  )}
 
                   <PodPhotoPanel consignmentId={c.id} grNumber={c.gr_number} canUse={canUsePodPhotos} />
 

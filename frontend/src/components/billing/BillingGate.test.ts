@@ -13,9 +13,9 @@ const ent = (over: Record<string, unknown> = {}) =>
         ok: true, agency_id: 'a', status: 'active', plan_tier: 'starter', can_write: true, can_dispatch: true, ...over,
     })
 
-function bannerHtml(value: ReturnType<typeof deriveBillingGate>) {
+function bannerHtml(value: ReturnType<typeof deriveBillingGate>, path = '/agency/dashboard') {
     return renderToStaticMarkup(
-        createElement(MemoryRouter, null, createElement(BillingGateContext.Provider, { value }, createElement(AgencyBillingBanner)))
+        createElement(MemoryRouter, { initialEntries: [path] }, createElement(BillingGateContext.Provider, { value }, createElement(AgencyBillingBanner)))
     )
 }
 
@@ -88,6 +88,42 @@ describe('AgencyBillingBanner', () => {
         expect(html).toMatch(/Free trial: \d+ days? left/)
         const due = ent({ status: 'past_due' })
         expect(bannerHtml(deriveBillingGate(due, deriveBillingView(due), false))).toContain('Pay now')
+    })
+})
+
+describe('AgencyBillingBanner on phones (#133)', () => {
+    const trialIn = (days: number) => {
+        const t = ent({ status: 'trial', trial_end: new Date(Date.now() + days * 86_400_000 + 3_600_000).toISOString() })
+        return deriveBillingGate(t, deriveBillingView(t), false)
+    }
+
+    it('shows one short line with a plan link below md, and the full card from md up, early in the trial', () => {
+        const html = bannerHtml(trialIn(10))
+        expect(html).toContain('data-testid="agency-billing-banner-compact"')
+        expect(html).toMatch(/agency-billing-banner-compact"[^>]*class="[^"]*md:hidden/)
+        expect(html).toMatch(/class="hidden md:block" data-testid="agency-billing-banner-full"/)
+        expect(html).toContain('href="/subscription"')
+        expect(html).toContain('Choose a plan')
+    })
+
+    it('shows the full banner on every size in the last 3 days', () => {
+        const html = bannerHtml(trialIn(2))
+        expect(html).not.toContain('agency-billing-banner-compact')
+        expect(html).not.toContain('hidden md:block')
+        expect(html).toMatch(/Free trial: \d+ days? left/)
+    })
+
+    it('shows the full banner on the billing pages', () => {
+        for (const path of ['/agency/billing', '/subscription']) {
+            expect(bannerHtml(trialIn(10), path)).not.toContain('agency-billing-banner-compact')
+        }
+    })
+
+    it('leaves past due, grace and expired as full banners', () => {
+        const due = ent({ status: 'past_due' })
+        for (const g of [deriveBillingGate(due, deriveBillingView(due), false), gateFor('grace'), gateFor('expired')]) {
+            expect(bannerHtml(g)).not.toContain('agency-billing-banner-compact')
+        }
     })
 })
 

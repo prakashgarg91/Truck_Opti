@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
     setNegotiatedPrice: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
+    getDetentionTerms: vi.fn(),
+    setDetentionTerms: vi.fn(),
 }))
 
 vi.mock('react-hot-toast', () => ({ default: { error: h.toastError, success: h.toastSuccess } }))
@@ -42,6 +44,11 @@ vi.mock('../services/agencyOrganizationApi', () => ({
         listNegotiatedPriceClientIds: h.listNegotiatedPriceClientIds,
         setNegotiatedPrice: h.setNegotiatedPrice,
     },
+}))
+
+vi.mock('../services/agencyDetentionApi', () => ({
+    getDetentionTerms: h.getDetentionTerms,
+    setDetentionTerms: h.setDetentionTerms,
 }))
 
 import AgencyClientsPage from './AgencyClientsPage'
@@ -156,6 +163,18 @@ describe('AgencyClientsPage', () => {
         h.listAgreements.mockResolvedValue([ACTIVE, ENDED])
         h.listSites.mockResolvedValue([BILL_SITE, SHIP_SITE])
         h.listContacts.mockResolvedValue([CONTACT])
+        h.getDetentionTerms.mockResolvedValue(null)
+    })
+
+    it('shows the selected client\'s detention terms (#136)', async () => {
+        h.getDetentionTerms.mockResolvedValue({ freeHours: 4, ratePaise: 50000, unit: 'hour' })
+        await mountPage()
+        await selectClient(/Sri Balaji Transport/)
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(h.getDetentionTerms).toHaveBeenCalledWith('ag-1')
+        expect(q('[data-testid="detention-terms-summary"]')?.textContent).toBe('4 free hours, then Rs 500 per hour')
     })
 
     it('negotiated price is off by default and is saved for the chosen customer only', async () => {
