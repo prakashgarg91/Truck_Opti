@@ -286,3 +286,26 @@ describe('AgencyTyresPage tyre position picker (#134)', () => {
         expect(box.maxLength).toBe(20)
     })
 })
+
+describe('AgencyTyresPage phone layout (#133)', () => {
+    it('shows one card per tyre below md and keeps the table from md up', async () => {
+        await mountPage()
+        const cards = q('[data-testid="tyre-cards"]') as HTMLElement
+        expect(cards.className).toContain('md:hidden')
+        expect(cards.querySelectorAll('li')).toHaveLength(TYRES.length)
+        expect(cards.textContent).toContain('SN-STOCK')
+        const region = q('[role="region"][aria-label="All tyres table"]') as HTMLElement
+        expect(region.parentElement?.className).toBe('hidden md:block')
+    })
+
+    it('retires a stock tyre from its card with the same confirm step', async () => {
+        h.retireTyre.mockResolvedValue({ ok: true, replay: false, version: 3 })
+        await mountPage()
+        const cards = q('[data-testid="tyre-cards"]') as HTMLElement
+        await click(cards.querySelector('button[aria-label="Retire tyre SN-STOCK"]'))
+        expect(h.retireTyre).not.toHaveBeenCalled()
+        const confirm = Array.from(cards.querySelectorAll('button')).find((b) => /confirm retire/i.test(b.textContent || ''))
+        await click(confirm)
+        expect(h.retireTyre).toHaveBeenCalledWith({ tyreId: 'ty-stock', expectedVersion: 2 })
+    })
+})

@@ -225,31 +225,57 @@ export default function AgencyFuelPage() {
             Mileage appears after a truck has two fills.
           </p>
         ) : (
-          <div role="region" tabIndex={0} aria-label="Mileage by truck table" className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <caption className="sr-only">Km per litre and fuel cost per km for each truck</caption>
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
-                  <th scope="col" className="py-2 pr-4 font-semibold">Truck</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Fills</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Km per litre</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Fuel cost per km</th>
-                  <th scope="col" className="py-2 font-semibold">Excluded segments</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.map((s) => (
-                  <tr key={s.truckId} className="border-b border-slate-100">
-                    <td className="py-2 pr-4">{truckLabel(s.truckId)}</td>
-                    <td className="py-2 pr-4">{s.fills}</td>
-                    <td className="py-2 pr-4" data-testid={`km-per-litre-${s.truckId}`}>{s.kmPerLitre === null ? 'Not enough data' : s.kmPerLitre.toFixed(2)}</td>
-                    <td className="py-2 pr-4">{s.costPerKm === null ? 'Not enough data' : formatRupees(s.costPerKm)}</td>
-                    <td className="py-2">{s.excludedSegments}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {/* #133: phones get one card per truck; the table shows from md up. */}
+            <ul aria-label="Mileage by truck" data-testid="fuel-mileage-cards" className="space-y-2 md:hidden">
+              {stats.map((s) => (
+                <li key={s.truckId} className="rounded-xl border border-slate-200 p-3 text-sm">
+                  <p className="font-semibold text-slate-900">{truckLabel(s.truckId)}</p>
+                  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
+                    <dt className="text-slate-500">Km per litre</dt>
+                    <dd className="text-right font-medium">{s.kmPerLitre === null ? 'Not enough data' : s.kmPerLitre.toFixed(2)}</dd>
+                    <dt className="text-slate-500">Fuel cost per km</dt>
+                    <dd className="text-right font-medium">{s.costPerKm === null ? 'Not enough data' : formatRupees(s.costPerKm)}</dd>
+                    <dt className="text-slate-500">Fills</dt>
+                    <dd className="text-right">{s.fills}</dd>
+                    {s.excludedSegments > 0 && (
+                      <>
+                        <dt className="text-slate-500">Excluded segments</dt>
+                        <dd className="text-right">{s.excludedSegments}</dd>
+                      </>
+                    )}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden md:block">
+              <div role="region" tabIndex={0} aria-label="Mileage by truck table" className="overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <caption className="sr-only">Km per litre and fuel cost per km for each truck</caption>
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600">
+                      <th scope="col" className="py-2 pr-4 font-semibold">Truck</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Fills</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Km per litre</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Fuel cost per km</th>
+                      <th scope="col" className="py-2 font-semibold">Excluded segments</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.map((s) => (
+                      <tr key={s.truckId} className="border-b border-slate-100">
+                        <td className="py-2 pr-4">{truckLabel(s.truckId)}</td>
+                        <td className="py-2 pr-4">{s.fills}</td>
+                        <td className="py-2 pr-4" data-testid={`km-per-litre-${s.truckId}`}>{s.kmPerLitre === null ? 'Not enough data' : s.kmPerLitre.toFixed(2)}</td>
+                        <td className="py-2 pr-4">{s.costPerKm === null ? 'Not enough data' : formatRupees(s.costPerKm)}</td>
+                        <td className="py-2">{s.excludedSegments}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
 
@@ -335,33 +361,52 @@ export default function AgencyFuelPage() {
             No fuel logs yet. Add the first fill above.
           </p>
         ) : (
-          <div role="region" tabIndex={0} aria-label="Recent fills table" className="w-full max-w-full overflow-x-auto">
-            <table className="min-w-full whitespace-nowrap text-left text-sm">
-              <caption className="sr-only">Fuel fills, most recent first</caption>
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
-                  <th scope="col" className="py-2 pr-4 font-semibold">Date</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Truck</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Odometer</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Litres</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Total</th>
-                  <th scope="col" className="py-2 font-semibold">Station</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recent.map((l) => (
-                  <tr key={l.id} className="border-b border-slate-100">
-                    <td className="py-2 pr-4">{l.filled_on}</td>
-                    <td className="py-2 pr-4">{truckLabel(l.truck_id)}</td>
-                    <td className="py-2 pr-4 text-right">{l.odometer_km.toLocaleString('en-IN')} km</td>
-                    <td className="py-2 pr-4 text-right">{l.litres.toFixed(2)}</td>
-                    <td className="py-2 pr-4 text-right">{formatRupees(l.total_amount)}</td>
-                    <td className="py-2">{l.station ?? '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {/* #133: phones get one card per fill; the table shows from md up. */}
+            <ul aria-label="Recent fills" data-testid="fuel-fill-cards" className="space-y-2 md:hidden">
+              {recent.map((l) => (
+                <li key={l.id} className="rounded-xl border border-slate-200 p-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 truncate font-semibold text-slate-900">{truckLabel(l.truck_id)}</p>
+                    <p className="shrink-0 font-semibold text-slate-900">{formatRupees(l.total_amount)}</p>
+                  </div>
+                  <p className="mt-1 text-slate-600">
+                    {l.filled_on} · {l.litres.toFixed(2)} L · {l.odometer_km.toLocaleString('en-IN')} km
+                  </p>
+                  {l.station && <p className="mt-0.5 truncate text-slate-500">{l.station}</p>}
+                </li>
+              ))}
+            </ul>
+            <div className="hidden md:block">
+              <div role="region" tabIndex={0} aria-label="Recent fills table" className="w-full max-w-full overflow-x-auto">
+                <table className="min-w-full whitespace-nowrap text-left text-sm">
+                  <caption className="sr-only">Fuel fills, most recent first</caption>
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600">
+                      <th scope="col" className="py-2 pr-4 font-semibold">Date</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Truck</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Odometer</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Litres</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Total</th>
+                      <th scope="col" className="py-2 font-semibold">Station</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recent.map((l) => (
+                      <tr key={l.id} className="border-b border-slate-100">
+                        <td className="py-2 pr-4">{l.filled_on}</td>
+                        <td className="py-2 pr-4">{truckLabel(l.truck_id)}</td>
+                        <td className="py-2 pr-4 text-right">{l.odometer_km.toLocaleString('en-IN')} km</td>
+                        <td className="py-2 pr-4 text-right">{l.litres.toFixed(2)}</td>
+                        <td className="py-2 pr-4 text-right">{formatRupees(l.total_amount)}</td>
+                        <td className="py-2">{l.station ?? '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
     </div>

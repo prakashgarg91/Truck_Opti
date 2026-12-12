@@ -308,3 +308,21 @@ describe('AgencyFuelPage quick entry (#132)', () => {
         expect(q('#fuel-totalAmount-hint')?.textContent).toContain('litres × price')
     })
 })
+
+describe('AgencyFuelPage phone layout (#133)', () => {
+    it('shows card lists below md and keeps the tables from md up', async () => {
+        await mountPage()
+        const fills = q('[data-testid="fuel-fill-cards"]') as HTMLElement
+        expect(fills.className).toContain('md:hidden')
+        expect(fills.querySelectorAll('li')).toHaveLength(LOGS.length)
+        expect(fills.textContent).toContain('MH12AB1234')
+        expect(fills.textContent).toContain('Pump B')
+        const mileage = q('[data-testid="fuel-mileage-cards"]') as HTMLElement
+        expect(mileage.className).toContain('md:hidden')
+        expect(mileage.textContent).toContain('Km per litre')
+        for (const label of ['Recent fills table', 'Mileage by truck table']) {
+            const region = q(`[role="region"][aria-label="${label}"]`) as HTMLElement
+            expect(region.parentElement?.className).toBe('hidden md:block')
+        }
+    })
+})

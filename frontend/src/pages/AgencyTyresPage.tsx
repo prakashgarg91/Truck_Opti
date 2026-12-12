@@ -257,6 +257,23 @@ export default function AgencyTyresPage() {
     }
   }
 
+  /** Retire / confirm buttons for a tyre in stock; shared by the phone cards and the table. */
+  const retireActions = (t: TyreRow) =>
+    t.status !== 'stock' ? null : confirmRetire === t.id ? (
+      <span className="flex flex-wrap gap-2">
+        <button type="button" disabled={submitting} onClick={() => retire(t)} className={DANGER_BUTTON}>
+          Confirm retire
+        </button>
+        <button type="button" onClick={() => setConfirmRetire(null)} className={SECONDARY_BUTTON}>
+          Keep tyre
+        </button>
+      </span>
+    ) : (
+      <button type="button" onClick={() => setConfirmRetire(t.id)} className={SECONDARY_BUTTON} aria-label={`Retire tyre ${t.serial_no}`}>
+        Retire
+      </button>
+    )
+
   if (loading) {
     return (
       <div role="status" aria-busy="true" className="min-h-screen flex items-center justify-center" data-testid="tyres-loading">
@@ -307,60 +324,70 @@ export default function AgencyTyresPage() {
             No tyres recorded yet. Add the first tyre below.
           </p>
         ) : (
-          <div role="region" tabIndex={0} aria-label="All tyres table" className="relative w-full max-w-full overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <caption className="sr-only">Tyres with status, truck, position and life in km</caption>
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
-                  <th scope="col" className="py-2 pr-4 font-semibold">Serial</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Brand and size</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Truck and position</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Life (km)</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Cost</th>
-                  <th scope="col" className="py-2 font-semibold"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {tyres.map((t) => {
-                  const life = lifeById.get(t.id)
-                  const style = STATUS_STYLE[t.status]
-                  return (
-                    <tr key={t.id} className="border-b border-slate-100 align-top">
-                      <td className="py-2 pr-4 font-mono">{t.serial_no}</td>
-                      <td className="py-2 pr-4">{t.brand} · {t.size}</td>
-                      <td className="py-2 pr-4">
-                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${style.tone}`}>{style.label}</span>
-                      </td>
-                      <td className="py-2 pr-4">
-                        {t.status === 'fitted' ? `${truckLabel(t.truck_id)} · ${describePosition(t.position ?? '')}` : truckLabel(t.truck_id)}
-                      </td>
-                      <td className="py-2 pr-4 text-right" data-testid={`tyre-life-${t.id}`}>{(life?.lifeKm ?? 0).toLocaleString('en-IN')}</td>
-                      <td className="py-2 pr-4 text-right">{formatRupees(t.cost)}</td>
-                      <td className="py-2">
-                        {t.status === 'stock' && (
-                          confirmRetire === t.id ? (
-                            <span className="flex flex-wrap gap-2">
-                              <button type="button" disabled={submitting} onClick={() => retire(t)} className={DANGER_BUTTON}>
-                                Confirm retire
-                              </button>
-                              <button type="button" onClick={() => setConfirmRetire(null)} className={SECONDARY_BUTTON}>
-                                Keep tyre
-                              </button>
-                            </span>
-                          ) : (
-                            <button type="button" onClick={() => setConfirmRetire(t.id)} className={SECONDARY_BUTTON} aria-label={`Retire tyre ${t.serial_no}`}>
-                              Retire
-                            </button>
-                          )
-                        )}
-                      </td>
+          <>
+            {/* #133: phones get one card per tyre; the table shows from md up. */}
+            <ul aria-label="All tyres" data-testid="tyre-cards" className="space-y-2 md:hidden">
+              {tyres.map((t) => {
+                const life = lifeById.get(t.id)
+                const style = STATUS_STYLE[t.status]
+                return (
+                  <li key={t.id} className="rounded-xl border border-slate-200 p-3 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 truncate font-mono font-semibold text-slate-900">{t.serial_no}</p>
+                      <span className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${style.tone}`}>{style.label}</span>
+                    </div>
+                    <p className="mt-1 text-slate-700">{t.brand} · {t.size}</p>
+                    <p className="mt-0.5 text-slate-600">
+                      {t.status === 'fitted' ? `${truckLabel(t.truck_id)} · ${describePosition(t.position ?? '')}` : truckLabel(t.truck_id)}
+                    </p>
+                    <p className="mt-0.5 text-slate-600">
+                      {(life?.lifeKm ?? 0).toLocaleString('en-IN')} km · {formatRupees(t.cost)}
+                    </p>
+                    {t.status === 'stock' && <div className="mt-2">{retireActions(t)}</div>}
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="hidden md:block">
+              <div role="region" tabIndex={0} aria-label="All tyres table" className="relative w-full max-w-full overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <caption className="sr-only">Tyres with status, truck, position and life in km</caption>
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600">
+                      <th scope="col" className="py-2 pr-4 font-semibold">Serial</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Brand and size</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">Truck and position</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Life (km)</th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">Cost</th>
+                      <th scope="col" className="py-2 font-semibold"><span className="sr-only">Actions</span></th>
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {tyres.map((t) => {
+                      const life = lifeById.get(t.id)
+                      const style = STATUS_STYLE[t.status]
+                      return (
+                        <tr key={t.id} className="border-b border-slate-100 align-top">
+                          <td className="py-2 pr-4 font-mono">{t.serial_no}</td>
+                          <td className="py-2 pr-4">{t.brand} · {t.size}</td>
+                          <td className="py-2 pr-4">
+                            <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${style.tone}`}>{style.label}</span>
+                          </td>
+                          <td className="py-2 pr-4">
+                            {t.status === 'fitted' ? `${truckLabel(t.truck_id)} · ${describePosition(t.position ?? '')}` : truckLabel(t.truck_id)}
+                          </td>
+                          <td className="py-2 pr-4 text-right" data-testid={`tyre-life-${t.id}`}>{(life?.lifeKm ?? 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2 pr-4 text-right">{formatRupees(t.cost)}</td>
+                          <td className="py-2">{retireActions(t)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
 
