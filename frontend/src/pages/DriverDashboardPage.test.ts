@@ -259,6 +259,32 @@ describe('DriverDashboardPage offer response states', () => {
         expect(h.toastSuccess).toHaveBeenCalledWith('✅ Job Accepted! Navigate to pickup.')
         expect(h.respondToJobOffer).toHaveBeenCalledTimes(1)
     })
+
+    it('a network failure keeps the offer open so the driver can retry', async () => {
+        h.respondToJobOffer.mockRejectedValueOnce(new Error('network down'))
+        h.respondToJobOffer.mockResolvedValue({
+            offerId: 'offer-777',
+            offerStatus: 'accepted',
+            respondedAt: '2026-11-18T09:01:00Z',
+            activeJobId: 'offer-777',
+        })
+        const view = await mountPage()
+
+        await waitFor(() => (view.textContent || '').includes('New Job Offer'), 'incoming offer modal')
+
+        await clickButton(/Accept/)
+
+        await waitFor(() => h.toastError.mock.calls.length > 0, 'failure toast')
+        expect(h.toastError).toHaveBeenCalledWith('Failed to respond to job')
+        expect(h.respondToJobOffer).toHaveBeenCalledTimes(1)
+        expect(lastPath).toBe('/driver/dashboard')
+        expect(view.textContent || '').toContain('New Job Offer')
+        expect(findButton(/Accept/).disabled).toBe(false)
+
+        await clickButton(/Accept/)
+        await waitFor(() => lastPath === '/driver/trip/offer-777', 'retry navigation to the trip route')
+        expect(h.respondToJobOffer).toHaveBeenCalledTimes(2)
+    })
 })
 
 // Driver App Home refresh (05bf2a23 → screen 96715dd2, 2026-10-24): the page
@@ -1123,4 +1149,5 @@ describe('DriverDashboardPage page heading (a11y audit item 6)', () => {
         expect(h1s[0].textContent).toBe('Driver dashboard')
         expect(h1s[0].className).toContain('sr-only')
     })
+
 })

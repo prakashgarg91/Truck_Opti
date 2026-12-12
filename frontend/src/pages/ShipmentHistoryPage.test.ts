@@ -214,6 +214,17 @@ describe('ShipmentHistoryPage', () => {
         expect(text()).toContain('#SHP-0001')
     })
 
+    it('a failed Retry shows the error alert again and clears the spinner', async () => {
+        h.getCreatedByUser.mockRejectedValue(new Error('history query failed'))
+        await mountPage()
+        await click(buttons(/Retry/)[0])
+        expect(h.getCreatedByUser).toHaveBeenCalledTimes(2)
+        expect(h.toastError).toHaveBeenCalledTimes(2)
+        expect(q('.animate-spin')).toBeNull()
+        expect(q('[role="alert"]')?.textContent).toContain('Could not load shipment history.')
+        expect(buttons(/Retry/)).toHaveLength(1)
+    })
+
     it('a missing auth user never triggers a fetch and does not hang on the spinner', async () => {
         h.authUser = null
         await mountPage()

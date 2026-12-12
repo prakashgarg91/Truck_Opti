@@ -187,4 +187,16 @@ describe('AcceptInvitePage', () => {
         await mount()
         expect(h.retryAccess).not.toHaveBeenCalled()
     })
+
+    it('shows a failure with Try again when the accept request rejects, instead of spinning forever', async () => {
+        h.accept.mockRejectedValueOnce(new Error('network down'))
+        h.accept.mockResolvedValueOnce({ status: 'accepted', kind: 'member', replay: false, alreadyJoined: false, scope: null })
+        await mount()
+        expect(q('[data-testid="invite-loading"]')).toBeNull()
+        expect(q('[data-testid="invite-failed"]')?.getAttribute('data-code')).toBe('unavailable')
+        await act(async () => {
+            ;(q('button') as HTMLButtonElement).click()
+        })
+        expect(q('[data-testid="invite-accepted"]')).not.toBeNull()
+    })
 })

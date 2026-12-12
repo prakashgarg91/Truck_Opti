@@ -87,13 +87,13 @@ const PackingStats = memo(({
   cost
 }: {
   selectedRecommendation: TruckRecommendation
-  cost: PackingCostEstimate
+  cost: PackingCostEstimate | null
 }) => {
   const stats = useMemo(() => ({
     itemsPacked: `${selectedRecommendation.itemsFit}/${selectedRecommendation.totalItems}`,
     volumeUsed: formatPercent(selectedRecommendation.volumeUtilization),
     weightUsed: formatPercent(selectedRecommendation.weightUtilization),
-    estCost: formatCurrency(cost.amount),
+    estCost: cost ? formatCurrency(cost.amount) : '',
     unfitItems: selectedRecommendation.unfitItems
   }), [selectedRecommendation, cost])
 
@@ -111,10 +111,12 @@ const PackingStats = memo(({
         <p className="text-xs text-slate-500">{text.weightUsed}</p>
         <p className="text-xl font-bold text-slate-900 dark:text-white">{stats.weightUsed}</p>
       </div>
+      {cost && (
       <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl">
         <p className="text-xs text-slate-500">{cost.label}</p>
         <p className="text-xl font-bold text-slate-900 dark:text-white">{stats.estCost}</p>
       </div>
+      )}
     </div>
   )
 })
@@ -133,7 +135,7 @@ const RecommendationCard = memo(({
   rec: TruckRecommendation
   index: number
   reason: string
-  cost: PackingCostEstimate
+  cost: PackingCostEstimate | null
   isSelected: boolean
   onSelect: () => void
 }) => {
@@ -177,10 +179,12 @@ const RecommendationCard = memo(({
             <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{formatPercent(rec.volumeUtilization)}</span>
           </div>
         </div>
+        {cost && (
         <div className="flex justify-between text-sm">
           <span className="text-slate-500">{cost.label}</span>
           <span className="font-medium text-slate-900 dark:text-white">{formatCurrency(cost.amount)}</span>
         </div>
+        )}
       </div>
       {rec.unfitItems.length > 0 && (
         <div className="mt-2 p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
@@ -224,6 +228,7 @@ export default function PackingPage() {
   const [expandedSection, setExpandedSection] = useState<string | null>('items')
   const [isProcessing, setIsProcessing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [pendingJob, setPendingJob] = useState<{ recommendation: TruckRecommendation; jobId: string } | null>(null)
   const [lastOptimizationMeta, setLastOptimizationMeta] = useState<{
     operation: 'recommend' | 'pack'
     duration: number
@@ -235,6 +240,8 @@ export default function PackingPage() {
   // BOOK-9, BOOK-14: optional route for the cost estimate; carried into /booking/new with the packed load.
   const [routeFrom, setRouteFrom] = useState('')
   const [routeTo, setRouteTo] = useState('')
+  // Per-100 km cost is shown only once both cities are entered.
+  const hasRoute = routeFrom.trim() !== '' && routeTo.trim() !== ''
   const selectedCost = useMemo(
     () => (selectedRecommendation ? packingCostEstimate(selectedRecommendation.truck.costPerKm, routeFrom, routeTo) : null),
     [selectedRecommendation, routeFrom, routeTo]
@@ -553,7 +560,9 @@ export default function PackingPage() {
       }
 
       // Create packing job
-      const job = await packingJobsSupabaseApi.createJob({
+      const job = pendingJob && pendingJob.recommendation === selectedRecommendation
+        ? { id: pendingJob.jobId }
+        : await packingJobsSupabaseApi.createJob({
         user_id: user.id,
         truck_id: selectedRecommendation.truck.id,
         status: 'completed',
@@ -585,7 +594,16 @@ export default function PackingPage() {
         stackable: item.stackable
       }))
 
-      await packingJobsSupabaseApi.addJobItems(packingItems)
+      try {
+        await packingJobsSupabaseApi.addJobItems(packingItems)
+      } catch (itemsError: unknown) {
+        // The job exists without items: keep it so the next Save adds its items to this same job.
+        setPendingJob({ recommendation: selectedRecommendation, jobId: job.id! })
+        logger.error('Failed to save packing job items:', itemsError)
+        toast.error('Job was created, but its items were not saved. Press Save Job again to retry.')
+        return
+      }
+      setPendingJob(null)
 
       toast.success('Packing job saved successfully!')
     } catch (error: unknown) {
@@ -1034,7 +1052,7 @@ export default function PackingPage() {
                       rec={rec}
                       index={idx}
                       reason={recommendationReason(rec, recommendations[0], idx === 0)}
-                      cost={packingCostEstimate(rec.truck.costPerKm, routeFrom, routeTo)}
+                      cost={hasRoute ? packingCostEstimate(rec.truck.costPerKm, routeFrom, routeTo) : null}
                       isSelected={selectedRecommendation?.truck.id === rec.truck.id}
                       onSelect={() => {
                         setSelectedRecommendation(rec)
@@ -1139,7 +1157,7 @@ export default function PackingPage() {
                   </div>
                 </div>
 
-                {selectedCost && <PackingStats selectedRecommendation={selectedRecommendation} cost={selectedCost} />}
+                {selectedCost && <PackingStats selectedRecommendation={selectedRecommendation} cost={hasRoute ? selectedCost : null} />}
                 {selectedCost?.basis === 'per_100_km' && (
                   <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                     Add both cities to estimate the cost for the route. This is an estimate only; the price is confirmed when you book.

@@ -1,6 +1,6 @@
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Check, FileText, MapPin, Pencil, Phone, Plus, RefreshCw, Search, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -77,6 +77,7 @@ export default function AgencyClientsPage() {
   }, [])
 
   const [agreements, setAgreements] = useState<AgreementRow[]>([])
+  const [negotiatedIds, setNegotiatedIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
@@ -175,6 +176,10 @@ export default function AgencyClientsPage() {
   useEffect(() => {
     fetchAgreements()
   }, [fetchAgreements])
+
+  useEffect(() => {
+    agencyClientsApi.listNegotiatedPriceClientIds().then(setNegotiatedIds)
+  }, [])
 
   const selected = useMemo(() => agreements.find((a) => a.id === selectedId) ?? null, [agreements, selectedId])
   const ended = selected?.status === 'ended'
@@ -490,6 +495,25 @@ export default function AgencyClientsPage() {
     }
   }
 
+  const handleToggleNegotiated = async (event: ChangeEvent<HTMLInputElement>) => {
+    if (!selected || ended) return
+    const agreementId = selected.id
+    const allow = event.target.checked
+    setBusy(true)
+    try {
+      const result = await agencyClientsApi.setNegotiatedPrice(agreementId, allow)
+      if (result.ok) {
+        toast.success(allow ? 'Negotiated price allowed' : 'Negotiated price turned off')
+        setNegotiatedIds((ids) => ids.filter((id) => id !== agreementId).concat(allow ? [agreementId] : []))
+      } else toast.error(result.message)
+    } catch (e) {
+      logger.error('[AgencyClientsPage] negotiated price update failed:', e)
+      toast.error(toUserFacingErrorMessage(e, 'Failed to update negotiated price'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleConfirm = async () => {
     const c = confirm
     if (!c || !selected) return
@@ -737,6 +761,20 @@ export default function AgencyClientsPage() {
                     </button>
                   )}
                 </div>
+                {!ended && (
+                  <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-800">
+                    <input
+                      type="checkbox"
+                      name="negotiated-price"
+                      checked={negotiatedIds.includes(selected.id)}
+                      onChange={handleToggleNegotiated}
+                      disabled={busy || !canAct}
+                      title={deniedTitle}
+                      className={`h-4 w-4 rounded border-slate-300 text-indigo-600 disabled:opacity-60 ${FOCUS_RING}`}
+                    />
+                    Allow negotiated price for this customer
+                  </label>
+                )}
               </div>
 
               <div role="tablist" aria-label="Client detail sections" className="flex flex-wrap items-center gap-2">

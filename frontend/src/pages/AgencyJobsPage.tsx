@@ -175,6 +175,21 @@ function offerStatusLine(offer: JobOfferState | undefined, now: number): { text:
   return null
 }
 
+// Largest fare an agency can enter, in rupees.
+const MAX_FARE_RUPEES = 1000000
+
+// Inline reason a typed fare cannot be sent, or null. Empty and non-numeric input is left to the toast in handleCreateJob.
+function fareInputError(input: string): string | null {
+  const trimmed = input.trim()
+  const fare = Number(trimmed)
+  if (!trimmed || Number.isNaN(fare)) return null
+  if (fare < 0) return 'Fare cannot be negative.'
+  const [, decimals = ''] = trimmed.split('.')
+  if (decimals.length > 2) return 'Fare can have at most 2 decimal places.'
+  if (fare > MAX_FARE_RUPEES) return 'Fare cannot be more than ₹10,00,000.'
+  return null
+}
+
 export default function AgencyJobsPage() {
   // Loads the cloud truck catalog once and re-renders when it arrives, so labels and payloads use it.
   useTruckCatalog()
@@ -199,6 +214,7 @@ export default function AgencyJobsPage() {
   const [selectedJob, setSelectedJob] = useState<AgencyJob | null>(null)
   const [availableDrivers, setAvailableDrivers] = useState<AvailableDriver[]>([])
   const [assigning, setAssigning] = useState(false)
+  const [holdRetry, setHoldRetry] = useState<{ jobId: string; truckId: string; driverName: string } | null>(null)
   const [driversLoading, setDriversLoading] = useState(false)
   const [driversError, setDriversError] = useState(false)
   const gate = useBillingGate()
@@ -291,6 +307,7 @@ export default function AgencyJobsPage() {
   const handleCreateJob = async (authorization: AgencyShipmentAuthorization) => {
     const fareInput = jobFares[authorization.shipment_id] ?? ''
     const fare = Number(fareInput)
+    if (fareInputError(fareInput)) return
     if (!fareInput.trim() || Number.isNaN(fare) || fare <= 0) {
       toast.error('Enter a valid fare')
       return
@@ -456,6 +473,7 @@ export default function AgencyJobsPage() {
     setDriversLoading(false)
     setShowAssignModal(false)
     setSelectedJob(null)
+    setHoldRetry(null)
   }
 
   // Move focus into the Assign Driver dialog on open and back to its trigger on close.
@@ -514,8 +532,12 @@ export default function AgencyJobsPage() {
     }
   }
 
+  // Refuses a repeat click for a job whose assign request is still running (disabled buttons only update after a render).
+  const assignInFlight = useRef(new Set<string>())
   const handleAssignDriver = async (driver: AvailableDriver) => {
     if (!selectedJob) return
+    if (assignInFlight.current.has(selectedJob.id)) return
+    assignInFlight.current.add(selectedJob.id)
     setAssigning(true)
 
     try {
@@ -527,6 +549,12 @@ export default function AgencyJobsPage() {
           ? `${driver.driver_name} is assigned and the truck is held for 24 hours. The trip is in their driver app to accept.`
           : `${driver.driver_name} is assigned. The trip is in their driver app to accept.`
       )
+      if (!held) {
+        // Keep the dialog open: the driver is assigned, only the hold is outstanding.
+        setHoldRetry({ jobId: selectedJob.id, truckId: driver.truck_id, driverName: driver.driver_name })
+        fetchAgency()
+        return
+      }
       setShowAssignModal(false)
       setSelectedJob(null)
       fetchAgency()
@@ -536,8 +564,23 @@ export default function AgencyJobsPage() {
       if (limit) setLimitInfo(limit)
       else toast.error(toUserFacingErrorMessage(err, 'Failed to assign driver'))
     } finally {
+      assignInFlight.current.delete(selectedJob.id)
       setAssigning(false)
     }
+  }
+
+  // Retries only the truck hold for a driver already assigned. Never calls assignDriver.
+  const retryHold = async () => {
+    if (!holdRetry) return
+    setAssigning(true)
+    const held = await holdTruckAfterAssign(holdRetry.jobId, holdRetry.truckId)
+    setAssigning(false)
+    if (!held) return
+    toast.success(`${holdRetry.driverName} is assigned and the truck is held for 24 hours.`)
+    setHoldRetry(null)
+    setShowAssignModal(false)
+    setSelectedJob(null)
+    fetchAgency()
   }
 
   // Accepted jobs still waiting for a driver: what the suggest-all dialog plans.
@@ -896,6 +939,11 @@ export default function AgencyJobsPage() {
                     {creatingJobFor === auth.shipment_id ? 'Creating...' : 'Create Job'}
                   </button>
                 </div>
+                {fareInputError(jobFares[auth.shipment_id] ?? '') && (
+                  <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                    {fareInputError(jobFares[auth.shipment_id] ?? '')}
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -1144,6 +1192,19 @@ export default function AgencyJobsPage() {
             </div>
 
             <div className="p-4 overflow-y-auto max-h-[60vh]">
+              {holdRetry && (
+                <div role="alert" className="mb-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3">
+                  <span>{holdRetry.driverName} is assigned, but the truck is not held.</span>
+                  <button
+                    type="button"
+                    onClick={retryHold}
+                    disabled={assigning}
+                    className="min-h-[44px] px-3 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    Retry hold
+                  </button>
+                </div>
+              )}
               {limitInfo && (
                 <div className="mb-3">
                   <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />
@@ -1192,7 +1253,7 @@ export default function AgencyJobsPage() {
                                   type="button"
                                   aria-label={`Assign ${driver?.driver_name ?? 'this truck'} to this job`}
                                   onClick={() => { if (driver) handleAssignDriver(driver) }}
-                                  disabled={!driver || assigning || !gate.canDispatch}
+                                  disabled={!driver || assigning || holdRetry !== null || !gate.canDispatch}
                                   title={gate.dispatchTitle}
                                   className={`min-h-[44px] px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
                                 >
@@ -1234,7 +1295,7 @@ export default function AgencyJobsPage() {
                     <button
                       key={driver.id}
                       onClick={() => handleAssignDriver(driver)}
-                      disabled={assigning || !gate.canDispatch}
+                      disabled={assigning || holdRetry !== null || !gate.canDispatch}
                       title={gate.dispatchTitle}
                       className={`w-full min-h-[44px] p-4 text-left bg-slate-50 dark:bg-slate-700/50 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors ${FOCUS_RING}`}
                     >

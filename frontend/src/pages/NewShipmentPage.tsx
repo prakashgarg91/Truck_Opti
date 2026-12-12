@@ -13,8 +13,11 @@ import { localDateInputMin, weightProblem } from '../lib/bookingChecks'
 import { bookingDispatchMessage, type BookingDispatch } from '../lib/redispatch'
 import AuthorizeAgencyForm from '../components/AuthorizeAgencyForm'
 import { readPackingDraft } from '../lib/packingBooking'
-import { readRouteDraft, routeBookingSummary, routeDraftMatches } from '../lib/routeBooking'
-import { useTruckCatalog } from '../lib/truckCatalog'
+import { readRouteDraft, routeBookingSummary, routeCost, routeDraftMatches, type RouteBookingDraft } from '../lib/routeBooking'
+import { useTruckCatalog, type TruckCatalogEntry } from '../lib/truckCatalog'
+import { estimatedRoadKm, type GeoPoint } from '../lib/routeOptimizer/distance'
+import { loadPincodeTable, placeLocator, type PincodeTable } from '../lib/routeOptimizer/pincodes'
+import { formatCurrency } from '../utils/formatters'
 
 interface FormData {
   origin_city: string
@@ -24,6 +27,38 @@ interface FormData {
   pickup_date: string
   goods_description: string
   estimated_value: number
+}
+
+type FreightEstimate = { ok: true; km: number; amount: number; ratePerKm: number } | { ok: false; reason: string }
+
+/**
+ * BOOK-2: the freight the form shows and saves: road km times the chosen truck's rate-card rupees per km.
+ * A saved route uses its own distance. A missing distance or rate is a reason, never a 0 fare.
+ */
+export function freightEstimate(
+  origin: string,
+  destination: string,
+  vehicleType: string,
+  catalog: readonly TruckCatalogEntry[],
+  route: RouteBookingDraft | null,
+  locate: (place: string) => GeoPoint | null,
+): FreightEstimate {
+  let km = route?.km ?? null
+  if (km === null) {
+    const from = locate(origin)
+    const to = locate(destination)
+    if (!from || !to) {
+      const missing = !from && !to ? 'the pickup and delivery cities are' : !from ? 'the pickup city is' : 'the delivery city is'
+      return { ok: false, reason: `Distance unknown: ${missing} not a known city. Use a major city name or include the 6-digit PIN code.` }
+    }
+    km = estimatedRoadKm(from, to)
+  }
+  const cost = routeCost(km, vehicleType, catalog)
+  if (cost.amount === null || cost.ratePerKm === null) {
+    return { ok: false, reason: 'This truck type has no rate card, so no price can be set.' }
+  }
+  if (cost.amount <= 0) return { ok: false, reason: 'Pickup and delivery are the same place.' }
+  return { ok: true, km, amount: cost.amount, ratePerKm: cost.ratePerKm }
 }
 
 export default function NewShipmentPage() {
@@ -47,6 +82,19 @@ export default function NewShipmentPage() {
   const [showSuccess, setShowSuccess] = useState(false)
   const [newShipmentId, setNewShipmentId] = useState<string | null>(null)
   const [dispatchOutcome, setDispatchOutcome] = useState<BookingDispatch>({ kind: 'failed' })
+  // BOOK-2: PIN codes are priced once their table has loaded. Until then, or if it fails, city names alone are used.
+  const [pincodeTable, setPincodeTable] = useState<PincodeTable | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadPincodeTable()
+      .then((table) => {
+        if (!cancelled) setPincodeTable(table)
+      })
+      .catch((error: unknown) => logger.warn('[NewShipment] PIN code table not loaded:', error))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // E-way bill form state
   const [showEWayBill, setShowEWayBill] = useState(false)
@@ -71,6 +119,9 @@ export default function NewShipmentPage() {
   const activeRoute =
     fromRoute && routeDraftMatches(fromRoute, formData.origin_city, formData.destination_city) ? fromRoute : null
 
+  // BOOK-2: the freight estimate the form shows and saves. The booking is blocked until it can be made.
+  const estimate = freightEstimate(formData.origin_city, formData.destination_city, formData.vehicle_type, truckCatalog, activeRoute, placeLocator(pincodeTable))
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user) {
@@ -90,6 +141,12 @@ export default function NewShipmentPage() {
       return
     }
 
+    // BOOK-2: a booking is never sent without a computed freight (no unknown price, never a 0 fare).
+    if (!estimate.ok) {
+      toast.error(estimate.reason)
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -104,9 +161,9 @@ export default function NewShipmentPage() {
         destination: formData.destination_city.trim(),
         status: 'pending',
         total_weight: formData.weight_kg,
-        // BOOK-2: estimated_cost is the freight, never the declared goods value. This form has no route distance,
-        // so there is no real estimate yet: save NULL and every reader shows "Price on confirmation".
-        estimated_cost: null,
+        // BOOK-2: estimated_cost is the freight (road km times the truck's rate-card rate), never the declared goods value.
+        // The form cannot submit without it (freightEstimate), so it is never saved as NULL or 0.
+        estimated_cost: estimate.amount,
         vehicle_type: formData.vehicle_type,
         pickup_date: formData.pickup_date,
         goods_description: formData.goods_description.trim(),
@@ -197,7 +254,7 @@ export default function NewShipmentPage() {
         hsn_code: hsnCode || null,
       })
 
-      toast.success('E-way bill saved — NIC API integration coming soon')
+      toast.success('E-way bill details saved. No e-way bill has been generated on the NIC portal.')
       setTimeout(() => navigate('/tracking'), 1500)
     } catch (error) {
       logger.error('[NewShipment] eway:', error)
@@ -231,9 +288,9 @@ export default function NewShipmentPage() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-green-50 to-emerald-100 dark:from-green-900 dark:to-emerald-800 flex items-center justify-center p-4">
         <div className="card p-8 text-center max-w-md">
-          <CheckCircle className="w-20 h-20 text-green-500 mx-auto mb-4" />
+          <CheckCircle className={`w-20 h-20 mx-auto mb-4 ${dispatchOutcome.kind === 'failed' ? 'text-amber-500' : 'text-green-500'}`} />
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">
-            {'Booking Confirmed!'}
+            {dispatchOutcome.kind === 'failed' ? 'Booking saved, driver not notified' : 'Booking Confirmed!'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-4">
             {bookingDispatchMessage(dispatchOutcome)}
@@ -506,6 +563,19 @@ export default function NewShipmentPage() {
             <p className="text-xs text-slate-500 mt-1">
               {'Add the declared goods value only when you need an e-way bill or compliance record.'}
             </p>
+          </div>
+
+          {/* BOOK-2: freight estimate, road km times the truck's rate card. The booking is blocked until it can be made. */}
+          <div data-testid="ship-freight-estimate" className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-sm">
+            {estimate.ok ? (
+              <p className="text-slate-700 dark:text-slate-300">
+                {`Estimated freight: about ${Math.round(estimate.km).toLocaleString('en-IN')} km, ${formatCurrency(estimate.amount)} at ${formatCurrency(estimate.ratePerKm)}/km (rate card). Tolls are not included. The price is confirmed after booking.`}
+              </p>
+            ) : (
+              <p className="text-red-600 dark:text-red-400">
+                {`${estimate.reason} Booking is blocked until the freight can be estimated.`}
+              </p>
+            )}
           </div>
 
           {/* Submit Button */}

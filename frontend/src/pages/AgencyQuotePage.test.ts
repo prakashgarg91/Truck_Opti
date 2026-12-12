@@ -12,10 +12,11 @@ const h = vi.hoisted(() => ({
     listTariffs: vi.fn(),
     loadPincodeTable: vi.fn(),
     logError: vi.fn(),
+    listNegotiatedPriceClientIds: vi.fn(),
 }))
 
 vi.mock('../services/agencyOrganizationApi', () => ({
-    agencyClientsApi: { listAgreements: h.listAgreements },
+    agencyClientsApi: { listAgreements: h.listAgreements, listNegotiatedPriceClientIds: h.listNegotiatedPriceClientIds },
 }))
 vi.mock('../services/agencyLoadPlansApi', () => ({
     agencyLoadPlansApi: { listTariffs: h.listTariffs },
@@ -113,6 +114,7 @@ beforeEach(() => {
     h.listAgreements.mockResolvedValue([agreement('A1', 'Acme Logistics')])
     h.listTariffs.mockResolvedValue([tariff()])
     h.loadPincodeTable.mockResolvedValue(table)
+    h.listNegotiatedPriceClientIds.mockResolvedValue([])
 })
 
 afterEach(async () => {
@@ -291,5 +293,72 @@ describe('AgencyQuotePage', () => {
         expect(items[2]).toContain('Gamma Cargo')
         expect(items[2]).toContain('(client inactive)')
         expect(items[2]).toContain('none is active today')
+    })
+
+    it('shows a quoted price input only for a client in the negotiated list', async () => {
+        h.listNegotiatedPriceClientIds.mockResolvedValue(['A1'])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        expect(el.querySelector('#quote-quoted-price')).not.toBeNull()
+    })
+
+    it('renders no quoted price input when the client is not in the negotiated list', async () => {
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        expect(el.querySelector('[data-testid="quote-result"]')).not.toBeNull()
+        expect(el.querySelector('#quote-quoted-price')).toBeNull()
+    })
+
+    it('shows the quoted price beside an unchanged estimate', async () => {
+        h.listNegotiatedPriceClientIds.mockResolvedValue(['A1'])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        await setField('quote-quoted-price', '39500')
+        const result = el.querySelector('[data-testid="quote-result"]')
+        expect(result?.textContent).toContain('Quoted price: ₹39,500')
+        expect(result?.textContent).toContain('Estimated freight: ₹42,000 (per trip)')
+    })
+
+    it('flags a quoted price that is zero, negative or not a number', async () => {
+        h.listNegotiatedPriceClientIds.mockResolvedValue(['A1'])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        for (const bad of ['0', '-5', 'abc']) {
+            await setField('quote-quoted-price', bad)
+            expect(el.querySelector('#quote-quoted-price')?.getAttribute('aria-invalid')).toBe('true')
+            expect(el.textContent).toContain('Quoted price must be a positive number of rupees.')
+            expect(el.textContent).not.toContain('Quoted price: ₹')
+        }
+    })
+
+    it('keeps the estimate and shows no quoted line when the quoted price is empty', async () => {
+        h.listNegotiatedPriceClientIds.mockResolvedValue(['A1'])
+        const el = await mountPage()
+        await fillQuote()
+        await submit()
+        await setField('quote-quoted-price', '39500')
+        await setField('quote-quoted-price', '')
+        expect(el.querySelector('#quote-quoted-price')?.getAttribute('aria-invalid')).toBeNull()
+        expect(el.textContent).not.toContain('Quoted price: ₹')
+        expect(el.textContent).toContain('Estimated freight: ₹42,000 (per trip)')
+    })
+
+    it('clears the quoted price when the client or route changes', async () => {
+        h.listAgreements.mockResolvedValue([agreement('A1', 'Acme Logistics'), agreement('A2', 'Beta Freight')])
+        h.listTariffs.mockResolvedValue([tariff(), tariff({ id: 'tv-2', agreement_id: 'A2' })])
+        h.listNegotiatedPriceClientIds.mockResolvedValue(['A1', 'A2'])
+        await mountPage()
+        await fillQuote()
+        await submit()
+        await setField('quote-quoted-price', '39500')
+        await setField('quote-client', 'A2')
+        expect(field('quote-quoted-price').value).toBe('')
+        await setField('quote-quoted-price', '39500')
+        await setField('quote-drop-name', 'Jaipur')
+        expect(field('quote-quoted-price').value).toBe('')
     })
 })

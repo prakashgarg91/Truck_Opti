@@ -206,6 +206,13 @@ describe('AgencyInvoicesPage', () => {
         expect(list).toContain('Outstanding ₹0.00')
     })
 
+    it('lists the invoice date in India time, as the print view does (MONEY-6)', async () => {
+        // 2026-11-09T20:00Z is 01:30 IST on 10 November.
+        h.listInvoices.mockResolvedValue([invoice({ created_at: '2026-11-09T20:00:00Z' })])
+        await mountPage()
+        expect(q('[data-testid="invoice-list"]')!.textContent).toContain('10 Nov 2026')
+    })
+
     it('shows a live preview and gates Issue until the form is valid', async () => {
         await mountPage()
         await click(button(/New invoice/)!)
@@ -375,6 +382,20 @@ describe('AgencyInvoicesPage', () => {
         await setValue(q('#pay-amount')!, '10')
         await submit(q('[data-testid="payment-form"]')!)
         expect(q('[data-testid="payment-refused"]')?.textContent).toContain('This invoice changed')
+        expect(h.toastError).toHaveBeenCalledTimes(1)
+    })
+
+    it('a dropped connection on record payment warns that it may already be recorded and refreshes the list', async () => {
+        h.recordPayment.mockRejectedValue(new Error('Connection dropped'))
+        await mountPage()
+        await openInvoice()
+        await setValue(q('#pay-amount')!, '10')
+        const listCalls = h.listInvoices.mock.calls.length
+        await submit(q('[data-testid="payment-form"]')!)
+        expect(h.recordPayment).toHaveBeenCalledTimes(1)
+        expect(q('[data-testid="payment-refused"]')?.textContent).toContain('may already be recorded')
+        expect(q('[data-testid="payment-refused"]')?.textContent).toContain('Payments list')
+        expect(h.listInvoices.mock.calls.length).toBe(listCalls + 1)
         expect(h.toastError).toHaveBeenCalledTimes(1)
     })
 

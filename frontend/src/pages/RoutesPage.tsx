@@ -411,6 +411,7 @@ export default function RoutesPage() {
     const { start, returnToStart: roundTrip, truckLabels } = splitPreview
     const total = splitPreview.result.routes.length
     const saved = [...alreadySaved]
+    let failedPart = ''
     try {
       setOptimizing(true)
       setSplitSaving(true)
@@ -420,6 +421,7 @@ export default function RoutesPage() {
         // BOOK-28: each truck's route is priced from the rate card of that truck's type.
         const truck = fleet.trucks.find((t) => t.id === route.truckId)
         const cost = routeCost(distance, truck?.vehicle_type, truckCatalog)
+        failedPart = truckLabels[route.truckId] ?? route.truckId
         await routesSupabaseApi.create({
           name: `${formData.name.trim() || 'Route'} - ${truckLabels[route.truckId] ?? route.truckId}`,
           start_location: start,
@@ -442,8 +444,8 @@ export default function RoutesPage() {
       if (saved.length > alreadySaved.length) fetchRoutes()
       toast.error(
         saved.length > 0
-          ? `Saved ${saved.length} of ${total} routes. The rest could not be saved. Please try again.`
-          : 'Failed to save routes. Please try again.'
+          ? `Saved ${saved.length} of ${total} routes. Could not save the route for ${failedPart}. Try again to save the rest.`
+          : `Could not save the route for ${failedPart}. Please try again.`
       )
     } finally {
       setSplitSaving(false)

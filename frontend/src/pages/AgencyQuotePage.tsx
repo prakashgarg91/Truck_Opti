@@ -33,6 +33,7 @@ interface Data {
   clients: AgreementRow[]
   tariffs: FreightTariff[]
   table: PincodeTable
+  negotiatedIds: Set<string>
 }
 
 interface Form {
@@ -43,6 +44,7 @@ interface Form {
   vehicleType: string
   agreementId: string
   weight: string
+  quotedPrice: string
 }
 
 interface Result {
@@ -56,7 +58,9 @@ interface Result {
   coverage: ClientPinCoverage[]
 }
 
-const EMPTY_FORM: Form = { pickupPin: '', dropPin: '', pickupName: '', dropName: '', vehicleType: '', agreementId: '', weight: '' }
+const EMPTY_FORM: Form = { pickupPin: '', dropPin: '', pickupName: '', dropName: '', vehicleType: '', agreementId: '', weight: '', quotedPrice: '' }
+
+const ROUTE_AND_CLIENT_KEYS: (keyof Form)[] = ['agreementId', 'pickupPin', 'dropPin', 'pickupName', 'dropName']
 
 export default function AgencyQuotePage() {
   const vehicleTypes = useVehicleTypes()
@@ -71,12 +75,13 @@ export default function AgencyQuotePage() {
     setLoading(true)
     setLoadError(null)
     try {
-      const [clients, tariffRows, table] = await Promise.all([
+      const [clients, tariffRows, table, negotiatedIds] = await Promise.all([
         agencyClientsApi.listAgreements(),
         agencyLoadPlansApi.listTariffs(),
         loadPincodeTable(),
+        agencyClientsApi.listNegotiatedPriceClientIds(),
       ])
-      setData({ clients, tariffs: tariffRows.map(freightTariffFromRow), table })
+      setData({ clients, tariffs: tariffRows.map(freightTariffFromRow), table, negotiatedIds: new Set(negotiatedIds) })
     } catch (error) {
       logger.error('Failed to load rate quote data', error)
       setLoadError(toUserFacingErrorMessage(error, 'Could not load rates and PIN codes. Try again.'))
@@ -96,7 +101,8 @@ export default function AgencyQuotePage() {
     return data.clients.filter((c) => c.status === 'active' && withRates.has(c.id))
   }, [data])
 
-  const set = (key: keyof Form) => (value: string) => setForm((f) => ({ ...f, [key]: value }))
+  const set = (key: keyof Form) => (value: string) =>
+    setForm((f) => ({ ...f, [key]: value, ...(ROUTE_AND_CLIENT_KEYS.includes(key) ? { quotedPrice: '' } : {}) }))
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -207,6 +213,8 @@ export default function AgencyQuotePage() {
       </div>
     )
   }
+
+  const negotiated = data.negotiatedIds.has(form.agreementId || quotable[0]?.id || '')
 
   return (
     <div className="p-4 md:p-8 space-y-6 max-w-2xl mx-auto">
@@ -328,13 +336,23 @@ export default function AgencyQuotePage() {
         </button>
       </form>
 
-      {result && <QuoteResult result={result} />}
+      {result && <QuoteResult result={result} quotedPrice={negotiated ? form.quotedPrice : null} onQuotedPriceChange={set('quotedPrice')} />}
     </div>
   )
 }
 
-function QuoteResult({ result }: { result: Result }) {
+// Optional negotiated price. Empty means no quote; anything that is not a positive number is an error.
+function readQuotedPrice(text: string): { amount: number | null; error: string | null } {
+  const trimmed = text.trim()
+  if (trimmed === '') return { amount: null, error: null }
+  const amount = Number(trimmed)
+  if (!Number.isFinite(amount) || amount <= 0) return { amount: null, error: 'Quoted price must be a positive number of rupees.' }
+  return { amount, error: null }
+}
+
+function QuoteResult({ result, quotedPrice, onQuotedPriceChange }: { result: Result; quotedPrice: string | null; onQuotedPriceChange: (value: string) => void }) {
   const { serviceable, distanceKm, freight, vehicleLabel, pin, coverage } = result
+  const quoted = quotedPrice === null ? null : readQuotedPrice(quotedPrice)
   return (
     <section aria-labelledby="quote-result-title" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900" data-testid="quote-result">
       <h2 id="quote-result-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">Quote for {vehicleLabel}</h2>
@@ -349,6 +367,25 @@ function QuoteResult({ result }: { result: Result }) {
         </p>
       )}
       {serviceable.ok && freight && <FreightLine freight={freight} />}
+      {quotedPrice !== null && (
+        <div className="space-y-2">
+          <label htmlFor="quote-quoted-price" className="block text-sm font-medium text-slate-800 dark:text-slate-200">Quoted price (₹)</label>
+          <input
+            id="quote-quoted-price"
+            name="quote-quoted-price"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={quotedPrice}
+            onChange={(e) => onQuotedPriceChange(e.target.value)}
+            aria-invalid={quoted?.error ? true : undefined}
+            aria-describedby={quoted?.error ? 'quote-quoted-price-error' : undefined}
+            className={INPUT_CLASS}
+          />
+          {quoted?.error && <p id="quote-quoted-price-error" className="mt-1 text-xs text-red-800 dark:text-red-300">{quoted.error}</p>}
+          {quoted && quoted.amount !== null && <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Quoted price: {rupees(quoted.amount)}</p>}
+        </div>
+      )}
       <ServiceabilityBlock pin={pin} vehicleLabel={vehicleLabel} />
       <CoverageList coverage={coverage} />
     </section>

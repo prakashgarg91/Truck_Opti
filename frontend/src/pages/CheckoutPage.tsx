@@ -1,5 +1,5 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, Check, CheckCircle2, Loader2, ShieldCheck, Smartphone } from 'lucide-react'
 import { getRazorpayConfig } from '../services/razorpayPayment'
 import {
@@ -15,13 +15,14 @@ import {
   pollForActivation,
   type Entitlement,
 } from '../lib/billingState'
-import { openRazorpayCheckout } from '../components/billing/razorpayCheckout'
+import { openRazorpayCheckout, type RazorpayPaid } from '../components/billing/razorpayCheckout'
 import { PaymentSupportNotice } from '../components/billing/PaymentSupportNotice'
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS_RING } from '../components/billing/styles'
 import { useEntitlement } from '../components/billing/useEntitlement'
 import { logger } from '../utils/logger'
 import { useAuthStore } from '../stores/authStore'
 import { taxModeOf, useSellerGstRegistered } from '../hooks/useSellerGstRegistered'
+import { useAgencyAccess } from '../hooks/useAgencyAccess'
 
 type PlanTier = 'starter' | 'growth' | 'professional'
 type Phase = 'form' | 'opening' | 'activating' | 'active' | 'timeout' | 'support'
@@ -44,6 +45,7 @@ const CheckoutPage: React.FC = () => {
   const { user } = useAuthStore()
   const { entitlement: current, refetch: refetchEntitlement } = useEntitlement()
   const sellerGst = useSellerGstRegistered()
+  const access = useAgencyAccess()
   // The server quote, once an order exists, is the authority; before that, the platform flag.
   const [quoteGstRegistered, setQuoteGstRegistered] = useState<boolean | null>(null)
   const taxMode = quoteGstRegistered === null
@@ -125,6 +127,8 @@ const CheckoutPage: React.FC = () => {
       // keep the cached snapshot
     }
 
+    // Until Razorpay returns a payment, nothing is captured and the form is the right place to retry.
+    let payment: RazorpayPaid | null = null
     try {
       // Only plan, cycle and coupon are sent. The server prices and taxes.
       const order = await checkoutApi.createOrder({
@@ -152,14 +156,24 @@ const CheckoutPage: React.FC = () => {
         setPhase('form')
         return
       }
+      payment = outcome.payload
+    } catch (error) {
+      logger.error('Payment error:', error)
+      setFormError(error instanceof Error && error.message ? error.message : 'Payment could not be started. Please try again.')
+      setPhase('form')
+      return
+    }
 
+    // Razorpay has returned a payment id, so money may be captured. From here on no error may
+    // send the buyer back to the form: that invites a second payment. Errors go to support.
+    try {
       // The callback is not activation. Ask the server to verify, then watch
       // the entitlement until it says active.
       setPhase('activating')
-      const verdict = await checkoutApi.verifyPayment(outcome.payload)
+      const verdict = await checkoutApi.verifyPayment(payment)
       if (verdict.kind === 'support') {
         // Not applied on the server: polling would only end in the "taking longer" screen.
-        setSupportNotice({ message: verdict.message, paymentId: outcome.payload.razorpay_payment_id })
+        setSupportNotice({ message: verdict.message, paymentId: payment.razorpay_payment_id })
         setPhase('support')
         return
       }
@@ -173,11 +187,14 @@ const CheckoutPage: React.FC = () => {
       await refetchEntitlement()
       setPhase(result === 'activated' ? 'active' : 'timeout')
     } catch (error) {
-      logger.error('Payment error:', error)
-      setFormError(error instanceof Error && error.message ? error.message : 'Payment could not be started. Please try again.')
-      setPhase('form')
+      logger.error('Payment received but verification failed:', error)
+      setSupportNotice({ message: null, paymentId: payment.razorpay_payment_id })
+      setPhase('support')
     }
   }
+
+  // Agency staff cannot buy or change a plan (SubscriptionPage shows them read-only).
+  if (access.isStaff) return <Navigate to="/subscription" replace />
 
   if (loadState === 'loading') {
     return (

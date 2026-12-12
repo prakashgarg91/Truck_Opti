@@ -361,6 +361,30 @@ export const agencyClientsApi = {
         )
     },
 
+    /**
+     * Ids of the clients for whom a negotiated price may be quoted. A separate read, so that a database
+     * without migration 20261212100000 only means "off for everyone" and never breaks the client pages.
+     */
+    async listNegotiatedPriceClientIds(): Promise<string[]> {
+        try {
+            const rows = await readRows<{ id: string }>('agency_client_agreements', 'id', 'Failed to load the price setting', (q) =>
+                (q as { eq: (c: string, v: boolean) => unknown }).eq('allow_negotiated_price', true)
+            )
+            return rows.map((r) => r.id)
+        } catch {
+            return []
+        }
+    },
+
+    setNegotiatedPrice(agreementId: string, allow: boolean) {
+        return runCommand(
+            'agency_client_set_negotiated_price',
+            { p_agreement_id: agreementId, p_allow: allow },
+            'Failed to save the price setting',
+            () => ({})
+        )
+    },
+
     createSite(input: {
         agreementId: string
         siteKind: SiteKind

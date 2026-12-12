@@ -141,7 +141,9 @@ export default function Dashboard() {
   const {
     data: dashboardData,
     isLoading: loading,
-    isError: loadError
+    isError: loadError,
+    isFetching,
+    refetch
   } = useQuery({
     queryKey: ['dashboard-stats'],
     queryFn: () => fetchDashboardData(),
@@ -208,7 +210,11 @@ export default function Dashboard() {
     setCostEstimate(prev => ({ ...prev, ...changes, result }))
   }
 
-  if (loading && !loadError) {
+  // A retry after a failed load keeps the query in its error state while it refetches,
+  // so the skeleton is shown for that refetch as well as for the first load.
+  const retrying = loadError && isFetching
+
+  if ((loading && !loadError) || retrying) {
     return (
       <div className="p-4 space-y-6 pb-8">
         <h1 className="sr-only">Dashboard</h1>
@@ -247,6 +253,13 @@ export default function Dashboard() {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {'Please check your connection and try again'}
         </p>
+        <button
+          type="button"
+          onClick={() => { void refetch() }}
+          className="btn btn-primary mt-4"
+        >
+          Retry
+        </button>
       </div>
     )
   }
