@@ -385,7 +385,8 @@ async function main() {
       WHERE n.nspname = 'public'
         AND p.proname ~ '^agency_(member|client|tariff|driver_invitation)'
     `)
-    expect(fns.length === 18, `expected exactly 18 D2 command/predicate functions, found ${fns.length}`)
+    // 18 D2 functions plus agency_client_set_detention (#136, 20261212130000)
+    expect(fns.length === 19, `expected exactly 19 D2 command/predicate functions, found ${fns.length}`)
     for (const f of fns) {
       expect(f.definer === true, `${f.name} must be SECURITY DEFINER`)
       expect(JSON.stringify(f.config || []).includes('search_path'), `${f.name} must pin search_path`)

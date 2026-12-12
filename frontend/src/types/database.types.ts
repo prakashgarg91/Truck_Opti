@@ -620,25 +620,6 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"agency_client_agreements": {
-                  Row: {
-                    "agency_id": string,"allow_negotiated_price": boolean,"client_gstin": string | null,"client_name": string,"created_at": string,"created_by": string | null,"id": string,"idempotency_key": string,"payment_terms_days": number | null,"status": string,"updated_at": string,"version": number
-                  }
-                  Insert: {
-                    "agency_id": string,"allow_negotiated_price"?: boolean,"client_gstin"?: string | null,"client_name": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key": string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
-                  }
-                  Update: {
-                    "agency_id"?: string,"allow_negotiated_price"?: boolean,"client_gstin"?: string | null,"client_name"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"idempotency_key"?: string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "agency_client_agreements_agency_id_fkey"
-      columns: ["agency_id"]
-isOneToOne: false
-      referencedRelation: "transport_agencies"
-      referencedColumns: ["id"]
-    }
-                  ]
                 },"agency_client_contacts": {
                   Row: {
                     "agency_id": string,"agreement_id": string,"created_at": string,"email": string | null,"full_name": string,"id": string,"idempotency_key": string,"phone": string,"site_id": string | null,"status": string,"updated_at": string,"version": number
@@ -1053,31 +1034,6 @@ isOneToOne: false
       columns: ["consignment_id", "agency_id"]
 isOneToOne: false
       referencedRelation: "agency_consignments"
-      referencedColumns: ["id", "agency_id"]
-    }
-                  ]
-                },"agency_consignments": {
-                  Row: {
-                    "agency_id": string,"cartons_revision": number,"cod_amount_paise": number,"consignee_name": string | null,"consignee_phone": string | null,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"freight_terms": string,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
-                  }
-                  Insert: {
-                    "agency_id": string,"cartons_revision"?: number,"cod_amount_paise"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"freight_terms"?: string,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
-                  }
-                  Update: {
-                    "agency_id"?: string,"cartons_revision"?: number,"cod_amount_paise"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"freight_terms"?: string,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "agency_consignments_agency_id_fkey"
-      columns: ["agency_id"]
-isOneToOne: false
-      referencedRelation: "transport_agencies"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "agency_consignments_order_fk"
-      columns: ["order_id", "agency_id"]
-isOneToOne: true
-      referencedRelation: "agency_orders"
       referencedColumns: ["id", "agency_id"]
     }
                   ]
@@ -2560,6 +2516,50 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"agency_client_agreements": {
+                  Row: {
+                    "agency_id": string,"allow_negotiated_price": boolean,"client_gstin": string | null,"client_name": string,"created_at": string,"created_by": string | null,"detention_free_hours": number | null,"detention_rate_paise": number | null,"detention_rate_unit": string | null,"id": string,"idempotency_key": string,"payment_terms_days": number | null,"status": string,"updated_at": string,"version": number
+                  }
+                  Insert: {
+                    "agency_id": string,"allow_negotiated_price"?: boolean,"client_gstin"?: string | null,"client_name": string,"created_at"?: string,"created_by"?: string | null,"detention_free_hours"?: number | null,"detention_rate_paise"?: number | null,"detention_rate_unit"?: string | null,"id"?: string,"idempotency_key": string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "agency_id"?: string,"allow_negotiated_price"?: boolean,"client_gstin"?: string | null,"client_name"?: string,"created_at"?: string,"created_by"?: string | null,"detention_free_hours"?: number | null,"detention_rate_paise"?: number | null,"detention_rate_unit"?: string | null,"id"?: string,"idempotency_key"?: string,"payment_terms_days"?: number | null,"status"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_client_agreements_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agency_consignments": {
+                  Row: {
+                    "agency_id": string,"cartons_revision": number,"cod_amount_paise": number,"consignee_name": string | null,"consignee_phone": string | null,"created_at": string,"delivery_code": string,"delivery_code_failures": number,"delivery_code_locked_until": string | null,"drop_arrived_at": string | null,"drop_released_at": string | null,"freight_terms": string,"goods_revision": number,"gr_number": string,"id": string,"idempotency_key": string,"order_id": string,"pickup_arrived_at": string | null,"pickup_released_at": string | null,"qr_token": string,"status": string,"tracking_token": string,"updated_at": string,"version": number
+                  }
+                  Insert: {
+                    "agency_id": string,"cartons_revision"?: number,"cod_amount_paise"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"drop_arrived_at"?: string | null,"drop_released_at"?: string | null,"freight_terms"?: string,"goods_revision"?: number,"gr_number": string,"id"?: string,"idempotency_key": string,"order_id": string,"pickup_arrived_at"?: string | null,"pickup_released_at"?: string | null,"qr_token": string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "agency_id"?: string,"cartons_revision"?: number,"cod_amount_paise"?: number,"consignee_name"?: string | null,"consignee_phone"?: string | null,"created_at"?: string,"delivery_code"?: string,"delivery_code_failures"?: number,"delivery_code_locked_until"?: string | null,"drop_arrived_at"?: string | null,"drop_released_at"?: string | null,"freight_terms"?: string,"goods_revision"?: number,"gr_number"?: string,"id"?: string,"idempotency_key"?: string,"order_id"?: string,"pickup_arrived_at"?: string | null,"pickup_released_at"?: string | null,"qr_token"?: string,"status"?: string,"tracking_token"?: string,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agency_consignments_agency_id_fkey"
+      columns: ["agency_id"]
+isOneToOne: false
+      referencedRelation: "transport_agencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agency_consignments_order_fk"
+      columns: ["order_id", "agency_id"]
+isOneToOne: true
+      referencedRelation: "agency_orders"
+      referencedColumns: ["id", "agency_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -3169,9 +3169,6 @@ isOneToOne: true
 "agency_vehicle_set_payload":
 { Args: { "p_expected_version": number,"p_payload_kg": number,"p_vehicle_id": string }; Returns: Json
                            },
-"agency_vehicle_set_service":
-{ Args: { "p_expected_version": number,"p_interval_km": number | null,"p_interval_months": number | null,"p_last_service_km": number | null,"p_last_service_on": string | null,"p_vehicle_id": string }; Returns: Json
-                           },
 "cancel_shipment":
 { Args: { "p_shipment_id": string }; Returns: Json
                            },
@@ -3231,6 +3228,18 @@ isOneToOne: true
 { Args: { "p_pickup": string,"p_shipment_id": string,"p_vehicle_type": string }; Returns: {
               "driver_id": string,"band": number
             }[]
+                           },
+"agency_client_set_detention":
+{ Args: { "p_agreement_id": string,"p_free_hours": number,"p_rate_paise": number,"p_rate_unit": string }; Returns: Json
+                           },
+"agency_consignment_detention_read":
+{ Args: { "p_consignment_id": string }; Returns: Json
+                           },
+"agency_consignment_set_stop_times":
+{ Args: { "p_arrived_at": string,"p_consignment_id": string,"p_expected_version": number,"p_released_at": string,"p_stop": string }; Returns: Json
+                           },
+"agency_vehicle_set_service":
+{ Args: { "p_expected_version": number,"p_interval_km": number,"p_interval_months": number,"p_last_service_km": number,"p_last_service_on": string,"p_vehicle_id": string }; Returns: Json
                            }
           }
           Enums: {

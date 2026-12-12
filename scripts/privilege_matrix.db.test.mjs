@@ -133,6 +133,11 @@ const AUTHENTICATED_RPC = [
   'admin_location_access_grant', 'admin_location_read_allowed',
   // P1-5 admin sensitive-field reveal (20261204020000): admin-only via is_admin_user(auth.uid()), reason required, audited
   'admin_reveal_sensitive_field',
+  // #137 service schedule (20261212120000): owner, dispatcher or fleet manager; refusals by message, version checked
+  'agency_vehicle_set_service',
+  // #136 detention (20261212130000): finance (or owner) sets a client's free hours and rate; dispatcher or fleet
+  // manager record stop times at the LR version; consignment readers read times plus terms
+  'agency_client_set_detention', 'agency_consignment_set_stop_times', 'agency_consignment_detention_read',
 ]
 
 /** Non-trigger functions that must NOT be executable by anon, authenticated or PUBLIC (service_role only). */

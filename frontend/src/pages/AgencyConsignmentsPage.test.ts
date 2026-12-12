@@ -660,3 +660,13 @@ describe('AgencyConsignmentsPage e-way bill expiry (#138)', () => {
         expect(box?.textContent).not.toContain('000002')
     })
 })
+
+describe('AgencyConsignmentsPage detention (#136)', () => {
+    it('shows a collapsed waiting time and detention section on each LR', async () => {
+        h.listConsignments.mockResolvedValue([consignment('c-1', 'o-1', 'in_transit')])
+        await mountPage()
+        const toggle = q('[data-testid="detention-toggle-c-1"]')
+        expect(toggle?.textContent).toContain('Waiting time and detention')
+        expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    })
+})

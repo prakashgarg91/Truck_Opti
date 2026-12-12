@@ -28,6 +28,7 @@ import { downloadGrPdf } from '../lib/grPrint'
 import { checkConsigneeDraft } from '../lib/consignee'
 import ConsigneePanel from '../components/consignments/ConsigneePanel'
 import FreightTermsPanel from '../components/consignments/FreightTermsPanel'
+import DetentionPanel from '../components/consignments/DetentionPanel'
 import PodPhotoPanel from '../components/consignments/PodPhotoPanel'
 import { useAgencyAccess } from '../hooks/useAgencyAccess'
 import { messagingConsentApi, type MessagingConsentRow } from '../services/messagingConsentApi'
@@ -822,6 +823,15 @@ export default function AgencyConsignmentsPage() {
                     canRecord={canRecordCollection}
                     onSaved={fetchAll}
                   />
+
+                  {canReadConsignee && (
+                    <DetentionPanel
+                      consignmentId={c.id}
+                      grNumber={c.gr_number}
+                      canManage={canManageConsignee}
+                      onSaved={fetchAll}
+                    />
+                  )}
 
                   <PodPhotoPanel consignmentId={c.id} grNumber={c.gr_number} canUse={canUsePodPhotos} />
 
