@@ -3,7 +3,7 @@
 // Codes stay within the 20 characters that the tyre_events position column allows. Older free-text
 // positions (for example "RR2") are not codes here; they still display and save as typed.
 
-export type AxleLayoutId = '6W' | '10W' | '12W' | '14W'
+export type AxleLayoutId = '6W' | '10W' | '12W' | '14W' | '16W'
 
 export interface TyrePosition {
   code: string
@@ -12,21 +12,26 @@ export interface TyrePosition {
   side: 'L' | 'R' | 'C'
 }
 
-/** Single-tyre front axles and dual-tyre rear axles for each wheel count. Every layout has one spare. */
+/**
+ * Single-tyre front axles and dual-tyre rear axles for each wheel count (front axles x 2 + rear axles x 4
+ * road wheels). Every layout also has one spare, which is not counted in the wheel number.
+ */
 const AXLES: Record<AxleLayoutId, { front: number; rear: number }> = {
   '6W': { front: 1, rear: 1 },
   '10W': { front: 1, rear: 2 },
   '12W': { front: 2, rear: 2 },
-  '14W': { front: 2, rear: 3 },
+  '14W': { front: 1, rear: 3 },
+  '16W': { front: 2, rear: 3 },
 }
 
-export const AXLE_LAYOUTS: readonly AxleLayoutId[] = ['6W', '10W', '12W', '14W']
+export const AXLE_LAYOUTS: readonly AxleLayoutId[] = ['6W', '10W', '12W', '14W', '16W']
 
 export const AXLE_LAYOUT_LABEL: Record<AxleLayoutId, string> = {
   '6W': '6 wheels',
   '10W': '10 wheels',
   '12W': '12 wheels',
   '14W': '14 wheels',
+  '16W': '16 wheels',
 }
 
 const REAR_TYRES = [
@@ -59,11 +64,15 @@ export function positionsFor(layout: AxleLayoutId): TyrePosition[] {
   return result
 }
 
-const ALL_POSITIONS = positionsFor('14W')
+const ALL_POSITIONS = positionsFor('16W')
 const BY_CODE = new Map(ALL_POSITIONS.map((p) => [p.code, p]))
 
 export function isKnownPositionCode(code: string): boolean {
   return BY_CODE.has(code)
+}
+
+export function layoutHasCode(layout: AxleLayoutId, code: string): boolean {
+  return positionsFor(layout).some((p) => p.code === code)
 }
 
 /** The plain label for a known code; any other value comes back unchanged so old entries still show. */

@@ -72,6 +72,18 @@ describe('TyrePositionPicker', () => {
         expect(q('[data-testid="tyre-position-selected"]')?.textContent).toBe('Selected: Rear axle 3, right outer')
     })
 
+    it('clears a picked wheel that a smaller layout does not have', async () => {
+        await mount()
+        await click(buttonByText('14 wheels'))
+        await click(q('button[data-code="R3RO"]'))
+        await click(buttonByText('6 wheels'))
+        expect(q('button[data-code="R3RO"]')).toBeNull()
+        expect(q('[data-testid="tyre-position-selected"]')?.textContent).toBe('No position selected')
+        await click(q('button[data-code="R1LO"]'))
+        await click(buttonByText('10 wheels'))
+        expect(q('button[data-code="R1LO"]')?.getAttribute('aria-checked')).toBe('true')
+    })
+
     it('keeps a typed position and goes back to the diagram on request', async () => {
         await mount('RR2')
         const box = q('#pos') as HTMLInputElement

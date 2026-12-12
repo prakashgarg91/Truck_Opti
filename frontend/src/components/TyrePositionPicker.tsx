@@ -6,6 +6,7 @@ import {
   guessLayout,
   isKnownPositionCode,
   labelForCode,
+  layoutHasCode,
   positionsFor,
   type AxleLayoutId,
 } from '../lib/tyrePositions'
@@ -74,7 +75,11 @@ export default function TyrePositionPicker({
             type="button"
             disabled={disabled}
             aria-pressed={layout === option}
-            onClick={() => setLayout(option)}
+            onClick={() => {
+              setLayout(option)
+              // A wheel that the new layout does not have must not stay selected out of sight.
+              if (isKnownPositionCode(value) && !layoutHasCode(option, value)) onChange('')
+            }}
             className={`min-h-[44px] min-w-0 flex-1 rounded-lg px-1 text-xs font-semibold disabled:opacity-60 ${FOCUS_RING} ${
               layout === option ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
