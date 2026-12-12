@@ -168,7 +168,7 @@ const STATIC_MESSAGES: Readonly<Record<Exclude<FleetCareErrorCode, 'unknown'>, s
     size_required: 'Enter a size (up to 30 characters).',
     invalid_event: 'Choose what happened to the tyre.',
     truck_required: 'Choose a truck for this event.',
-    position_required: 'Enter the position, for example FL or RR2.',
+    position_required: 'Choose the tyre position.',
     position_too_long: 'The position is too long. Keep it within 20 characters.',
     position_occupied: 'Another tyre is already in that position on this truck.',
     odometer_before_last_event: 'The odometer is below the last recorded event for this tyre.',

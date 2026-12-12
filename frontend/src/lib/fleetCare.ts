@@ -315,7 +315,7 @@ export function parseTyreEventForm(input: TyreEventInput, today: string): ParseR
   const retread = event === 'retread'
   if (!retread && !input.truckId) errors.truckId = 'Choose a truck.'
   const position = input.position.trim()
-  if ((event === 'fit' || event === 'rotate') && position === '') errors.position = 'Enter the position, for example FL or RR2.'
+  if ((event === 'fit' || event === 'rotate') && position === '') errors.position = 'Choose the tyre position.'
   else if (position.length > 20) errors.position = 'Keep the position within 20 characters.'
   const odoText = input.odometerKm.trim().replace(/,/g, '')
   let odometer: number | null = null

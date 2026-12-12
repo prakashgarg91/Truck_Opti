@@ -14,6 +14,8 @@ import {
 import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt } from '../components/billing/BillingGate'
+import TyrePositionPicker from '../components/TyrePositionPicker'
+import { describePosition } from '../lib/tyrePositions'
 import {
   TYRE_EVENT_LABEL,
   formatRupees,
@@ -150,6 +152,17 @@ export default function AgencyTyresPage() {
 
   const selectedTyre = tyres.find((t) => t.id === eventTyre) ?? null
   const eventOptions = selectedTyre ? NEXT_EVENTS[selectedTyre.status] : []
+  const needsPosition = eventForm.event === 'fit' || eventForm.event === 'rotate'
+
+  // Positions on the chosen truck already holding another fitted tyre, so the picker can grey them out.
+  const occupiedPositions = useMemo(() => {
+    const map: Record<string, string> = {}
+    if (!eventForm.truckId) return map
+    for (const t of tyres) {
+      if (t.status === 'fitted' && t.truck_id === eventForm.truckId && t.position && t.id !== eventTyre) map[t.position] = t.serial_no
+    }
+    return map
+  }, [tyres, eventForm.truckId, eventTyre])
 
   const onAdd = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -320,7 +333,7 @@ export default function AgencyTyresPage() {
                         <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${style.tone}`}>{style.label}</span>
                       </td>
                       <td className="py-2 pr-4">
-                        {t.status === 'fitted' ? `${truckLabel(t.truck_id)} · ${t.position ?? ''}` : truckLabel(t.truck_id)}
+                        {t.status === 'fitted' ? `${truckLabel(t.truck_id)} · ${describePosition(t.position ?? '')}` : truckLabel(t.truck_id)}
                       </td>
                       <td className="py-2 pr-4 text-right" data-testid={`tyre-life-${t.id}`}>{(life?.lifeKm ?? 0).toLocaleString('en-IN')}</td>
                       <td className="py-2 pr-4 text-right">{formatRupees(t.cost)}</td>
@@ -408,11 +421,22 @@ export default function AgencyTyresPage() {
               </select>
               <FieldError id="tyre-event-truckId-error" message={eventErrors.truckId} />
             </div>
-            <div>
-              <label htmlFor="tyre-event-position" className="block text-sm font-medium text-slate-800">Position</label>
-              <input id="tyre-event-position" className={INPUT} placeholder="FL, FR, RL, RR2" value={eventForm.position} onChange={(e) => setEventForm((prev) => ({ ...prev, position: e.target.value }))} aria-invalid={!!eventErrors.position} aria-describedby={eventErrors.position ? 'tyre-event-position-error' : undefined} />
-              <FieldError id="tyre-event-position-error" message={eventErrors.position} />
-            </div>
+            {needsPosition && (
+              <div className="sm:col-span-2">
+                <p id="tyre-event-position-label" className="block text-sm font-medium text-slate-800">Position *</p>
+                <TyrePositionPicker
+                  key={eventForm.truckId || 'no-truck'}
+                  id="tyre-event-position"
+                  labelId="tyre-event-position-label"
+                  value={eventForm.position}
+                  onChange={(position) => setEventForm((prev) => ({ ...prev, position }))}
+                  occupied={occupiedPositions}
+                  invalid={!!eventErrors.position}
+                  describedBy={eventErrors.position ? 'tyre-event-position-error' : undefined}
+                />
+                <FieldError id="tyre-event-position-error" message={eventErrors.position} />
+              </div>
+            )}
             <div>
               <label htmlFor="tyre-event-odometerKm" className="block text-sm font-medium text-slate-800">Odometer (km)</label>
               <input id="tyre-event-odometerKm" inputMode="numeric" className={INPUT} value={eventForm.odometerKm} onChange={(e) => setEventForm((prev) => ({ ...prev, odometerKm: e.target.value }))} aria-invalid={!!eventErrors.odometerKm} aria-describedby={eventErrors.odometerKm ? 'tyre-event-odometerKm-error' : undefined} />
