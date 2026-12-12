@@ -22,6 +22,8 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../utils/formatters'
 import { formatShipmentFreight, shipmentFreight } from '../lib/freight'
 import toast from 'react-hot-toast'
+import { useDriverText } from '../hooks/useDriverText'
+import { driverTextNow } from '../lib/i18n'
 import { logger } from '../utils/logger'
 import { resolveTripPhotoUrl } from '../services/tripPhotoUrl'
 import { driverTrackingApi } from '../services/driverTrackingApi'
@@ -117,6 +119,7 @@ function statusToStep(status: string): TripStep {
 export default function DriverTripPage() {
   const { jobId } = useParams<{ jobId: string }>()
   const { user } = useAuthStore()
+  const t = useDriverText()
   const navigate = useNavigate()
 
   const [job, setJob] = useState<TripJob | null>(null)
@@ -417,7 +420,7 @@ export default function DriverTripPage() {
     const result = await persistJobProgress('in_transit', { pickup_otp: verifiedPickupOtp })
     if (isJobProgressOk(result)) {
       setStep('in_transit')
-      toast.success('Journey started')
+      toast.success(driverTextNow('trip.toastStarted'))
       return true
     }
     handleProgressRejection(result, 'pickup_otp')
@@ -448,7 +451,7 @@ export default function DriverTripPage() {
         },
       })
       if (choice === 'granted' && outcome === 'not_sharing') {
-        toast.error('Live location could not be turned on. Use Share live location to try again.')
+        toast.error(driverTextNow('trip.toastLiveRetryShare'))
       }
       return
     }
@@ -458,7 +461,7 @@ export default function DriverTripPage() {
       if (await recordTripConsent()) {
         beginTripSharing()
       } else {
-        toast.error('Live location could not be turned on. Try again.')
+        toast.error(driverTextNow('trip.toastLiveRetry'))
       }
       return
     }
@@ -474,7 +477,7 @@ export default function DriverTripPage() {
       },
     })
     if (choice === 'granted' && outcome === 'not_sharing') {
-      toast.error('The trip has started, but live location could not be turned on. Use Share live location to try again.')
+      toast.error(driverTextNow('trip.toastStartedNoLive'))
     }
   }
 
@@ -496,7 +499,7 @@ export default function DriverTripPage() {
     }
     if (error) {
       logger.error('[DriverTripPage]', error)
-      toast.error('Failed to update trip status.')
+      toast.error(driverTextNow('trip.toastStatusFailed'))
       return null
     }
 
@@ -552,7 +555,7 @@ export default function DriverTripPage() {
     const result = await persistJobProgress('pickup_arrived')
     if (isJobProgressOk(result)) {
       setStep('pickup_otp')
-      toast.success('Arrived at pickup — enter customer OTP')
+      toast.success(driverTextNow('trip.toastAtPickup'))
     } else {
       handleProgressRejection(result, 'pickup_otp')
     }
@@ -567,13 +570,13 @@ export default function DriverTripPage() {
     setVerifiedPickupOtp(otpInput.trim())
     setStep('loading_photo')
     setOtpInput('')
-    toast.success('OTP entered — continue with loading photo')
+    toast.success(driverTextNow('trip.toastPickupOtp'))
   }
 
   // Trip start: the driver answers the consent question first. The job moves to in_transit in answerConsentDialog.
   const handleStartJourney = () => {
     if (!verifiedPickupOtp) {
-      toast.error('Pickup OTP is required before starting the journey.')
+      toast.error(driverTextNow('trip.toastPickupOtpRequired'))
       setStep('pickup_otp')
       return
     }
@@ -590,7 +593,7 @@ export default function DriverTripPage() {
         watchIdRef.current = null
       }
       setStep('destination_otp')
-      toast.success('Arrived at destination — enter recipient OTP')
+      toast.success(driverTextNow('trip.toastAtDrop'))
     } else {
       handleProgressRejection(result, 'destination_otp')
     }
@@ -605,7 +608,7 @@ export default function DriverTripPage() {
     setVerifiedDeliveryOtp(otpInput.trim())
     setStep('delivery_photo')
     setOtpInput('')
-    toast.success('OTP entered — capture delivery photo')
+    toast.success(driverTextNow('trip.toastDropOtp'))
   }
 
   const uploadPhoto = async (file: File, field: 'photo_loading_url' | 'photo_delivery_url'): Promise<string | null> => {
@@ -650,15 +653,15 @@ export default function DriverTripPage() {
     const uploadedPhotoUrl = await uploadPhoto(file, field)
     if (!uploadedPhotoUrl) {
       setUploadFailure(field)
-      toast.error('Photo upload failed. Please retry before continuing.')
+      toast.error(driverTextNow('trip.toastPhotoFailed'))
       return
     }
-    toast.success('Photo captured!')
+    toast.success(driverTextNow('trip.toastPhoto'))
   }
 
   const handleCompleteDelivery = async () => {
     if (!verifiedDeliveryOtp) {
-      toast.error('Delivery OTP is required before completing the trip.')
+      toast.error(driverTextNow('trip.toastDropOtpRequired'))
       setStep('destination_otp')
       return
     }
@@ -667,7 +670,7 @@ export default function DriverTripPage() {
     })
     if (isJobProgressOk(result)) {
       setStep('complete')
-      toast.success('🎉 Delivery complete! Great job.')
+      toast.success(driverTextNow('trip.toastDone'))
       navigate('/driver/dashboard')
     } else {
       handleProgressRejection(result, 'destination_otp')
@@ -686,7 +689,7 @@ export default function DriverTripPage() {
     return (
       <div role="status" aria-busy="true" className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900">
         <RefreshCw className="animate-spin text-blue-600" size={32} aria-hidden="true" />
-        <span className="sr-only">Loading trip…</span>
+        <span className="sr-only">{t('trip.loading')}</span>
       </div>
     )
   }
@@ -695,7 +698,7 @@ export default function DriverTripPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-slate-50 dark:bg-slate-900">
         <AlertTriangle size={48} className="text-amber-400 mb-4" aria-hidden="true" />
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">Could not load this trip</h2>
+        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">{t('trip.loadFailed')}</h2>
         <p role="alert" className="text-slate-500 dark:text-slate-400 mb-6 text-sm">
           Check your internet connection and try again.
         </p>
@@ -721,8 +724,8 @@ export default function DriverTripPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-slate-50 dark:bg-slate-900">
         <AlertTriangle size={48} className="text-amber-400 mb-4" aria-hidden="true" />
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">Trip Not Found</h2>
-        <p role="alert" className="text-slate-500 dark:text-slate-400 mb-6 text-sm">This job may have been cancelled or expired.</p>
+        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">{t('trip.notFound')}</h2>
+        <p role="alert" className="text-slate-500 dark:text-slate-400 mb-6 text-sm">{t('trip.notFoundBody')}</p>
         <button
           onClick={() => navigate('/driver/dashboard')}
           className={`min-h-[44px] bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold ${FOCUS_RING}`}
@@ -743,13 +746,13 @@ export default function DriverTripPage() {
       <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center gap-3">
         <button
           onClick={() => navigate('/driver/dashboard')}
-          aria-label="Back to dashboard"
+          aria-label={t('trip.back')}
           className={`p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 ${FOCUS_RING}`}
         >
           <ArrowLeft size={20} className="text-slate-600 dark:text-slate-400" aria-hidden="true" />
         </button>
         <div className="flex-1">
-          <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Active Trip</h1>
+          <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">{t('trip.title')}</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
             {shipment?.shipment_id || job.id.slice(-8)}
           </p>
@@ -804,13 +807,13 @@ export default function DriverTripPage() {
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3">
             <Package size={16} className="text-slate-400" />
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">Shipment Details</span>
+            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t('trip.details')}</span>
           </div>
           <div className="space-y-2">
             <div className="flex items-start gap-3">
               <div className="w-2 h-2 rounded-full bg-green-500 mt-1.5 flex-shrink-0" />
               <div>
-                <p className="text-xs text-slate-600 dark:text-slate-400">Pickup</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">{t('trip.pickup')}</p>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   {shipment?.origin || 'N/A'}
                 </p>
@@ -820,7 +823,7 @@ export default function DriverTripPage() {
               <div data-testid="trip-via-stops" className="flex items-start gap-3">
                 <div className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 flex-shrink-0" />
                 <div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Stops on the way</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{t('trip.stops')}</p>
                   <ol className="text-sm font-medium text-slate-700 dark:text-slate-300 list-decimal list-inside">
                     {viaStops.map((stop, index) => (
                       <li key={`${index}-${stop}`}>{stop}</li>
@@ -832,7 +835,7 @@ export default function DriverTripPage() {
             <div className="flex items-start gap-3">
               <div className="w-2 h-2 rounded-full bg-red-500 mt-1.5 flex-shrink-0" />
               <div>
-                <p className="text-xs text-slate-600 dark:text-slate-400">Destination</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">{t('trip.destination')}</p>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   {shipment?.destination || 'N/A'}
                 </p>
@@ -898,7 +901,7 @@ export default function DriverTripPage() {
                   onClick={() => void stopTripSharing()}
                   className={`min-h-[44px] px-4 rounded-xl bg-white dark:bg-slate-800 border border-green-300 dark:border-green-700 text-sm font-semibold text-green-800 dark:text-green-300 ${FOCUS_RING}`}
                 >
-                  Stop
+                  {t('trip.stop')}
                 </button>
               </div>
             )}
@@ -926,10 +929,10 @@ export default function DriverTripPage() {
             <div className="bg-blue-50 dark:bg-blue-900/20 rounded-2xl p-4 border border-blue-200 dark:border-blue-800/40">
               <div className="flex items-center gap-2 mb-3">
                 <Navigation size={18} className="text-blue-600" />
-                <span className="font-semibold text-blue-800 dark:text-blue-300">Navigate to Pickup</span>
+                <span className="font-semibold text-blue-800 dark:text-blue-300">{t('trip.navigatePickup')}</span>
               </div>
               <p className="text-sm text-blue-700 dark:text-blue-400 mb-4">
-                Drive to the pickup location and tap "Arrived at Pickup" when you reach there.
+                {t('trip.navigateHint')}
               </p>
               {shipment?.origin && (
                 <button
@@ -947,7 +950,7 @@ export default function DriverTripPage() {
               className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-4 bg-green-600 text-white rounded-2xl font-bold text-base disabled:opacity-60 ${FOCUS_RING}`}
             >
               <MapPin size={20} aria-hidden="true" />
-              {submitting ? 'Updating...' : 'Arrived at Pickup'}
+              {submitting ? t('trip.updating') : t('trip.arrivedPickup')}
             </button>
           </div>
         )}
@@ -958,7 +961,7 @@ export default function DriverTripPage() {
             <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl p-4 border border-amber-200 dark:border-amber-800/40">
               <div className="flex items-center gap-2 mb-2">
                 <KeyRound size={18} className="text-amber-600" aria-hidden="true" />
-                <span className="font-semibold text-amber-800 dark:text-amber-300">Enter Pickup OTP</span>
+                <span className="font-semibold text-amber-800 dark:text-amber-300">{t('trip.enterPickupOtp')}</span>
               </div>
               <p id="pickup-otp-hint" className="text-sm text-amber-700 dark:text-amber-400">
                 Ask the sender for the 4-digit OTP shown in their TruckOpti app. On your agency&apos;s own loads, your dispatcher gives you this OTP.
@@ -1013,7 +1016,7 @@ export default function DriverTripPage() {
             <div className="bg-violet-50 dark:bg-violet-900/20 rounded-2xl p-4 border border-violet-200 dark:border-violet-800/40">
               <div className="flex items-center gap-2 mb-2">
                 <Camera size={18} className="text-violet-600" />
-                <span className="font-semibold text-violet-800 dark:text-violet-300">Capture Loading Photo</span>
+                <span className="font-semibold text-violet-800 dark:text-violet-300">{t('trip.loadingPhoto')}</span>
               </div>
               <p className="text-sm text-violet-700 dark:text-violet-400">
                 Take a clear photo of the goods being loaded. This protects you in case of disputes.
@@ -1029,7 +1032,7 @@ export default function DriverTripPage() {
               ) : (
                 <div className="w-full h-40 rounded-xl bg-slate-100 dark:bg-slate-700 flex flex-col items-center justify-center mb-3">
                   <Camera size={32} className="text-slate-400 mb-2" />
-                  <p className="text-xs text-slate-600 dark:text-slate-400">No photo taken yet</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{t('trip.noPhoto')}</p>
                 </div>
               )}
               <input
@@ -1038,7 +1041,7 @@ export default function DriverTripPage() {
                 accept="image/*"
                 capture="environment"
                 className="hidden"
-                aria-label="Take loading photo"
+                aria-label={t('trip.takeLoadingPhoto')}
                 onChange={e => handlePhotoCapture(e, 'photo_loading_url')}
               />
               <button
@@ -1047,7 +1050,7 @@ export default function DriverTripPage() {
                 className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-3 bg-violet-600 text-white rounded-xl font-semibold text-sm disabled:opacity-60 ${FOCUS_RING}`}
               >
                 <Camera size={16} aria-hidden="true" />
-                {uploading ? 'Uploading...' : (photoPreview || resolvedLoadingPhoto) ? 'Retake Photo' : 'Take Photo'}
+                {uploading ? t('trip.uploading') : (photoPreview || resolvedLoadingPhoto) ? t('trip.retakePhoto') : t('trip.takePhoto')}
               </button>
               {(photoPreview || resolvedLoadingPhoto) && (
                 <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
@@ -1063,7 +1066,7 @@ export default function DriverTripPage() {
                 <div role="alert" className="mt-3 flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 dark:border-red-800/40 dark:bg-red-900/20 p-3">
                   <p className="text-xs font-medium text-red-700 dark:text-red-400 flex items-center gap-1">
                     <AlertTriangle size={12} aria-hidden="true" />
-                    Photo upload failed. Please retry before continuing.
+                    {t('trip.toastPhotoFailed')}
                   </p>
                   <button
                     type="button"
@@ -1081,7 +1084,7 @@ export default function DriverTripPage() {
               className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-4 bg-blue-600 text-white rounded-2xl font-bold text-base disabled:opacity-60 ${FOCUS_RING}`}
             >
               <Truck size={20} aria-hidden="true" />
-              {submitting ? 'Starting...' : 'Start Journey 🚛'}
+              {submitting ? t('trip.starting') : t('trip.startJourney')}
             </button>
           </div>
         )}
@@ -1093,11 +1096,11 @@ export default function DriverTripPage() {
               <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center mx-auto mb-3">
                 <Truck size={32} className="text-green-600 dark:text-green-400" />
               </div>
-              <h3 className="text-lg font-bold text-green-800 dark:text-green-300 mb-1">Journey in Progress</h3>
+              <h3 className="text-lg font-bold text-green-800 dark:text-green-300 mb-1">{t('trip.inProgress')}</h3>
               <p className="text-sm text-green-700 dark:text-green-400">
                 {sharingOn
-                  ? 'Your live location is being shared for this trip. It stops when the trip ends or when you tap Stop.'
-                  : 'Your live location is not being shared for this trip.'}
+                  ? t('trip.sharingOn')
+                  : t('trip.sharingOff')}
               </p>
             </div>
             <div className={`rounded-2xl border p-4 ${gpsStatus === 'error'
@@ -1108,7 +1111,7 @@ export default function DriverTripPage() {
               }`}>
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">GPS status</p>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t('trip.gpsStatus')}</p>
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{gpsMessage}</p>
                 </div>
                 {(() => {
@@ -1163,7 +1166,7 @@ export default function DriverTripPage() {
               className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-4 bg-blue-600 text-white rounded-2xl font-bold text-base disabled:opacity-60 ${FOCUS_RING}`}
             >
               <Flag size={20} aria-hidden="true" />
-              {submitting ? 'Updating...' : 'Arrived at Destination'}
+              {submitting ? t('trip.updating') : t('trip.arrivedDrop')}
             </button>
           </div>
         )}
@@ -1184,7 +1187,7 @@ export default function DriverTripPage() {
             <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl p-4 border border-amber-200 dark:border-amber-800/40">
               <div className="flex items-center gap-2 mb-2">
                 <KeyRound size={18} className="text-amber-600" aria-hidden="true" />
-                <span className="font-semibold text-amber-800 dark:text-amber-300">Enter Delivery OTP</span>
+                <span className="font-semibold text-amber-800 dark:text-amber-300">{t('trip.enterDropOtp')}</span>
               </div>
               <p id="delivery-otp-hint" className="text-sm text-amber-700 dark:text-amber-400">
                 Ask the recipient for the 4-digit OTP shown in their TruckOpti app to confirm delivery. On your agency&apos;s own loads, your dispatcher gives you this OTP. This is not the receiver&apos;s LR delivery code from the tracking link: that code goes in the Delivery proof section above.
@@ -1239,7 +1242,7 @@ export default function DriverTripPage() {
             <div className="bg-violet-50 dark:bg-violet-900/20 rounded-2xl p-4 border border-violet-200 dark:border-violet-800/40">
               <div className="flex items-center gap-2 mb-2">
                 <Camera size={18} className="text-violet-600" />
-                <span className="font-semibold text-violet-800 dark:text-violet-300">Proof of Delivery</span>
+                <span className="font-semibold text-violet-800 dark:text-violet-300">{t('trip.proof')}</span>
               </div>
               <p className="text-sm text-violet-700 dark:text-violet-400">
                 Take a photo of the delivered goods at the destination. This is your proof of delivery.
@@ -1255,7 +1258,7 @@ export default function DriverTripPage() {
               ) : (
                 <div className="w-full h-40 rounded-xl bg-slate-100 dark:bg-slate-700 flex flex-col items-center justify-center mb-3">
                   <Camera size={32} className="text-slate-400 mb-2" />
-                  <p className="text-xs text-slate-600 dark:text-slate-400">No photo taken yet</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{t('trip.noPhoto')}</p>
                 </div>
               )}
               <input
@@ -1264,21 +1267,21 @@ export default function DriverTripPage() {
                 accept="image/*"
                 capture="environment"
                 className="hidden"
-                aria-label="Take delivery proof photo"
+                aria-label={t('trip.takeProofPhoto')}
                 onChange={e => handlePhotoCapture(e, 'photo_delivery_url')}
               />
               <button
                 onClick={() => photoInputRef.current?.click()}
                 disabled={uploading}
                 aria-label={uploading
-                  ? 'Uploading proof of delivery photo'
+                  ? t('trip.proofUploading')
                   : (photoPreview || job.photo_delivery_url)
-                    ? 'Retake proof of delivery photo'
-                    : 'Capture proof of delivery photo'}
+                    ? t('trip.proofRetake')
+                    : t('trip.proofCapture')}
                 className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-3 bg-violet-600 text-white rounded-xl font-semibold text-sm disabled:opacity-60 ${FOCUS_RING}`}
               >
                 <Camera size={16} aria-hidden="true" />
-                {uploading ? 'Uploading...' : (photoPreview || job.photo_delivery_url) ? 'Retake Photo' : 'Take Photo'}
+                {uploading ? t('trip.uploading') : (photoPreview || job.photo_delivery_url) ? t('trip.retakePhoto') : t('trip.takePhoto')}
               </button>
               {(photoPreview || resolvedDeliveryPhoto) && (
                 <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
@@ -1289,7 +1292,7 @@ export default function DriverTripPage() {
                 <div role="alert" className="mt-3 flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 dark:border-red-800/40 dark:bg-red-900/20 p-3">
                   <p className="text-xs font-medium text-red-700 dark:text-red-400 flex items-center gap-1">
                     <AlertTriangle size={12} aria-hidden="true" />
-                    Photo upload failed. Please retry before continuing.
+                    {t('trip.toastPhotoFailed')}
                   </p>
                   <button
                     type="button"
@@ -1309,11 +1312,11 @@ export default function DriverTripPage() {
             <button
               disabled={submitting || !job.photo_delivery_url}
               onClick={() => { setPhotoPreview(null); handleCompleteDelivery() }}
-              aria-label="Complete delivery"
+              aria-label={t('trip.complete')}
               className={`w-full flex items-center justify-center gap-2 min-h-[44px] py-4 bg-green-600 text-white rounded-2xl font-bold text-base disabled:opacity-60 ${FOCUS_RING}`}
             >
               <CheckCircle2 size={20} aria-hidden="true" />
-              {submitting ? 'Completing...' : 'Complete Delivery ✓'}
+              {submitting ? t('trip.completing') : t('trip.completeButton')}
             </button>
           </div>
         )}
@@ -1324,7 +1327,7 @@ export default function DriverTripPage() {
             <div className="w-20 h-20 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={44} className="text-green-600" />
             </div>
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-2">Delivery Complete!</h2>
+            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-2">{t('trip.done')}</h2>
             <p className="text-slate-500 dark:text-slate-400 mb-6 text-sm">
               Great work! Your earnings will be credited within 24 hours.
             </p>

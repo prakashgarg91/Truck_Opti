@@ -62,6 +62,7 @@ vi.mock('../utils/dataExport', () => ({
 }))
 
 import DriverEarningsPage from './DriverEarningsPage'
+import { useLanguageStore } from '../stores/languageStore'
 import { formatCurrency } from '../utils/formatters'
 import { formatPaise } from '../lib/rupees'
 
@@ -200,6 +201,21 @@ describe('DriverEarningsPage', () => {
         expect(text()).not.toContain('Available to withdraw')
         expect(text()).not.toContain('Trips Completed')
         expect(text()).toContain('Earnings')
+    })
+
+    it('shows the earnings screen in Hindi when the driver picks Hindi', async () => {
+        useLanguageStore.setState({ language: 'hi' })
+        try {
+            await mountPage()
+            const txt = text()
+            expect(txt).toContain('कमाई')
+            expect(txt).toContain('निकालने के लिए उपलब्ध (अनुमान)')
+            expect(txt).toContain('पूरी ट्रिप')
+            expect(txt).not.toContain('Trips Completed')
+            expect(buttons(/^पैसे निकालें$/)[0]).toBeTruthy()
+        } finally {
+            useLanguageStore.setState({ language: 'en' })
+        }
     })
 
     it('renders the wallet balance with pending/approved chips and all four summary cards', async () => {

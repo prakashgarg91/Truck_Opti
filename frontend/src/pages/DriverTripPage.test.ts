@@ -80,6 +80,7 @@ vi.mock('../stores/authStore', () => ({
 }))
 
 import DriverTripPage from './DriverTripPage'
+import { useLanguageStore } from '../stores/languageStore'
 
 const DRIVER = {
     id: 'driver-1',
@@ -263,6 +264,20 @@ describe('DriverTripPage refresh states and a11y', () => {
         await waitFor(() => (view.textContent || '').includes('Trip Not Found'), 'trip not found state')
         expect(view.querySelector('[role="alert"]')).not.toBeNull()
         expect(Array.from(view.querySelectorAll('button')).some((b) => /Back to Dashboard/.test(b.textContent || ''))).toBe(true)
+    })
+
+    it('shows the trip screen in Hindi when the driver picks Hindi', async () => {
+        useLanguageStore.setState({ language: 'hi' })
+        try {
+            const view = await mountPage()
+            await waitFor(() => (view.textContent || '').includes('चालू ट्रिप'), 'Hindi trip header')
+            expect(view.textContent || '').toContain('पिकअप तक जाएँ')
+            expect(view.textContent || '').toContain('पिकअप पर पहुँचे')
+            expect(view.querySelector('button[aria-label="डैशबोर्ड पर वापस"]')).not.toBeNull()
+            expect(view.textContent || '').not.toContain('Active Trip')
+        } finally {
+            useLanguageStore.setState({ language: 'en' })
+        }
     })
 
     it('the header exposes a labelled back action and the email support link (no phone)', async () => {
