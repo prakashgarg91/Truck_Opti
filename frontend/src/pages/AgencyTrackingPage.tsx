@@ -17,6 +17,7 @@ import {
 } from '../services/agencyTrackingApi'
 import { estimateEta, isStalePing } from '../lib/trackingRules'
 import { agencyJobsApi } from '../services/agencyPortalApi'
+import EwayExpiryAlerts from '../components/consignments/EwayExpiryAlerts'
 import { loadPincodeTable, locatePlace, type PincodeTable } from '../lib/routeOptimizer/pincodes'
 import { agencyPayrollApi } from '../services/agencyPayrollApi'
 
@@ -430,6 +431,9 @@ export default function AgencyTrackingPage() {
           See where active trips last reported from, spot trips that have gone quiet, and handle incidents.
         </p>
       </div>
+
+      {/* #138: on-road LRs whose e-way bill has expired or expires within 12 hours. */}
+      <EwayExpiryAlerts />
 
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

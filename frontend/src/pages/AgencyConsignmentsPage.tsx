@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { EwayExpiryAlertsView } from '../components/consignments/EwayExpiryAlerts'
+import { ewayExpiryAlerts } from '../lib/goodsInvoices'
 import { CheckCircle2, Copy, FileDown, FilePlus2, Link2, Printer, QrCode, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
@@ -529,6 +531,9 @@ export default function AgencyConsignmentsPage() {
           Create a GR for an order, then record each step of the delivery until the receipt is confirmed.
         </p>
       </div>
+
+      {/* #138: on-road LRs whose e-way bill has expired or expires within 12 hours. */}
+      {goods && <EwayExpiryAlertsView alerts={ewayExpiryAlerts(consignments, goods.invoices)} />}
 
       {limitInfo && <SubscriptionLimitPrompt info={limitInfo} onDismiss={() => setLimitInfo(null)} />}
 

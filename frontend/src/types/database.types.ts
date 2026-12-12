@@ -1033,13 +1033,13 @@ isOneToOne: false
                   ]
                 },"agency_consignment_goods_invoices": {
                   Row: {
-                    "agency_id": string,"consignment_id": string,"created_at": string,"eway_bill_number": string | null,"id": string,"invoice_date": string | null,"invoice_number": string,"invoice_value": number,"packages": number | null,"position": number
+                    "agency_id": string,"consignment_id": string,"created_at": string,"eway_bill_number": string | null,"eway_valid_until": string | null,"id": string,"invoice_date": string | null,"invoice_number": string,"invoice_value": number,"packages": number | null,"position": number
                   }
                   Insert: {
-                    "agency_id": string,"consignment_id": string,"created_at"?: string,"eway_bill_number"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_number": string,"invoice_value": number,"packages"?: number | null,"position": number
+                    "agency_id": string,"consignment_id": string,"created_at"?: string,"eway_bill_number"?: string | null,"eway_valid_until"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_number": string,"invoice_value": number,"packages"?: number | null,"position": number
                   }
                   Update: {
-                    "agency_id"?: string,"consignment_id"?: string,"created_at"?: string,"eway_bill_number"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_number"?: string,"invoice_value"?: number,"packages"?: number | null,"position"?: number
+                    "agency_id"?: string,"consignment_id"?: string,"created_at"?: string,"eway_bill_number"?: string | null,"eway_valid_until"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_number"?: string,"invoice_value"?: number,"packages"?: number | null,"position"?: number
                   }
                   Relationships: [
                     {
