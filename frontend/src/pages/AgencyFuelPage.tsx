@@ -9,6 +9,7 @@ import { subscriptionInfoFromError } from '../lib/subscriptionGuard'
 import type { SubscriptionErrorInfo } from '../lib/billingState'
 import { SubscriptionLimitPrompt } from '../components/billing/BillingGate'
 import {
+  autoFuelTotal,
   PAYMENT_MODES,
   formatRupees,
   parseFuelForm,
@@ -85,7 +86,9 @@ export default function AgencyFuelPage() {
   const [error, setError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
 
-  const [form, setForm] = useState<FuelFormInput>(EMPTY_FORM)
+  // #132: the date starts at today; the total follows litres x rate until typed by hand.
+  const [form, setForm] = useState<FuelFormInput>(() => ({ ...EMPTY_FORM, filledOn: today }))
+  const [totalTyped, setTotalTyped] = useState(false)
   const [errors, setErrors] = useState<FieldErrors<keyof FuelFormInput>>({})
   const [refusalMessage, setRefusalMessage] = useState<string | null>(null)
   const [idemKey, setIdemKey] = useState(newKey)
@@ -125,8 +128,14 @@ export default function AgencyFuelPage() {
   const recent = useMemo(() => [...logs].sort((a, b) => b.filled_on.localeCompare(a.filled_on) || b.odometer_km - a.odometer_km), [logs])
 
   const setField = (field: keyof FuelFormInput, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }))
-    setErrors((prev) => ({ ...prev, [field]: undefined }))
+    const followsRate = !totalTyped && (field === 'litres' || field === 'pricePerLitre')
+    if (field === 'totalAmount') setTotalTyped(value.trim() !== '')
+    setForm((prev) => {
+      const next = { ...prev, [field]: value }
+      if (followsRate) next.totalAmount = autoFuelTotal(next.litres, next.pricePerLitre)
+      return next
+    })
+    setErrors((prev) => ({ ...prev, [field]: undefined, ...(followsRate ? { totalAmount: undefined } : {}) }))
     setRefusalMessage(null)
   }
 
@@ -147,7 +156,8 @@ export default function AgencyFuelPage() {
       if (result.ok) {
         toast.success(result.replay ? 'That fuel log was already saved.' : 'Fuel log saved.')
         // Keep the truck: a fleet usually logs several fills for one vehicle in a row. Other fields reset.
-        setForm({ ...EMPTY_FORM, truckId: form.truckId })
+        setForm({ ...EMPTY_FORM, filledOn: today, truckId: form.truckId })
+        setTotalTyped(false)
         setIdemKey(newKey())
         await load()
       } else {
@@ -277,7 +287,8 @@ export default function AgencyFuelPage() {
             </div>
             <div>
               <label htmlFor="fuel-totalAmount" className="block text-sm font-medium text-slate-800">Total paid (₹) *</label>
-              <input id="fuel-totalAmount" inputMode="decimal" className={INPUT} value={form.totalAmount} onChange={(e) => setField('totalAmount', e.target.value)} aria-invalid={!!errors.totalAmount} aria-describedby={errors.totalAmount ? 'fuel-totalAmount-error' : undefined} />
+              <p id="fuel-totalAmount-hint" className="text-xs text-slate-500">Filled from litres × price. Change it if the bill differs.</p>
+              <input id="fuel-totalAmount" inputMode="decimal" className={INPUT} value={form.totalAmount} onChange={(e) => setField('totalAmount', e.target.value)} aria-invalid={!!errors.totalAmount} aria-describedby={errors.totalAmount ? 'fuel-totalAmount-hint fuel-totalAmount-error' : 'fuel-totalAmount-hint'} />
               <FieldError id="fuel-totalAmount-error" message={errors.totalAmount} />
             </div>
             <div>

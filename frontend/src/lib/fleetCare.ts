@@ -348,3 +348,15 @@ export function parseTyreEventForm(input: TyreEventInput, today: string): ParseR
 export function formatRupees(amount: number): string {
   return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
+
+/**
+ * #132: litres x price per litre, rounded to paise, as the text the Total box
+ * shows. Empty when either value is missing or not a positive number.
+ */
+export function autoFuelTotal(litres: string, pricePerLitre: string): string {
+  const l = Number(litres.trim().replace(/,/g, ''))
+  const p = Number(pricePerLitre.trim().replace(/,/g, ''))
+  if (!litres.trim() || !pricePerLitre.trim() || !Number.isFinite(l) || !Number.isFinite(p) || l <= 0 || p <= 0) return ''
+  // toPrecision trims float noise (33.5 x 94.27 = 3158.0449999...) before rounding half up.
+  return (Math.round(Number((l * p).toPrecision(12)) * 100) / 100).toFixed(2)
+}
